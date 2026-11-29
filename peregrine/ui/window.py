@@ -971,6 +971,10 @@ def main():
     if "--smoke" in sys.argv:
         # Packaged-build check: start, draw a few frames, and quit cleanly.
         from PySide6.QtCore import QTimer
+        from .. import voice_dsp
+        if not voice_dsp.available() or len(voice_dsp.Cleaner(48000, (32000,)).process(bytes(9600))[32000]) == 0:
+            print("smoke: the call voice clean-up is missing (numpy wasn't packaged)")
+            sys.exit(3)
         QTimer.singleShot(4000, win.quit_app)
     code = app.exec()
     if workers._running:
