@@ -7,6 +7,10 @@ from .theme import Theme
 
 # Newest first: (version, title, what it does). Keep in step with the game's What's new page.
 NOTES = [
+    ("5.0.2", "Capes for everyone again", "Every cape shows for other players again. The newer capes were being sent as \"no cape\", and your own cape no longer disappears for others while a better copy is uploading."),
+    ("5.0.2", "Easier to pick up", "Calls ring in a small window over everything, even the game, with a chime. Answer with Enter, decline with Esc."),
+    ("5.0.2", "New call screen", "Faces light up when someone talks, with clear mute, screen share, audio and hang up buttons. A small call bar stays on screen while the launcher is hidden."),
+    ("5.0.2", "Clearer voice", "Calls now sound fuller (HD voice) and your mic is cleaned up: background noise, hum and desk bumps are filtered out and your level stays steady. Pick your mic and switch noise suppression under Audio."),
     ("5.0.1", "Your cape for everyone", "Other players now get your own cape at up to 2048 x 1024 (moving ones 1024 x 512, up to 120 frames: 60 fps for two seconds)."),
     ("5.0.1", "Joining servers", "The launcher now looks up a server's real address first, so Play no longer ends on an unknown host screen."),
     ("5.0.1", "Light cape for others", "Other players see your Light cape again (needs the profiles service updated)."),

@@ -452,7 +452,12 @@ public final class Cosmetics extends Module {
     private static boolean customShared() {
         int[] c = custom();
         String s = sharedVersion;
-        return c != null && s != null && (s.equals(String.valueOf(c[0])) || s.equals(shareKey(c)));
+        if (c == null || s == null || s.isEmpty()) {
+            return false;
+        }
+        // an older copy of the same cape still counts (the service keeps it until a better one is in)
+        String v = String.valueOf(c[0]);
+        return s.equals(v) || s.equals(shareKey(c)) || s.startsWith(base(shareKey(c)) + "-q");
     }
 
     /** What the launcher's shared copy is known by: share.json's "id" (a better copy gets a new one), else the cape's version. */
@@ -474,6 +479,12 @@ public final class Cosmetics extends Module {
             // an older copy
         }
         return String.valueOf(c[0]);
+    }
+
+    /** "12345-q3" -> "12345": the cape without the share quality. */
+    static String base(String key) {
+        int q = key.lastIndexOf("-q");
+        return q > 0 ? key.substring(0, q) : key;
     }
 
     private static volatile long keyStamp = -1;

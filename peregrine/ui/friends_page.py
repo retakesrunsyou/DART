@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 
 from .. import auth, avatars, friends, wsclient
 from . import workers
+from .call_ui import CallCard, CallPopup
 from .game_bridge import GameBridge
 from .modern import ONLINE, PillButton, big_title, section_label
 from .pages import clear, empty_state, scroll
@@ -350,6 +351,13 @@ class FriendsPage(QWidget):
         self.cv.setSpacing(10)
         self.body.addWidget(self.chat, 1)
 
+        self.call_card = None
+        self.popup = CallPopup(FACES)      # rings over everything; a small call bar while the launcher is hidden
+        self.popup.answer.connect(self.answer)
+        self.popup.decline.connect(self.decline)
+        self.popup.mute.connect(self.toggle_mute)
+        self.popup.hang_up.connect(self.hang_up)
+        self.popup.open_launcher.connect(self._open_launcher)
         self.bridge = GameBridge(self)     # the in-game Friends page (game_bridge.py)
         self.bridge.request.connect(self._from_game)
         self.ticker = QTimer(self, interval=1000, timeout=self._tick)
@@ -663,6 +671,7 @@ class FriendsPage(QWidget):
         self.ringing = {"friend": p, "room": payload["room"], "key": base64.b64decode(payload["key"]),
                         "screen": payload.get("screen")}
         self._publish_call()
+        self.popup.show_ringing(p, bool(payload.get("screen")))
         self._notify(f"{p['name']} is calling you")
         if self.selected != uuid:
             self.open_chat(uuid)
@@ -673,17 +682,23 @@ class FriendsPage(QWidget):
     def _stop_ringing(self, room):
         if self.ringing and self.ringing["room"] == room:
             self.ringing = None
+            if self.popup.mode == "ringing":
+                self.popup.close_popup()
             self._publish_call()
             self.render_chat()
 
     def answer(self):
         r, self.ringing = self.ringing, None
+        if self.popup.mode == "ringing":
+            self.popup.close_popup()
         if r:
             self._begin_call(r["friend"], r["room"], r["key"], False)
         self._publish_call()
 
     def decline(self):
         r, self.ringing = self.ringing, None
+        if self.popup.mode == "ringing":
+            self.popup.close_popup()
         self._publish_call()
         if r and self.client:
             workers.run(self.client.hang_up, r["friend"]["uuid"], r["room"], 0, False, failed=lambda _m: None)
@@ -702,6 +717,8 @@ class FriendsPage(QWidget):
             if reason in ("you", "no answer"):   # whoever ended it writes it in the chat
                 workers.run(self.client.hang_up, call.friend["uuid"], call.room, seconds, missed, failed=lambda _m: None)
             self.call = None
+            if self.popup.mode == "call":
+                self.popup.close_popup()
             self._publish_call()
             self.ticker.stop()
             if self.viewer:
@@ -767,12 +784,38 @@ class FriendsPage(QWidget):
 
     def _tick(self):
         self._publish_call()
-        if self.call and hasattr(self, "call_time"):
+        if self.call_card is not None:
             try:
-                if self.call.state == "live":
-                    self.call_time.setText(f"On a call with {self.call.friend['name']} · {minutes(self.call.duration())}")
+                self.call_card.tick()
             except RuntimeError:
-                pass
+                self.call_card = None
+        self._update_popup()
+
+    def _launcher_in_view(self) -> bool:
+        w = self.window()
+        return bool(w and w.isVisible() and not w.isMinimized() and w.isActiveWindow())
+
+    def _update_popup(self):
+        """The small call bar shows while you're on a call and the launcher is out of sight."""
+        if self.popup.mode == "ringing":
+            return
+        call = self.call
+        if call and call.state != "ended" and not self._launcher_in_view():
+            self.popup.show_call(call)
+        elif self.popup.mode == "call":
+            self.popup.close_popup()
+
+    def _open_launcher(self):
+        w = self.window()
+        if hasattr(w, "bring_back"):
+            w.bring_back()
+        else:
+            w.showNormal()
+            w.raise_()
+            w.activateWindow()
+        if self.call:
+            self.open_chat(self.call.friend["uuid"])
+        self.popup.close_popup()
 
     def toggle_mute(self):
         if self.call:
@@ -888,39 +931,19 @@ class FriendsPage(QWidget):
         self.cv.addLayout(top)
 
         # ringing, or the call you're on
+        self.call_card = None
         if self.ringing and self.ringing["friend"]["uuid"] == p["uuid"]:
-            bar = QFrame(objectName="ringBar")
-            h = QHBoxLayout(bar)
-            h.setContentsMargins(14, 8, 10, 8)
-            what = "and wants to share their screen" if self.ringing.get("screen") else ""
-            h.addWidget(QLabel(f"{p['name']} is calling {what}".strip(), objectName="rowName"), 1)
-            yes = _icon_button("phone", "Answer", "go")
-            yes.clicked.connect(self.answer)
-            no = _icon_button("phone_off", "Decline", "stop")
-            no.clicked.connect(self.decline)
-            h.addWidget(yes)
-            h.addWidget(no)
-            self.cv.addWidget(bar)
-        if self.call and self.call.friend["uuid"] == p["uuid"]:
-            bar = QFrame(objectName="callBar")
-            h = QHBoxLayout(bar)
-            h.setContentsMargins(14, 8, 10, 8)
-            text = {"calling": f"Calling {p['name']}…", "joining": "Connecting…"}.get(
-                self.call.state, f"On a call with {p['name']} · {minutes(self.call.duration())}")
-            self.call_time = QLabel(text, objectName="rowName")
-            h.addWidget(self.call_time, 1)
-            mute = _icon_button("mic_off" if self.call.muted else "mic", "Unmute" if self.call.muted else "Mute",
-                                "on" if self.call.muted else "plain")
-            mute.clicked.connect(self.toggle_mute)
-            share = _icon_button("screen", "Stop sharing" if self.call.sharing else "Share your screen",
-                                 "on" if self.call.sharing else "plain")
-            share.setEnabled(self.call.state == "live")
-            share.clicked.connect(self.toggle_screen)
-            end = _icon_button("phone_off", "Hang up", "stop")
-            end.clicked.connect(self.hang_up)
-            for b in (mute, share, end):
-                h.addWidget(b)
-            self.cv.addWidget(bar)
+            card = CallCard(self, p, ringing=self.ringing, faces=FACES)
+            card.answer.connect(self.answer)
+            card.decline.connect(self.decline)
+            self.cv.addWidget(card)
+        elif self.call and self.call.friend["uuid"] == p["uuid"]:
+            card = CallCard(self, p, call=self.call, faces=FACES)
+            card.mute.connect(self.toggle_mute)
+            card.screen.connect(self.toggle_screen)
+            card.hang_up.connect(self.hang_up)
+            self.call_card = card
+            self.cv.addWidget(card)
 
         # messages
         holder = QWidget()

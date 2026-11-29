@@ -330,7 +330,9 @@ def is_shared() -> bool:
     try:
         shared = (DIR / "shared.txt").read_text().strip()
         v = info().get("v")
-        return exists() and shared in (str(v), share_id(v))
+        # any copy of this cape counts: after a quality bump the service keeps showing the older
+        # copy until the better one is accepted, so others don't lose the cape in between
+        return exists() and v is not None and (shared == str(v) or shared.startswith(f"{v}-q"))
     except OSError:
         return False
 

@@ -4,9 +4,10 @@ Everything that leaves this PC is locked with the call's key first (friends.Call
 service only passes along bytes it can't read. Frames are [kind][locked data]; the service adds
 the sender's seat number after the kind.
 
-Voice is 16 kHz mono, sent in 60 ms pieces squeezed to 8 bits with mu-law (the telephone
-standard, half the size and still clear for speech). A shared screen goes out as a JPEG up to
-1280 wide, a few times a second.
+Voice is cleaned up first (noise suppression, rumble filter, steady loudness: voice_dsp.py) and
+sent as 32 kHz mono in 60 ms pieces, squeezed to 8 bits with mu-law ("HD", kind 4). Someone on an
+older Light Client gets the old 16 kHz voice (kind 1) instead, and theirs still plays here.
+A shared screen goes out as a JPEG up to 1280 wide, a few times a second.
 """
 
 import json
@@ -18,11 +19,13 @@ from array import array
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QObject, QTimer, Qt, Signal
 from PySide6.QtGui import QGuiApplication, QImage
 
-from .. import friends, wsclient
+from .. import config, friends, voice_dsp, wsclient
 
-AUDIO, SCREEN, CONTROL = 1, 2, 3
-RATE = 16000
-PIECE = RATE * 60 // 1000 * 2      # bytes of 16-bit audio in 60 ms
+AUDIO, SCREEN, CONTROL, AUDIO_HD = 1, 2, 3, 4
+RATE = 16000                       # the old voice (kind 1)
+HD_RATE = 32000                    # the new one (kind 4)
+PIECE_MS = 60
+PIECE = RATE * PIECE_MS // 1000 * 2   # bytes of old 16-bit audio in 60 ms
 SCREEN_FPS = 4
 SCREEN_WIDTH = 1280
 
@@ -62,6 +65,17 @@ def ulaw_encode(pcm: bytes) -> bytes:
     return bytes(_ENC[s] for s in samples)
 
 
+def ulaw_encode_fast(pcm: bytes) -> bytes:
+    """The same with numpy (for the bigger HD pieces)."""
+    np = voice_dsp.np
+    if np is None:
+        return ulaw_encode(pcm)
+    return _ENC_NP[np.frombuffer(pcm[: len(pcm) // 2 * 2], dtype="<u2")].tobytes()
+
+
+_ENC_NP = voice_dsp.np.frombuffer(_ENC, dtype="uint8") if voice_dsp.np is not None else None
+
+
 def ulaw_decode(data: bytes) -> bytes:
     out = bytearray(len(data) * 2)
     out[0::2] = data.translate(_LO)
@@ -77,6 +91,8 @@ class Call(QObject):
     members_changed = Signal(list)
     screen_frame = Signal(object, str)     # QImage, who
     sharing_changed = Signal(str, bool)    # who, sharing
+    levels = Signal(object)                # "me" and each seat -> 0..1 loudness (for the talking rings)
+    peer_muted = Signal(bool)              # the other side muted or unmuted
     problem = Signal(str)
     _incoming = Signal(int, int, bytes)    # kind, seat, data (from the network thread)
     _text = Signal(str)
@@ -98,12 +114,17 @@ class Call(QObject):
         self.mic = self.mic_io = None
         self.speakers = {}       # seat -> (sink, io)
         self.mic_buf = b""
+        self.cleaner = None
+        self.mic_rate = RATE
+        self.peers = {}          # seat -> what they said about themselves (muted, hd...)
+        self._levels = {}
         self.capture = None
         self.screen_timer = None
         self._incoming.connect(self._on_frame, Qt.QueuedConnection)
         self._text.connect(self._on_text, Qt.QueuedConnection)
         self._closed.connect(self._on_closed, Qt.QueuedConnection)
         self.give_up = QTimer(self, singleShot=True, interval=45_000, timeout=self._no_answer)
+        self.level_timer = QTimer(self, interval=100, timeout=self._send_levels)
 
     # ---- starting and ending
 
@@ -220,10 +241,13 @@ class Call(QObject):
                 self._control()
             elif not others and self.state == "live":
                 self.hang_up("they left")
-            for seat in list(self.speakers):
-                if seat not in self.seats:
-                    sink, _ = self.speakers.pop(seat)
+            for key in list(self.speakers):
+                if key[0] not in self.seats:
+                    sink, _ = self.speakers.pop(key)
                     sink.stop()
+            for seat in list(self.peers):
+                if seat not in self.seats:
+                    self.peers.pop(seat)
 
     def _who(self, seat: int) -> str:
         m = self.seats.get(seat)
@@ -231,7 +255,9 @@ class Call(QObject):
 
     def _on_frame(self, kind: int, seat: int, data: bytes):
         if kind == AUDIO:
-            self._play(seat, data)
+            self._play(seat, data, RATE)
+        elif kind == AUDIO_HD:
+            self._play(seat, data, HD_RATE)
         elif kind == SCREEN:
             img = QImage.fromData(data, "JPG")
             if not img.isNull():
@@ -241,71 +267,167 @@ class Call(QObject):
                 c = json.loads(data)
             except ValueError:
                 return
-            self.sharing_changed.emit(self._who(seat), bool(c.get("sharing")))
+            was = self.peers.get(seat, {})
+            self.peers[seat] = c
+            if bool(was.get("muted")) != bool(c.get("muted")):
+                self.peer_muted.emit(bool(c.get("muted")))
+            if bool(was.get("sharing")) != bool(c.get("sharing")):
+                self.sharing_changed.emit(self._who(seat), bool(c.get("sharing")))
+            if not was:   # say who we are back, so they know we take HD voice too
+                self._control()
 
     def _control(self):
-        self._send(CONTROL, json.dumps({"muted": self.muted, "sharing": self.sharing}).encode())
+        self._send(CONTROL, json.dumps({"muted": self.muted, "sharing": self.sharing, "hd": True}).encode())
+
+    def _everyone_hd(self) -> bool:
+        others = [s for s in self.seats if s != self.my_seat]
+        return bool(others) and all(self.peers.get(s, {}).get("hd") for s in others)
 
     # ---- voice
 
-    def _format(self):
+    def _format(self, rate, channels=1):
         from PySide6.QtMultimedia import QAudioFormat
         f = QAudioFormat()
-        f.setSampleRate(RATE)
-        f.setChannelCount(1)
+        f.setSampleRate(rate)
+        f.setChannelCount(channels)
         f.setSampleFormat(QAudioFormat.Int16)
         return f
 
+    @staticmethod
+    def microphones():
+        """[(id, name)] of the microphones, the default first."""
+        try:
+            from PySide6.QtMultimedia import QMediaDevices
+        except ImportError:
+            return []
+        out = []
+        default = QMediaDevices.defaultAudioInput()
+        for d in QMediaDevices.audioInputs():
+            item = (bytes(d.id()).hex(), d.description())
+            out.insert(0, item) if d.id() == default.id() else out.append(item)
+        return out
+
+    def _mic_device(self):
+        from PySide6.QtMultimedia import QMediaDevices
+        want = config.load().get("call_mic", "")
+        if want:
+            for d in QMediaDevices.audioInputs():
+                if bytes(d.id()).hex() == want:
+                    return d
+        return QMediaDevices.defaultAudioInput()
+
     def _start_audio(self):
         try:
-            from PySide6.QtMultimedia import QAudioSource, QMediaDevices
+            from PySide6.QtMultimedia import QAudioSource
         except ImportError:
             self.problem.emit("This Light Client can't use the microphone (Qt Multimedia is missing).")
             return
-        dev = QMediaDevices.defaultAudioInput()
+        self.level_timer.start()
+        dev = self._mic_device()
         if dev.isNull():
-            self.problem.emit("No microphone found. They can still hear nothing from you, but you'll hear them.")
+            self.problem.emit("No microphone found. You can still hear them.")
             return
-        self.mic = QAudioSource(dev, self._format(), self)
-        self.mic.setBufferSize(PIECE * 4)
+        # the microphone's own rate when it's a usual one (no resampling in the system), cleaned up here
+        rates = []
+        if voice_dsp.available():
+            pref = dev.preferredFormat().sampleRate()
+            rates = [r for r in (pref, 48000, 44100, 32000) if r and r % 50 == 0 and r >= 16000]
+        rates.append(RATE)
+        fmt = None
+        for r in dict.fromkeys(rates):
+            f = self._format(r)
+            if dev.isFormatSupported(f):
+                fmt = f
+                break
+        if fmt is None:
+            fmt = self._format(RATE)   # let the system convert, as before
+        self.mic_rate = fmt.sampleRate()
+        self.cleaner = None
+        if voice_dsp.available():
+            try:
+                self.cleaner = voice_dsp.Cleaner(self.mic_rate, (HD_RATE, RATE),
+                                                 suppress=config.load().get("call_noise", True))
+            except Exception:
+                self.cleaner = None
+        self.mic_buf = b""
+        self.hd_buf, self.sd_buf = b"", b""
+        self.mic = QAudioSource(dev, fmt, self)
+        self.mic.setBufferSize(self.mic_rate * 2 * 120 // 1000)
         self.mic_io = self.mic.start()
         if self.mic_io is None:
             self.problem.emit("Couldn't open the microphone.")
             return
         self.mic_io.readyRead.connect(self._mic_ready)
 
+    def restart_mic(self):
+        """After picking another microphone or switching noise suppression."""
+        if self.state != "live":
+            return
+        if self.mic:
+            self.mic.stop()
+        self.mic = self.mic_io = None
+        self._start_audio()
+
     def _mic_ready(self):
         if not self.mic_io:
             return
-        self.mic_buf += bytes(self.mic_io.readAll())
-        while len(self.mic_buf) >= PIECE:
-            piece, self.mic_buf = self.mic_buf[:PIECE], self.mic_buf[PIECE:]
+        raw = bytes(self.mic_io.readAll())
+        if self.cleaner is None:   # no numpy: the old way
+            self.mic_buf += raw
+            self._levels["me"] = 0.0 if self.muted else voice_dsp.rms_level(raw)
+            while len(self.mic_buf) >= PIECE:
+                piece, self.mic_buf = self.mic_buf[:PIECE], self.mic_buf[PIECE:]
+                if not self.muted:
+                    self._send(AUDIO, ulaw_encode(piece))
+            return
+        out = self.cleaner.process(raw)
+        self.hd_buf += out[HD_RATE]
+        self.sd_buf += out[RATE]
+        self._levels["me"] = 0.0 if self.muted else min(1.0, self.cleaner.last_rms * self.cleaner.level * 6.0)
+        hd_piece = HD_RATE * PIECE_MS // 1000 * 2
+        hd = self._everyone_hd()
+        while len(self.hd_buf) >= hd_piece and len(self.sd_buf) >= PIECE:
+            a, self.hd_buf = self.hd_buf[:hd_piece], self.hd_buf[hd_piece:]
+            b, self.sd_buf = self.sd_buf[:PIECE], self.sd_buf[PIECE:]
             if not self.muted:
-                self._send(AUDIO, ulaw_encode(piece))
+                if hd:
+                    self._send(AUDIO_HD, ulaw_encode_fast(a))
+                else:
+                    self._send(AUDIO, ulaw_encode_fast(b))
 
-    def _play(self, seat: int, data: bytes):
-        if seat not in self.speakers:
+    def _play(self, seat: int, data: bytes, rate: int):
+        key = (seat, rate)
+        if key not in self.speakers:
             try:
                 from PySide6.QtMultimedia import QAudioSink, QMediaDevices
             except ImportError:
                 return
-            sink = QAudioSink(QMediaDevices.defaultAudioOutput(), self._format(), self)
-            sink.setBufferSize(PIECE * 8)   # about half a second of room for an uneven line
+            sink = QAudioSink(QMediaDevices.defaultAudioOutput(), self._format(rate), self)
+            sink.setBufferSize(rate * 2 // 2)   # half a second of room for an uneven line
             io = sink.start()
             if io is None:
                 return
-            self.speakers[seat] = (sink, io)
-        sink, io = self.speakers[seat]
+            io.write(QByteArray(bytes(rate * 2 * 80 // 1000)))   # a little cushion so the first gap doesn't crackle
+            self.speakers[key] = (sink, io)
+        sink, io = self.speakers[key]
         pcm = ulaw_decode(data)
+        self._levels[seat] = voice_dsp.rms_level(pcm)
         if sink.bytesFree() >= len(pcm):
             io.write(QByteArray(pcm))
         # else: it's running behind; skip this piece so the delay doesn't grow
+
+    def _send_levels(self):
+        lv = dict(self._levels)
+        for k in self._levels:
+            self._levels[k] *= 0.5   # fades when nothing new comes in
+        self.levels.emit(lv)
 
     def set_muted(self, muted: bool):
         self.muted = muted
         self._control()
 
     def _stop_audio(self):
+        self.level_timer.stop()
         if self.mic:
             self.mic.stop()
         self.mic = self.mic_io = None

@@ -195,25 +195,27 @@ def unshare(account: dict) -> None:
 
 # ---------------------------------------------------------------------- badges and capes
 
-# the in-game Cosmetics list; your own cape (the last) is never shared, so others see no cape
-CAPE_FILES = ("", "light", "violet", "ember", "starry", "pumpkin", "frost", "")
 RESEND_AFTER = 20 * 3600
 
 
 def chosen_cape() -> str:
-    """The cape picked in the in-game Cosmetics settings ("" for none or Cosmetics off)."""
+    """The cape picked in the in-game Cosmetics settings ("" for none or Cosmetics off).
+    Uses the Locker's list, which matches the game's, so every cape is announced (a short list
+    here used to send "no cape" for the newer ones and wipe what the game had told the service)."""
+    from .locker import CAPE_FILES
     try:
         data = json.loads(paths.CLIENT_SETTINGS.read_text())
         m = (data.get("modules") or {}).get("cosmetics") or {}
         if m.get("enabled") is False:
             return ""
         i = int((m.get("settings") or {}).get("cape", 1))
-        if i == 7:   # your own: "custom" once the service has it (passed its safety check)
+        name = CAPE_FILES[i] if 0 <= i < len(CAPE_FILES) else ""
+        if name == "custom":   # your own: "custom" once the service has it (passed its safety check)
             from . import custom_cape
             return "custom" if custom_cape.is_shared() else ""
-        return CAPE_FILES[i] if 0 <= i < len(CAPE_FILES) else ""
+        return name
     except (OSError, ValueError, TypeError):
-        return CAPE_FILES[1]  # the default: Light
+        return "light"  # the default
 
 
 def announce(account: dict, force: bool = False) -> str:

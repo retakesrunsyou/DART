@@ -542,7 +542,7 @@ export default {
       return env.VOICE.get(env.VOICE.idFromName(code)).fetch(request);
     }
 
-    if (path === "" || path === "/v1") return reply({ service: "peregrine-profiles", version: 7, voice: !!env.VOICE, capes: !!env.AI, friends: !!env.PERSON, ok: true });
+    if (path === "" || path === "/v1") return reply({ service: "peregrine-profiles", version: 8, voice: !!env.VOICE, capes: !!env.AI, friends: !!env.PERSON, ok: true });
     return reply({ error: "not found" }, 404);
   },
 };

@@ -8,6 +8,8 @@ final class LightPanel extends MenuPanel {
 
     /** What changed, newest first: {version, title, what it does}. */
     static final String[][] NEWS = {
+        {"5.0.2", "Capes", "Every cape shows for other players again"},
+        {"5.0.2", "Calls", "HD voice with noise suppression, and calls ring over the game"},
         {"5.0.1", "Joining servers", "The launcher looks up a server's real address first, so Play avoids the unknown host screen"},
         {"5.0.1", "Light cape for others", "Other players see your Light cape again"},
         {"5.0.0", "Friends in game", "The in-game menu now has the launcher's Friends: text and call from inside Minecraft"},

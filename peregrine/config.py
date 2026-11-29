@@ -49,6 +49,10 @@ DEFAULTS = {
     "show_badge": True,       # other Peregrine players see the falcon by your name and your cape
     "badge_sent": {},         # account id -> {"cape", "at"}: when it was last told to the service
     "ingame_menu": True,
+    # Calls with friends
+    "call_mic": "",           # microphone id ("" = the system's default)
+    "call_noise": True,       # noise suppression on your microphone
+    "call_ring": True,        # ring out loud for incoming calls
     "share_game_settings": True,  # FOV, keys, sound... follow you to every instance      # install Peregrine Client (Right Shift menu) in Fabric instances
 }
 
