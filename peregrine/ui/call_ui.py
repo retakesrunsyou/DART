@@ -288,19 +288,28 @@ class Ringtone:
     _file = None
 
     def __init__(self, parent):
+        self.parent = parent
         self.effect = None
+        self.tried = False
+
+    def _ready(self):
+        """Made on the first ring only, so starting the launcher never touches the sound system."""
+        if self.tried:
+            return self.effect is not None
+        self.tried = True
         try:
             from PySide6.QtMultimedia import QSoundEffect
         except ImportError:
-            return
+            return False
         if Ringtone._file is None:
             Ringtone._file = self._make()
         if Ringtone._file is None:
-            return
-        self.effect = QSoundEffect(parent)
+            return False
+        self.effect = QSoundEffect(self.parent)
         self.effect.setSource(QUrl.fromLocalFile(str(Ringtone._file)))
         self.effect.setLoopCount(QSoundEffect.Infinite if hasattr(QSoundEffect, "Infinite") else -2)
         self.effect.setVolume(0.55)
+        return True
 
     @staticmethod
     def _make():
@@ -328,7 +337,7 @@ class Ringtone:
             return None
 
     def play(self):
-        if self.effect is not None and config.load().get("call_ring", True):
+        if config.load().get("call_ring", True) and self._ready():
             self.effect.play()
 
     def stop(self):
