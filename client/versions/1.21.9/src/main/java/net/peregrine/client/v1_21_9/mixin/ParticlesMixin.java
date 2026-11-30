@@ -18,7 +18,8 @@ public abstract class ParticlesMixin {
     @Inject(method = "createParticle", at = @At("HEAD"), cancellable = true)
     private void peregrine$thinOut(ParticleOptions options, double x, double y, double z, double dx, double dy, double dz,
                                    CallbackInfoReturnable<Particle> cir) {
-        if (Hooks.particlesFiltered
+        // firework sparks are never skipped: the firework code uses each spark straight away and crashes on a gap
+        if (Hooks.particlesFiltered && options.getType() != ParticleTypes.FIREWORK
                 && !Hooks.keepParticle(String.valueOf(BuiltInRegistries.PARTICLE_TYPE.getKey(options.getType())))) {
             if (Hooks.particleHits < 1000) {
                 Hooks.particleHits++;
