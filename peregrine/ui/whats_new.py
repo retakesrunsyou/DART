@@ -7,6 +7,7 @@ from .theme import Theme
 
 # Newest first: (version, title, what it does). Keep in step with the game's What's new page.
 NOTES = [
+    ("5.0.3", "Fireworks fixed", "Fireworks no longer crash the game when Particles is thinning things out."),
     ("5.0.2", "Capes for everyone again", "Every cape shows for other players again. The newer capes were being sent as \"no cape\", and your own cape no longer disappears for others while a better copy is uploading."),
     ("5.0.2", "Easier to pick up", "Calls ring in a small window over everything, even the game, with a chime. Answer with Enter, decline with Esc."),
     ("5.0.2", "New call screen", "Faces light up when someone talks, with clear mute, screen share, audio and hang up buttons. A small call bar stays on screen while the launcher is hidden."),
