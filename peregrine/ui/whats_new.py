@@ -7,6 +7,7 @@ from .theme import Theme
 
 # Newest first: (version, title, what it does). Keep in step with the game's What's new page.
 NOTES = [
+    ("5.0.5", "Checked on every version", "Every module was run and checked in game on each Minecraft version. The pie chart works everywhere again, and on 26.3 world scale, skeletons, clear water and still clouds work again."),
     ("5.0.4", "Capes on 1.21", "On 1.21 to 1.21.11, picking a cape in game and sharing your own cape now reach other players. Voice chat, the skin locker and calls work there too."),
     ("5.0.4", "Custom sky on 1.21.11", "Custom skies show up on 1.21.11 now instead of quietly turning themselves off."),
     ("5.0.3", "Fireworks fixed", "Fireworks no longer crash the game when Particles is thinning things out."),
