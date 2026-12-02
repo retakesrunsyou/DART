@@ -25,6 +25,17 @@ public abstract class WorldScaleMixin {
         WorldScale.after();
     }
 
+    // 26.3 draws the world with a different call (no DeltaTracker, renderpearl buffers)
+    @Inject(method = "renderLevel", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/LevelRenderer;render(Lcom/mojang/blaze3d/resource/GraphicsResourceAllocator;ZLnet/minecraft/client/renderer/state/level/CameraRenderState;Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;Lorg/joml/Vector4f;ZZ)V"), require = 0)
+    private void peregrine$smaller263(CallbackInfo ci) {
+        WorldScale.before();
+    }
+
+    @Inject(method = "renderLevel", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/LevelRenderer;render(Lcom/mojang/blaze3d/resource/GraphicsResourceAllocator;ZLnet/minecraft/client/renderer/state/level/CameraRenderState;Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;Lorg/joml/Vector4f;ZZ)V", shift = At.Shift.AFTER), require = 0)
+    private void peregrine$scaleUp263(CallbackInfo ci) {
+        WorldScale.after();
+    }
+
     @Inject(method = "renderLevel", at = @At("RETURN"), require = 0)
     private void peregrine$safety(CallbackInfo ci) {
         WorldScale.after();   // in case the world drawing returned early

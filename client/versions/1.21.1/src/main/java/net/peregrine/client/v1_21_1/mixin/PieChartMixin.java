@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 @Mixin(Minecraft.class)
 public abstract class PieChartMixin {
 
-    @ModifyExpressionValue(method = "runTick", require = 0,
+    @ModifyExpressionValue(method = {"run", "runTick"}, require = 0,   // the game loop moved it to run() in newer versions
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/components/DebugScreenOverlay;showProfilerChart()Z"))
     private boolean peregrine$measureForPie(boolean shown) {
         return shown || net.peregrine.client.core.modules.PieChart.collecting();

@@ -14,7 +14,7 @@ public abstract class CloudsMixin {
     private static float peregrine$time = Float.NaN;
 
     /** The drifting time (or, with a separate game time, the part-tick) stays put. */
-    @ModifyVariable(method = {"render", "prepare"}, at = @At("HEAD"), argsOnly = true, ordinal = 1)
+    @ModifyVariable(method = {"render", "prepare", "prepare(ILnet/minecraft/client/CloudStatus;FILnet/minecraft/world/phys/Vec3;JF)V"}, at = @At("HEAD"), argsOnly = true, ordinal = 1, require = 0)
     private float peregrine$stillTime(float time) {
         if (!Hooks.staticClouds) {
             peregrine$time = Float.NaN;
@@ -29,7 +29,7 @@ public abstract class CloudsMixin {
     @Unique
     private static long peregrine$gameTime = Long.MIN_VALUE;
 
-    @ModifyVariable(method = {"render", "prepare"}, at = @At("HEAD"), argsOnly = true, ordinal = 0)
+    @ModifyVariable(method = {"render", "prepare", "prepare(ILnet/minecraft/client/CloudStatus;FILnet/minecraft/world/phys/Vec3;JF)V"}, at = @At("HEAD"), argsOnly = true, ordinal = 0, require = 0)
     private long peregrine$stillGameTime(long gameTime) {
         if (!Hooks.staticClouds) {
             peregrine$gameTime = Long.MIN_VALUE;

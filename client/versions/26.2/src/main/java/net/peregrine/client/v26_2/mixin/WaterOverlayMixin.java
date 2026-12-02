@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(targets = {"net.minecraft.client.renderer.ScreenEffectRenderer"})
 public abstract class WaterOverlayMixin {
 
-    @Inject(method = "renderWater", at = @At("HEAD"), cancellable = true)
+    @Inject(method = {"renderWater", "submitWater"}, at = @At("HEAD"), cancellable = true, require = 0)   // submitWater in 26.3
     private static void peregrine$clear(CallbackInfo ci) {
         if (Hooks.clearWater) {
             ci.cancel();
