@@ -21,7 +21,7 @@ final class Images {
             NativeImage img = NativeImage.read(in);
             Object tex = newTexture(img);
             try {  // smooth when stretched (where this version allows choosing)
-                tex.getClass().getMethod("setFilter", boolean.class, boolean.class).invoke(tex, true, false);
+                net.peregrine.client.core.Reflect.setFilter(tex);
             } catch (Throwable ignored) {
                 // keep the default
             }

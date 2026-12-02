@@ -41,7 +41,19 @@ public final class SkyDraw {
                 .withTexture("Sampler0", Identifier.parse(id))
                 .createRenderSetup();
         if (create == null) {
-            create = RenderType.class.getDeclaredMethod("create", String.class, RenderSetup.class);
+            // found by its shape, not its name: in a normal game the names are obfuscated and
+            // RenderType.create is called something like method_75940
+            for (Method m : RenderType.class.getDeclaredMethods()) {
+                Class<?>[] a = m.getParameterTypes();
+                if (java.lang.reflect.Modifier.isStatic(m.getModifiers()) && a.length == 2 && a[0] == String.class
+                        && a[1] == RenderSetup.class && RenderType.class.isAssignableFrom(m.getReturnType())) {
+                    create = m;
+                    break;
+                }
+            }
+            if (create == null) {
+                throw new NoSuchMethodException("RenderType.create(String, RenderSetup)");
+            }
             create.setAccessible(true);
         }
         t = (RenderType) create.invoke(null, "peregrine_sky", setup);

@@ -1100,8 +1100,8 @@ final class GamePlatform implements Platform {
     @Override
     public String accessToken() {
         try {
-            Object user = mc().getUser();
-            String t = (String) user.getClass().getMethod("getAccessToken").invoke(user);
+            // called directly: looking it up by name fails in a normal game, where the names are obfuscated
+            String t = mc().getUser().getAccessToken();
             return t == null || t.length() < 20 ? null : t;
         } catch (Throwable e) {
             return null;

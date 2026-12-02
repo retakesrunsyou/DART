@@ -50,7 +50,7 @@ final class CustomCape {
                 AbstractTexture tex = (AbstractTexture) Images.newTexture(img);
                 if (sharp) {
                     try {
-                        tex.getClass().getMethod("setFilter", boolean.class, boolean.class).invoke(tex, true, false);
+                        net.peregrine.client.core.Reflect.setFilter(tex);
                     } catch (Throwable ignored) {
                         // keep the default
                     }

@@ -7,6 +7,8 @@ from .theme import Theme
 
 # Newest first: (version, title, what it does). Keep in step with the game's What's new page.
 NOTES = [
+    ("5.0.4", "Capes on 1.21", "On 1.21 to 1.21.11, picking a cape in game and sharing your own cape now reach other players. Voice chat, the skin locker and calls work there too."),
+    ("5.0.4", "Custom sky on 1.21.11", "Custom skies show up on 1.21.11 now instead of quietly turning themselves off."),
     ("5.0.3", "Fireworks fixed", "Fireworks no longer crash the game when Particles is thinning things out."),
     ("5.0.2", "Capes for everyone again", "Every cape shows for other players again. The newer capes were being sent as \"no cape\", and your own cape no longer disappears for others while a better copy is uploading."),
     ("5.0.2", "Easier to pick up", "Calls ring in a small window over everything, even the game, with a chime. Answer with Enter, decline with Esc."),

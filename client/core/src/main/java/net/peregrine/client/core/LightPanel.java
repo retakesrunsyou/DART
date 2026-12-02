@@ -8,6 +8,8 @@ final class LightPanel extends MenuPanel {
 
     /** What changed, newest first: {version, title, what it does}. */
     static final String[][] NEWS = {
+        {"5.0.4", "1.21 capes", "Your cape and voice chat reach others on 1.21.x"},
+        {"5.0.4", "Custom sky", "Works on 1.21.11"},
         {"5.0.3", "Fireworks", "No more crash from fireworks with Particles on"},
         {"5.0.2", "Capes", "Every cape shows for other players again"},
         {"5.0.2", "Calls", "HD voice with noise suppression, and calls ring over the game"},
