@@ -75,10 +75,20 @@ class _Faces:
 FACES = _Faces()
 
 
+def _on_accent() -> str:
+    """Text and icon colour that reads on the accent: dark on a light accent (like white), white otherwise."""
+    c = (Theme.accent or "#ffffff").lstrip("#")
+    try:
+        r, g, b = (int(c[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    except ValueError:
+        return "#ffffff"
+    return "#111111" if 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.6 else "#ffffff"
+
+
 def _icon_button(name: str, tip: str, kind: str = "plain") -> QPushButton:
     b = QPushButton(objectName="callBtn")
     b.setProperty("kind", kind)
-    color = "#ffffff" if kind in ("go", "stop") else Theme.p["text"]
+    color = "#ffffff" if kind in ("go", "stop") else _on_accent() if kind == "on" else Theme.p["text"]
     b.setIcon(icon(name, color, 18))
     b.setIconSize(QSize(18, 18))
     b.setFixedSize(36, 36)
@@ -93,8 +103,8 @@ QPushButton#friendRow {{ background: transparent; border: none; border-radius: 1
 QPushButton#friendRow:hover {{ background: {hover}; }}
 QPushButton#friendRow[selected="true"] {{ background: {selected}; }}
 QLabel#rowName {{ font-weight: 600; }}
-QLabel#unread {{ background: {accent}; color: white; border-radius: 9px; padding: 0 6px; font-size: 11px; font-weight: 700; }}
-QLabel#bubbleMine {{ background: {accent}; color: white; border-radius: 12px; padding: 7px 11px; }}
+QLabel#unread {{ background: {accent}; color: {on_accent}; border-radius: 9px; padding: 0 6px; font-size: 11px; font-weight: 700; }}
+QLabel#bubbleMine {{ background: {accent}; color: {on_accent}; border-radius: 12px; padding: 7px 11px; }}
 QLabel#bubbleTheirs {{ background: {bubble}; color: {text}; border-radius: 12px; padding: 7px 11px; }}
 QLabel#callLine {{ color: {muted}; font-size: 12px; }}
 QPushButton#callBtn {{ background: {bubble}; border: none; border-radius: 18px; }}
@@ -113,7 +123,7 @@ def _style() -> str:
     p = Theme.p
     return STYLE.format(panel=_rgba(p["surface"] if "surface" in p else p["bg"], 0.72), border=p["border"],
                         hover=_rgba(p["text"], 0.07), selected=_rgba(Theme.accent, 0.18), accent=Theme.accent,
-                        bubble=_rgba(p["text"], 0.09), text=p["text"], muted=p["muted"])
+                        bubble=_rgba(p["text"], 0.09), text=p["text"], muted=p["muted"], on_accent=_on_accent())
 
 
 def _rgba(color: str, a: float) -> str:

@@ -295,6 +295,7 @@ class LibraryPage(QWidget):
             box.setSpacing(1)
             box.addWidget(QLabel(label, objectName="detailLabel"))
             val = QLabel(value, objectName="detailValue")
+            val.setWordWrap(True)   # long values wrap in the narrow details card instead of being cut off
             if col:
                 val.setStyleSheet(f"color: {col};")
             box.addWidget(val)
