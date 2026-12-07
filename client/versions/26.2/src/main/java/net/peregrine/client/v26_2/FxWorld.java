@@ -94,7 +94,7 @@ public final class FxWorld {
         f.lookPitch = (float) lerp(p.xRotO, p.getXRot(), k);
         f.fov = mc.options.fov().get();
         f.leftHanded = p.getMainArm() == net.minecraft.world.entity.HumanoidArm.LEFT;
-        f.handHidden = mc.options.hideGui;
+        f.handHidden = Screens.hudHidden();
         net.minecraft.world.phys.Vec3 v = p.getDeltaMovement();
         f.vx = v.x;
         f.vy = v.y;

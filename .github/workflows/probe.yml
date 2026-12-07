@@ -1,6 +1,6 @@
 # Prints Minecraft class signatures for the given versions (a developer aid), saved to the
 # test-build draft as api-<version>.txt.
-name: probe api
+name: probe
 on:
   workflow_dispatch:
     inputs:
