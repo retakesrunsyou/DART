@@ -15,8 +15,9 @@ import net.peregrine.client.core.Skies;
 
 /**
  * Draws Peregrine's custom sky right after Minecraft's sun, moon and stars (1.21.2 to 1.21.5),
- * with the sun's own way of drawing: added as light, so it suits the night skies best. If
- * anything about it ever fails, it turns itself off for the session.
+ * added as light (so it suits the night skies best), drawn small and close (only its direction
+ * matters, and up close the sky's haze doesn't wash it out). If anything about it ever fails,
+ * it turns itself off for the session.
  */
 public final class SkyDraw {
 
@@ -31,10 +32,21 @@ public final class SkyDraw {
     private static RenderType type(String id) {
         RenderType t = TYPES.get(id);
         if (t == null) {
-            t = RenderType.celestial(ResourceLocation.parse(id));
+            t = RenderType.eyes(ResourceLocation.parse(id));
             TYPES.put(id, t);
         }
         return t;
+    }
+
+    private static final float NEAR = 0.08f;
+
+    private static void vertex(VertexConsumer vc, PoseStack.Pose pose, Skies.Quad q, int i, int col) {
+        vc.addVertex(pose, q.xyz[i * 3] * NEAR, q.xyz[i * 3 + 1] * NEAR, q.xyz[i * 3 + 2] * NEAR)
+                .setColor(col)
+                .setUv(q.uv[i * 2], q.uv[i * 2 + 1])
+                .setOverlay(net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY)
+                .setLight(0xF000F0)
+                .setNormal(pose, 0, 1, 0);
     }
 
     /** Whether the custom sky is drawing (so Minecraft's own sun, moon and stars can be skipped). */
@@ -76,10 +88,10 @@ public final class SkyDraw {
                 float a = (c >>> 24) / 255f;
                 int col = 0xFF000000 | Math.round(((c >> 16) & 255) * a) << 16 | Math.round(((c >> 8) & 255) * a) << 8 | Math.round((c & 255) * a);
                 for (int i = 0; i < 4; i++) {
-                    vc.addVertex(pose, q.xyz[i * 3], q.xyz[i * 3 + 1], q.xyz[i * 3 + 2]).setUv(q.uv[i * 2], q.uv[i * 2 + 1]).setColor(col);
+                    vertex(vc, pose, q, i, col);
                 }
                 for (int i = 3; i >= 0; i--) {
-                    vc.addVertex(pose, q.xyz[i * 3], q.xyz[i * 3 + 1], q.xyz[i * 3 + 2]).setUv(q.uv[i * 2], q.uv[i * 2 + 1]).setColor(col);
+                    vertex(vc, pose, q, i, col);
                 }
             }
             if (current != null) {
