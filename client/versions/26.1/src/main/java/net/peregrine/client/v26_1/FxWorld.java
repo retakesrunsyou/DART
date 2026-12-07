@@ -146,25 +146,28 @@ public final class FxWorld {
                 if (b.count == 0) {
                     continue;
                 }
-                var rt = KnifeHand.type(b.texture, true);
+                final boolean add = b.layer == Out.ADD;
+                var rt = KnifeHand.type(b.texture, add);
                 final int start = b.start, end = b.start + b.count;
                 // copied now: the list is drawn later, after this frame's quads may have been rebuilt
                 final float[] v = java.util.Arrays.copyOfRange(out.v, start * 8, end * 8);
                 final int[] c = java.util.Arrays.copyOfRange(out.c, start, end);
-                collector.submitCustomGeometry(pose, rt, (p, vc) -> emit(p, vc, v, c, end - start));
+                collector.submitCustomGeometry(pose, rt, (p, vc) -> emit(p, vc, v, c, end - start, add));
             }
         } catch (Throwable t) {
             off(t);
         }
     }
 
-    private static void emit(PoseStack.Pose p, com.mojang.blaze3d.vertex.VertexConsumer vc, float[] v, int[] c, int n) {
+    private static void emit(PoseStack.Pose p, com.mojang.blaze3d.vertex.VertexConsumer vc, float[] v, int[] c, int n, boolean add) {
         for (int i = 0; i < n; i++) {
             int o = i * 8;
             int argb = c[i];
-            float a = (argb >>> 24) / 255f;   // added as light: the strength goes into the colour
-            argb = 0xFF000000 | Math.round(((argb >> 16) & 255) * a) << 16 | Math.round(((argb >> 8) & 255) * a) << 8
-                    | Math.round((argb & 255) * a);
+            if (add) {   // added as light: the strength goes into the colour
+                float a = (argb >>> 24) / 255f;
+                argb = 0xFF000000 | Math.round(((argb >> 16) & 255) * a) << 16 | Math.round(((argb >> 8) & 255) * a) << 8
+                        | Math.round((argb & 255) * a);
+            }
             vc.addVertex(p, v[o], v[o + 1], v[o + 2])
                     .setColor(argb)
                     .setUv(v[o + 6], v[o + 7])

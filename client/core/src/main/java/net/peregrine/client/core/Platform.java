@@ -72,6 +72,10 @@ public interface Platform {
      * Loads a PNG file as a texture for Draw.texture. Returns its id, or null if it can't be
      * read. Called again for the same file, it replaces the old picture.
      */
+    /** Lets go of a picture from loadImage (frees its memory on the graphics card). */
+    default void unloadImage(String id) {
+    }
+
     default String loadImage(java.nio.file.Path png) {
         return null;
     }

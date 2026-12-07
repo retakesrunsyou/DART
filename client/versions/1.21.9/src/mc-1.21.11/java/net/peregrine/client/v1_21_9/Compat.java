@@ -30,6 +30,10 @@ public final class Compat {
     }
 
     /** An id for a texture Peregrine makes (pictures from files). */
+    public static void releaseId(String id) {
+        net.minecraft.client.Minecraft.getInstance().getTextureManager().release(net.minecraft.resources.Identifier.parse(id));
+    }
+
     public static Object textureId(String namespace, String path) {
         return net.minecraft.resources.Identifier.fromNamespaceAndPath(namespace, path);
     }

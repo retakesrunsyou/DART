@@ -63,6 +63,27 @@ public final class CustomSky extends Module {
         Skies.day = p.worldDay();
         Skies.loader = name -> load(p, name);
         Skies.sky = sky.index;
+        // switched to another painted sky (or away from one): let the old one's pictures go
+        int art = Skies.painted();
+        if (art != shownArt) {
+            release(p, shownArt);
+            shownArt = art;
+        }
+    }
+
+    private int shownArt = -1;
+
+    /** Frees a painted sky's pictures (they're big): they're loaded again from disk if it's picked again. */
+    private void release(Platform p, int art) {
+        if (art < 0) {
+            return;
+        }
+        for (int f = 0; f < 7; f++) {
+            String id = loaded.remove("painted:" + art + ":" + f);
+            if (id != null) {
+                p.unloadImage(id);
+            }
+        }
     }
 
     @Override
@@ -73,6 +94,11 @@ public final class CustomSky extends Module {
     @Override
     protected void onDisable() {
         Skies.sky = -1;
+        Platform p = net.peregrine.client.core.Peregrine.get().platform();
+        if (p != null) {
+            release(p, shownArt);
+        }
+        shownArt = -1;
     }
 
     /** Painted skies being painted in the background, and ones that failed. */

@@ -16,6 +16,15 @@ final class Images {
     private Images() {
     }
 
+    /** Lets go of a picture loaded with load() (frees its memory on the graphics card). */
+    static void unload(String id) {
+        try {
+            Minecraft.getInstance().getTextureManager().release(net.minecraft.resources.ResourceLocation.parse(id));
+        } catch (Throwable ignored) {
+            // already gone
+        }
+    }
+
     static String load(Path png) {
         try (InputStream in = Files.newInputStream(png)) {
             NativeImage img = NativeImage.read(in);

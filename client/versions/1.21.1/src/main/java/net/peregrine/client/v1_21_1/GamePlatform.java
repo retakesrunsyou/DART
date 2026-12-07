@@ -1093,6 +1093,11 @@ final class GamePlatform implements Platform {
     }
 
     @Override
+    public void unloadImage(String id) {
+        Images.unload(id);
+    }
+
+    @Override
     public String loadImage(java.nio.file.Path png) {
         return Images.load(png);
     }

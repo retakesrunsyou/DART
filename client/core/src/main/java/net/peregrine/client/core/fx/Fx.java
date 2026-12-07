@@ -23,7 +23,7 @@ public final class Fx {
     public static final String GLOW = T + "glow.png", SPARK = T + "spark.png", STAR = T + "star.png", RING = T + "ring.png",
         RING_SEG = T + "ring_seg.png", TRAIL = T + "trail.png", HALO = T + "halo.png", DIGITS = T + "digits.png",
         SHOCK = T + "shock.png", HEART = T + "heart.png", PIXEL = T + "pixel.png", BEAM = T + "beam.png", FLAKE = T + "flake.png",
-        RUNE = T + "rune_ring.png", SLASH = T + "slash.png";
+        RUNE = T + "rune_ring.png", SLASH = T + "slash.png", DIGITS_SHADE = T + "digits_shade.png";
 
     /** Effects ask to be drawn here (the modules add themselves when made). */
     static final List<Effect> EFFECTS = new ArrayList<Effect>();
@@ -211,6 +211,12 @@ public final class Fx {
 
     public static void sprite(String tex, double wx, double wy, double wz, float w, float h, float rot, int argb,
                               float u0, float v0, float u1, float v1) {
+        sprite(Out.ADD, tex, wx, wy, wz, w, h, rot, argb, u0, v0, u1, v1);
+    }
+
+    /** layer: Out.ADD (added as light) or Out.LIT (blended over, can darken: shadows behind text). */
+    static void sprite(int layer, String tex, double wx, double wy, double wz, float w, float h, float rot, int argb,
+                       float u0, float v0, float u1, float v1) {
         if ((argb >>> 24) == 0) {
             return;
         }
@@ -240,7 +246,7 @@ public final class Fx {
         U[1] = (uy * c - ry * s) * h * 0.5f;
         U[2] = (uz * c - rz * s) * h * 0.5f;
         Out o = OUT;
-        o.begin(Out.ADD, tex);
+        o.begin(layer, tex);
         o.vertex(x - R[0] + U[0], y - R[1] + U[1], z - R[2] + U[2], 0, 1, 0, u0, v0, argb);
         o.vertex(x + R[0] + U[0], y + R[1] + U[1], z + R[2] + U[2], 0, 1, 0, u1, v0, argb);
         o.vertex(x + R[0] - U[0], y + R[1] - U[1], z + R[2] - U[2], 0, 1, 0, u1, v1, argb);
@@ -431,7 +437,14 @@ public final class Fx {
                 off += step * 0.5;
                 continue;
             }
-            sprite(DIGITS, wx + sx * off, wy, wz + sz * off, size, size, 0, argb, cell / 12f, 0, (cell + 1) / 12f, 1);
+            double px = wx + sx * off, pz = wz + sz * off;
+            // a soft dark edge behind each digit, a touch further back, so numbers read against a bright sky too
+            double bx = px - f.camX, by = wy - f.camY, bz = pz - f.camZ;
+            double bl = Math.sqrt(bx * bx + by * by + bz * bz);
+            double back = bl > 1e-3 ? 0.04 / bl : 0;
+            sprite(Out.LIT, DIGITS_SHADE, px + bx * back, wy + by * back, pz + bz * back, size * 1.08f, size * 1.08f, 0,
+                    ((Math.round((argb >>> 24) * 0.7f)) << 24), cell / 12f, 0, (cell + 1) / 12f, 1);
+            sprite(DIGITS, px, wy, pz, size, size, 0, argb, cell / 12f, 0, (cell + 1) / 12f, 1);
             off += step * 0.5;
         }
     }

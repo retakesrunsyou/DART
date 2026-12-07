@@ -152,8 +152,9 @@ public final class FxWorld {
                 if (b.count == 0) {
                     continue;
                 }
-                var rt = KnifeHand.type(b.texture, true);
-                emit(p, own.getBuffer(rt), out, b.start, b.start + b.count);
+                boolean add = b.layer == Out.ADD;
+                var rt = KnifeHand.type(b.texture, add);
+                emit(p, own.getBuffer(rt), out, b.start, b.start + b.count, add);
                 own.endBatch(rt);
             }
         } catch (Throwable t) {
@@ -161,15 +162,17 @@ public final class FxWorld {
         }
     }
 
-    private static void emit(PoseStack.Pose p, com.mojang.blaze3d.vertex.VertexConsumer vc, Out out, int start, int end) {
+    private static void emit(PoseStack.Pose p, com.mojang.blaze3d.vertex.VertexConsumer vc, Out out, int start, int end, boolean add) {
         float[] v = out.v;
         int[] c = out.c;
         for (int i = start; i < end; i++) {
             int o = i * 8;
             int argb = c[i];
-            float a = (argb >>> 24) / 255f;   // added as light: the strength goes into the colour
-            argb = 0xFF000000 | Math.round(((argb >> 16) & 255) * a) << 16 | Math.round(((argb >> 8) & 255) * a) << 8
-                    | Math.round((argb & 255) * a);
+            if (add) {   // added as light: the strength goes into the colour
+                float a = (argb >>> 24) / 255f;
+                argb = 0xFF000000 | Math.round(((argb >> 16) & 255) * a) << 16 | Math.round(((argb >> 8) & 255) * a) << 8
+                        | Math.round((argb & 255) * a);
+            }
             vc.addVertex(p, v[o], v[o + 1], v[o + 2])
                     .setColor(argb)
                     .setUv(v[o + 6], v[o + 7])
