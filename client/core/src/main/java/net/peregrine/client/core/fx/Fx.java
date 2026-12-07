@@ -112,8 +112,6 @@ public final class Fx {
     public static final Out OUT = new Out();
     static final Particles PARTS = new Particles();
 
-    private static final boolean DEBUG = Boolean.getBoolean("peregrine.fxdebug");
-    private static long debugAt;
     private static long lastNs;
     private static boolean wasGround = true, inAir;
     private static double airTopY, groundY, prevY;
@@ -159,10 +157,6 @@ public final class Fx {
             }
         }
         prevY = f.y;
-        if (DEBUG && (f.onGround != wasGround || ns - debugAt > 1_000_000_000L)) {
-            debugAt = ns;
-            System.out.println("[Peregrine fx] ground=" + f.onGround + " was=" + wasGround + " vy=" + f.vy + " y=" + f.y);
-        }
         wasGround = f.onGround;
         OUT.clear();
         for (int i = 0; i < EFFECTS.size(); i++) {

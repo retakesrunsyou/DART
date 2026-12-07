@@ -87,7 +87,8 @@ public final class Trail extends FxModule {
         if (ribbon && n >= 3) {
             Fx.ribbon(Fx.TRAIL, bx, by, bz, bw, bc, n);
         }
-        boolean moving = sq(f.vx) + sq(f.vz) > 0.0004 || Math.abs(f.vy) > 0.05;
+        // moving: walking, or up in the air (standing still, gravity alone keeps a small downward speed)
+        boolean moving = sq(f.vx) + sq(f.vz) > 0.0009 || (!f.onGround && Math.abs(f.vy) > 0.1);
         if ((style.index >= 1) && moving && f.time >= sparkDue) {
             sparkDue = f.time + (style.index == 3 ? 0.03 : 0.025);
             float r = width.value * 0.6f;
