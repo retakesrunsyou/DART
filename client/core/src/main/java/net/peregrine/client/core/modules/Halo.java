@@ -60,6 +60,12 @@ public final class Halo extends FxModule {
                 double y = top + 0.32 + Math.sin(t * 2) * 0.03;
                 Fx.tipped(Fx.HALO, x, y, z, 0.38f * k, (float) t * 0.4f, 0.35f, Fx.rgba(c, 1f));
                 Fx.tipped(Fx.GLOW, x, y, z, 0.6f * k, 0, 0.35f, Fx.rgba(c, 0.25f));
+                // two glints running round the ring
+                for (int g = 0; g < 2; g++) {
+                    double a = t * 1.6 + g * Math.PI;
+                    double gx = Math.cos(a) * 0.36 * k, gz = Math.sin(a) * 0.36 * k;
+                    Fx.sprite(Fx.STAR, x + gx, y + 0.01, z + gz, 0.16f * k, (float) t, Fx.rgba(0xFFFFFF, 0.8f));
+                }
                 break;
             }
         }

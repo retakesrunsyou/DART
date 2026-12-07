@@ -22,10 +22,15 @@ public final class SkyArt {
     /** The painted skies, after Skies' own ones in the sky list. */
     public static final String[] NAMES = {"Nebula", "Crimson void", "Galaxy core", "Deep space", "Sunset", "Pastel dawn",
         "Moonlit clouds", "Cyan drift"};
+    /** Skies with a layer of clouds that drifts across them (painted on its own, as a band round the horizon). */
+    public static final boolean[] CLOUDS = {false, false, false, false, true, true, true, false};
+    /** The cloud band's size: round the horizon, and from just under it up to CLOUD_TOP. */
+    public static final int BAND_W = 2048, BAND_H = 512;
+    public static final double CLOUD_TOP = Math.toRadians(42), CLOUD_LOW = Math.toRadians(-4);
     /** Skies that look right by day too (shown all day, not only at night). */
     public static final boolean[] DAY = {false, false, false, false, true, true, false, false};
     /** Paint version: bump when the art changes, so saved copies are painted again. */
-    static final int VERSION = 3;
+    static final int VERSION = 4;
 
     /** Faces in the order +x, -x, +y, -y, +z, -z: centre, right and up of each. */
     static final double[][][] FACES = {
@@ -40,23 +45,84 @@ public final class SkyArt {
     private SkyArt() {
     }
 
+    /** face 0..5, or 6 for the cloud band. */
     public static String fileName(int sky, int face) {
         return "painted_" + VERSION + "_" + sky + "_" + face + ".png";
     }
 
-    /** Paints every face of a sky into dir (skipping faces already there). Slow: call off the game thread. */
-    public static void paint(int sky, Path dir, int size) throws IOException {
+    /** How many pixels a face is across: sharp round the horizon, less overhead, little underfoot. */
+    public static int faceSize(int face, int base) {
+        return face == 3 ? base / 3 : face == 2 ? base * 2 / 3 : base;
+    }
+
+    /**
+     * Paints every face of a sky (and its cloud band) into dir, skipping what's already there,
+     * a few at once on background threads. Slow: call off the game thread.
+     */
+    public static void paint(final int sky, final Path dir, final int size) throws IOException {
         Files.createDirectories(dir);
-        for (int f = 0; f < 6; f++) {
-            Path out = dir.resolve(fileName(sky, f));
-            if (Files.exists(out)) {
-                continue;
+        int jobs = CLOUDS[sky] ? 7 : 6;
+        int threads = Math.max(1, Math.min(3, Runtime.getRuntime().availableProcessors() - 1));
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(threads, r -> {
+            Thread t = new Thread(r, "Light Client sky painter");
+            t.setDaemon(true);
+            t.setPriority(Thread.MIN_PRIORITY);
+            return t;
+        });
+        try {
+            java.util.List<java.util.concurrent.Future<?>> all = new java.util.ArrayList<java.util.concurrent.Future<?>>();
+            for (int f = 0; f < jobs; f++) {
+                final int face = f;
+                all.add(pool.submit(() -> {
+                    Path out = dir.resolve(fileName(sky, face));
+                    if (Files.exists(out)) {
+                        return null;
+                    }
+                    byte[] png = face == 6 ? png(band(sky), BAND_W, BAND_H, 4)
+                            : png(face(sky, face, faceSize(face, size)), faceSize(face, size), faceSize(face, size), 3);
+                    Path tmp = dir.resolve(fileName(sky, face) + ".tmp");
+                    Files.write(tmp, png);
+                    Files.move(tmp, out, StandardCopyOption.REPLACE_EXISTING);
+                    return null;
+                }));
             }
-            byte[] png = png(face(sky, f, size), size, size);
-            Path tmp = dir.resolve(fileName(sky, f) + ".tmp");
-            Files.write(tmp, png);
-            Files.move(tmp, out, StandardCopyOption.REPLACE_EXISTING);
+            for (java.util.concurrent.Future<?> f : all) {
+                f.get();
+            }
+        } catch (InterruptedException | java.util.concurrent.ExecutionException e) {
+            throw new IOException(e);
+        } finally {
+            pool.shutdownNow();
         }
+    }
+
+    /**
+     * The cloud band: round the horizon (across) from CLOUD_TOP down to CLOUD_LOW (down), with
+     * see-through sky between the clouds. It joins up where its ends meet.
+     */
+    public static byte[] band(int sky) {
+        int w = BAND_W, h = BAND_H;
+        byte[] rgba = new byte[w * h * 4];
+        float[] c = new float[4];
+        long seed = 0x2545F4914F6CDD1DL + sky;
+        for (int j = 0; j < h; j++) {
+            double el = CLOUD_TOP + (CLOUD_LOW - CLOUD_TOP) * (j + 0.5) / h;
+            double ce = Math.cos(el), y = Math.sin(el);
+            for (int i = 0; i < w; i++) {
+                double az = Math.PI * 2 * (i + 0.5) / w;
+                double x = Math.sin(az) * ce, z = -Math.cos(az) * ce;
+                c[0] = c[1] = c[2] = c[3] = 0;
+                clouds(sky, x, y, z, c);
+                int o = (j * w + i) * 4;
+                for (int k = 0; k < 3; k++) {
+                    seed = seed * 6364136223846793005L + 1442695040888963407L;
+                    double dither = (((seed >>> 33) & 1023) + ((seed >>> 13) & 1023)) / 1023.0 - 1;
+                    rgba[o + k] = (byte) Math.max(0, Math.min(255, (int) Math.round(toSrgb(c[k]) * 255 + dither * 0.75)));
+                }
+                rgba[o + 3] = (byte) Math.max(0, Math.min(255, Math.round(c[3] * 255)));
+            }
+        }
+        return rgba;
     }
 
     /** One face as RGB bytes. */
@@ -236,28 +302,6 @@ public final class SkyArt {
         for (int i = 0; i < 3; i++) {
             out[i] += (float) (sunc[i] * (halo + disc * 4));
         }
-        // clouds: a layer overhead seen in perspective, thicker toward the horizon
-        if (y > 0.015) {
-            double k = 1 / (y + 0.06);
-            double cx = x * k * 0.55, cz = z * k * 0.55;
-            double d = fbm(cx + 3.1, 0.7, cz - 1.7, 6) * 0.5 + 0.5;
-            d += 0.25 * (fbm(cx * 3, 2.1, cz * 3, 4));
-            double cover = pastel ? 0.47 : 0.44;
-            double a = smooth(cover, cover + 0.22, d) * smooth(0.015, 0.09, y) * (1 - smooth(0.55, 0.95, y) * 0.6);
-            if (a > 0) {
-                // lit from the sun's side: gold rims, cool undersides away from it
-                double lit = Math.max(0, toSun * 0.5 + 0.5);
-                double rim = Math.pow(lit, 3);
-                float[] dark = lin(pastel ? 0x8B7BA8 : 0x3B2A4D);
-                float[] bright = lin(pastel ? 0xFFE3D0 : 0xFFB067);
-                double thick = smooth(cover + 0.1, cover + 0.45, d);
-                for (int i = 0; i < 3; i++) {
-                    double c = lerp(bright[i], dark[i], thick * (1 - rim * 0.7));
-                    c += sunc[i] * rim * (1 - thick) * 0.8;
-                    out[i] = (float) lerp(out[i], c, a);
-                }
-            }
-        }
         if (!pastel) {
             // the first stars, high on the side away from the sun
             double dark = smooth(0.3, 0.9, y) * smooth(0.2, -0.6, toSun);
@@ -268,6 +312,60 @@ public final class SkyArt {
                     out[i] = (float) lerp(before[i], out[i], dark);
                 }
             }
+        }
+    }
+
+    /** The clouds of a sky in a direction: colour (linear) and how solid (out[3], 0..1). */
+    static void clouds(int sky, double x, double y, double z, float[] out) {
+        if (sky == 6) {
+            moonClouds(x, y, z, out);
+            return;
+        }
+        boolean pastel = sky == 5;
+        double sx = -0.96, sy = pastel ? 0.09 : 0.035, sz = 0.2;
+        double sl = Math.sqrt(sx * sx + sy * sy + sz * sz);
+        double toSun = (x * sx + y * sy + z * sz) / sl;
+        float[] sunc = lin(pastel ? 0xFFF1D6 : 0xFFD27A);
+        if (y > 0.015) {
+            double k = 1 / (y + 0.06);
+            double cx = x * k * 0.55, cz = z * k * 0.55;
+            double d = fbm(cx + 3.1, 0.7, cz - 1.7, 6) * 0.5 + 0.5;
+            d += 0.25 * (fbm(cx * 3, 2.1, cz * 3, 4));
+            double cover = pastel ? 0.47 : 0.44;
+            double a = smooth(cover, cover + 0.22, d) * smooth(0.015, 0.09, y) * (1 - smooth(0.55, 0.95, y) * 0.6);
+            // fade out toward the band's top edge, so it never shows
+            a *= smooth(Math.sin(CLOUD_TOP), Math.sin(CLOUD_TOP) - 0.12, y);
+            if (a > 0) {
+                double lit = Math.max(0, toSun * 0.5 + 0.5);
+                double rim = Math.pow(lit, 3);
+                float[] dark = lin(pastel ? 0x8B7BA8 : 0x3B2A4D);
+                float[] bright = lin(pastel ? 0xFFE3D0 : 0xFFB067);
+                double thick = smooth(cover + 0.1, cover + 0.45, d);
+                for (int i = 0; i < 3; i++) {
+                    double c = lerp(bright[i], dark[i], thick * (1 - rim * 0.7));
+                    c += sunc[i] * rim * (1 - thick) * 0.8;
+                    out[i] = (float) c;
+                }
+                out[3] = (float) a;
+            }
+        }
+    }
+
+    private static void moonClouds(double x, double y, double z, float[] out) {
+        double mx = 0.45, my = 0.55, mz = -0.7;
+        double ml = Math.sqrt(mx * mx + my * my + mz * mz);
+        if (y < 0.35) {
+            double k = 1 / (y + 0.12);
+            double cx = x * k * 0.35, cz = z * k * 0.35;
+            double d = fbm(cx - 4, 1.3, cz + 2, 6) * 0.5 + 0.5 + 0.15 * fbm(cx * 4, 0.2, cz * 4, 3);
+            double a = smooth(0.45, 0.66, d) * smooth(0.33, 0.06, y);
+            double lit = Math.pow(Math.max(0, (x * mx + z * mz) / ml) * 0.5 + 0.5, 2);
+            float[] c = lin(0x9AAED6), cs = lin(0x18203A);
+            double thick = smooth(0.52, 0.85, d);
+            for (int i = 0; i < 3; i++) {
+                out[i] = (float) (lerp(c[i], cs[i], thick * 0.85) * (0.35 + 0.9 * lit));
+            }
+            out[3] = (float) a;
         }
     }
 
@@ -287,21 +385,6 @@ public final class SkyArt {
         out[1] += (float) (halo * 0.8);
         out[2] += (float) (halo * 1.0);
         stars(x, y, z, out, 1.0 * smooth(0.05, 0.4, y), 71);
-        // banks of cloud along the horizon, lit on the moon's side
-        if (y < 0.35) {
-            double k = 1 / (y + 0.12);
-            double cx = x * k * 0.35, cz = z * k * 0.35;
-            double d = fbm(cx - 4, 1.3, cz + 2, 6) * 0.5 + 0.5 + 0.15 * fbm(cx * 4, 0.2, cz * 4, 3);
-            d += 0.08 * fbm(x * 30, y * 30, z * 30, 2);
-            double a = smooth(0.45, 0.66, d) * smooth(0.33, 0.06, y) * smooth(-0.12, 0.0, y);
-            double lit = Math.pow(Math.max(0, (x * mx + z * mz) / ml) * 0.5 + 0.5, 2);
-            float[] c = lin(0x9AAED6), cs = lin(0x18203A);
-            double thick = smooth(0.52, 0.85, d);
-            for (int i = 0; i < 3; i++) {
-                double v = lerp(c[i], cs[i], thick * 0.85) * (0.35 + 0.9 * lit);
-                out[i] = (float) lerp(out[i], v, a);
-            }
-        }
     }
 
     /**
@@ -312,8 +395,7 @@ public final class SkyArt {
         if (amount <= 0) {
             return;
         }
-        star(x, y, z, out, 150, 0.45 * amount, 0.0000009, s);
-        star(x, y, z, out, 50, 1.4 * amount, 0.0000016, s + 1);
+        star(x, y, z, out, 150, 0.32 * amount, 0.0000008, s);
     }
 
     private static void star(double x, double y, double z, float[] out, int grid, double power, double size, int s) {
@@ -432,14 +514,18 @@ public final class SkyArt {
     // ------------------------------------------------------------------ PNG writing
 
     static byte[] png(byte[] rgb, int w, int h) throws IOException {
+        return png(rgb, w, h, 3);
+    }
+
+    static byte[] png(byte[] rgb, int w, int h, int ch) throws IOException {
         // each row filtered by its left neighbour ("sub"): smooth skies pack much smaller
-        byte[] raw = new byte[h * (w * 3 + 1)];
+        byte[] raw = new byte[h * (w * ch + 1)];
         for (int y = 0; y < h; y++) {
-            int o = y * (w * 3 + 1);
+            int o = y * (w * ch + 1);
             raw[o] = 1;
-            int row = y * w * 3;
-            for (int x = 0; x < w * 3; x++) {
-                int left = x >= 3 ? rgb[row + x - 3] & 255 : 0;
+            int row = y * w * ch;
+            for (int x = 0; x < w * ch; x++) {
+                int left = x >= ch ? rgb[row + x - ch] & 255 : 0;
                 raw[o + 1 + x] = (byte) ((rgb[row + x] & 255) - left);
             }
         }
@@ -459,7 +545,7 @@ public final class SkyArt {
         int32(ihdr, 0, w);
         int32(ihdr, 4, h);
         ihdr[8] = 8;   // bits
-        ihdr[9] = 2;   // RGB
+        ihdr[9] = (byte) (ch == 4 ? 6 : 2);   // RGB or RGBA
         chunk(out, "IHDR", ihdr);
         chunk(out, "IDAT", z.toByteArray());
         chunk(out, "IEND", new byte[0]);

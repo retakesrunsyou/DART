@@ -78,7 +78,7 @@ public final class CustomSky extends Module {
     /** Painted skies being painted in the background, and ones that failed. */
     private static final java.util.Set<Integer> painting = java.util.Collections.synchronizedSet(new java.util.HashSet<Integer>());
     private static final java.util.Set<Integer> failed = java.util.Collections.synchronizedSet(new java.util.HashSet<Integer>());
-    private static final int FACE = 1024;
+    private static final int FACE = 1536;
 
     /** A face of a painted sky: loaded once it's on disk, otherwise painted in the background first (null until then). */
     private String painted(final Platform p, String name) {
@@ -95,7 +95,7 @@ public final class CustomSky extends Module {
             return id;
         }
         if (!failed.contains(art) && painting.add(art)) {
-            Thread t = new Thread(() -> {
+            Thread t = new Thread(() -> {   // paints a few faces at once on its own helpers
                 try {
                     SkyArt.paint(art, dir, FACE);
                 } catch (Throwable e) {

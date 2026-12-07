@@ -160,7 +160,7 @@ public final class Skies {
         float night = visibility(worldTime);
         int art = which - OWN.length;
         if (art >= 0) {
-            painted(art, night, clear, worldTime);
+            painted(art, night, clear, worldTime, ms);
             for (int i = 0; i < used; i++) {
                 out.add(pool.get(i));
             }
@@ -237,22 +237,33 @@ public final class Skies {
         return out;
     }
 
+    /** Live stars over a painted night sky: direction, size and twinkle speed, made once per sky. */
+    private static double[][] liveStars;
+    private static int liveStarsFor = -1;
+    static final int LIVE_STARS = 120;
+
     /**
-     * A painted sky: its six faces round the camera, then the moon over it at night. Faces that
-     * aren't painted yet are left out (the loader paints them in the background).
+     * A painted sky: its six faces round the camera, turning slowly through the night, its
+     * clouds drifting past, a hundred or so stars twinkling over it and now and then a shooting
+     * star, then the moon. Faces not painted yet are left out (they're painted in the background).
      */
-    private static void painted(int art, float night, float clear, long worldTime) {
+    private static void painted(int art, float night, float clear, long worldTime, long ms) {
         boolean day = SkyArt.DAY[art];
         float vis = (day ? 1f : night) * Math.max(0f, Math.min(1.5f, brightness)) * (0.25f + 0.75f * clear);
+        double secs = ms / 1000.0 * Math.max(0.05f, speed);
         if (vis > 0.004f) {
             java.util.function.Function<String, String> l = loader;
-            String[] ids = new String[6];
-            for (int f = 0; f < 6; f++) {
+            int parts = SkyArt.CLOUDS[art] ? 7 : 6;
+            String[] ids = new String[parts];
+            for (int f = 0; f < parts; f++) {
                 ids[f] = l == null ? null : l.apply("painted:" + art + ":" + f);
                 if (ids[f] == null) {
                     return;   // still being painted: show it only once it's whole
                 }
             }
+            // night skies turn slowly (once every 40 minutes at normal speed); day skies stay put
+            double turn = day ? 0 : secs * Math.PI * 2 / 2400.0;
+            double ct = Math.cos(turn), st = Math.sin(turn);
             int a = Math.round(Math.min(1f, vis) * 255) << 24;
             for (int f = 0; f < 6; f++) {
                 double[][] fc = SkyArt.FACES[f];
@@ -260,15 +271,61 @@ public final class Skies {
                 Quad q = quad(ids[f]);
                 // a hair past the edges, so no gap shows where faces meet
                 double e = 1.002;
-                corner(q, 0, new double[] {c[0] + (-r[0] + u[0]) * e, c[1] + (-r[1] + u[1]) * e, c[2] + (-r[2] + u[2]) * e}, 0, 0);
-                corner(q, 1, new double[] {c[0] + (r[0] + u[0]) * e, c[1] + (r[1] + u[1]) * e, c[2] + (r[2] + u[2]) * e}, 1, 0);
-                corner(q, 2, new double[] {c[0] + (r[0] - u[0]) * e, c[1] + (r[1] - u[1]) * e, c[2] + (r[2] - u[2]) * e}, 1, 1);
-                corner(q, 3, new double[] {c[0] + (-r[0] - u[0]) * e, c[1] + (-r[1] - u[1]) * e, c[2] + (-r[2] - u[2]) * e}, 0, 1);
+                corner(q, 0, spin(c[0] + (-r[0] + u[0]) * e, c[1] + (-r[1] + u[1]) * e, c[2] + (-r[2] + u[2]) * e, ct, st), 0, 0);
+                corner(q, 1, spin(c[0] + (r[0] + u[0]) * e, c[1] + (r[1] + u[1]) * e, c[2] + (r[2] + u[2]) * e, ct, st), 1, 0);
+                corner(q, 2, spin(c[0] + (r[0] - u[0]) * e, c[1] + (r[1] - u[1]) * e, c[2] + (r[2] - u[2]) * e, ct, st), 1, 1);
+                corner(q, 3, spin(c[0] + (-r[0] - u[0]) * e, c[1] + (-r[1] - u[1]) * e, c[2] + (-r[2] - u[2]) * e, ct, st), 0, 1);
                 q.argb = a | 0xFFFFFF;
+            }
+            if (!day) {
+                twinkleOver(art, vis, secs, ct, st);
+                meteors(vis, ms, false);
+            }
+            if (parts == 7) {
+                // the clouds drift slowly round the sky
+                // (the band itself turns, so its picture never has to wrap round)
+                double drift = secs * Math.PI * 2 * 0.0016;
+                int segs = 48;
+                for (int k = 0; k < segs; k++) {
+                    double a0 = Math.PI * 2 * k / segs + drift, a1 = Math.PI * 2 * (k + 1) / segs + drift;
+                    double u0 = (double) k / segs, u1 = (double) (k + 1) / segs;
+                    strip(ids[6], dir(a0, SkyArt.CLOUD_TOP), dir(a0, SkyArt.CLOUD_LOW), dir(a1, SkyArt.CLOUD_LOW),
+                            dir(a1, SkyArt.CLOUD_TOP), u0, u1, 0f, 1f, argb(Math.min(1f, vis), 0xFFFFFF));
+                }
             }
         }
         if (moon && !day) {
             moon(clear * (0.55f + 0.45f * night) * Math.max(0.6f, Math.min(1.4f, brightness)), worldTime);
+        }
+    }
+
+    private static double[] spin(double x, double y, double z, double c, double s) {
+        return new double[] {x * c - z * s, y, x * s + z * c};
+    }
+
+    /** The live stars: placed once per sky (more along its bright band), turning with it, each twinkling at its own pace. */
+    private static void twinkleOver(int art, float vis, double secs, double ct, double st) {
+        if (liveStarsFor != art || liveStars == null) {
+            Random r = new Random(0xC0FFEEL + art * 7919L);
+            liveStars = new double[LIVE_STARS][];
+            for (int i = 0; i < LIVE_STARS; i++) {
+                double az = r.nextDouble() * Math.PI * 2, el = Math.asin(0.05 + r.nextDouble() * 0.95);
+                double[] d = dir(az, el);
+                double mag = Math.pow(r.nextDouble(), 2.2);           // mostly faint, a few bright
+                liveStars[i] = new double[] {d[0], d[1], d[2], mag, 2 + r.nextDouble() * 5, r.nextDouble() * 100,
+                    STAR_COLORS[r.nextInt(STAR_COLORS.length)]};
+            }
+            liveStarsFor = art;
+        }
+        String tex = tex("star.png");
+        for (int i = 0; i < LIVE_STARS; i++) {
+            double[] s = liveStars[i];
+            double[] d = spin(s[0], s[1], s[2], ct, st);
+            double low = Math.pow(1 - Math.max(0, d[1]), 3);
+            double tw = 1 - (0.1 + 0.45 * low) * (0.5 + 0.5 * Math.sin(secs * s[4] + s[5]));
+            float al = (float) ((0.25 + 0.75 * s[3]) * tw) * Math.min(1f, vis);
+            double size = Math.toRadians(0.35 + 0.9 * s[3]);
+            billboard(quad(tex), d, size, 0, argb(al, (int) s[6]));
         }
     }
 
@@ -470,7 +527,7 @@ public final class Skies {
     // to orange). Each is a small soft point; they dim and redden near the horizon. The brightest
     // real ones (BRIGHT, below) are drawn on top and twinkle.
 
-    static final int STAR_COUNT = 1000;
+    static final int STAR_COUNT = 560;
     /** ra, dec (radians), magnitude, colour per star. */
     private static final int[] STAR_COLORS = {0xCFDDFF, 0xDDE6FF, 0xF2F4FF, 0xF2F4FF, 0xFFF6EA, 0xFFF1DE, 0xFFE4C6, 0xFFD6B0, 0xFFC79C};
     static final double[][] STARS = makeStars();
@@ -490,7 +547,7 @@ public final class Skies {
                 continue;
             }
             // many more faint stars than bright ones (about 2.8x more per magnitude)
-            double lo = 2.3, hi = 5.8, k = 0.45;
+            double lo = 2.3, hi = 5.3, k = 0.45;
             double mag = lo + Math.log10(1 + r.nextDouble() * (Math.pow(10, k * (hi - lo)) - 1)) / k;
             out[n++] = new double[] {ra, dec, mag, STAR_COLORS[r.nextInt(STAR_COLORS.length)]};
         }

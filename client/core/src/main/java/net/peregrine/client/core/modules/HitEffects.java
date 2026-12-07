@@ -22,6 +22,11 @@ public final class HitEffects extends FxModule {
     private final String[] nText = new String[MAX];
     private final boolean[] nCrit = new boolean[MAX];
     private int next;
+    private static final int RINGS = 8;
+    private final double[] rx = new double[RINGS], ry = new double[RINGS], rz = new double[RINGS], rBorn = new double[RINGS];
+    private final int[] rCol = new int[RINGS];
+    private final float[] rBig = new float[RINGS];
+    private int ring;
 
     public HitEffects() {
         super("hit_effects", "Hit effects", "Sparks where your hits land, plus damage numbers");
@@ -47,6 +52,14 @@ public final class HitEffects extends FxModule {
                     0.4f + Fx.rnd() * 0.35f, (style.index == 2 ? 0.3f : style.index == 3 ? 0.16f : 0.26f) * k * (0.7f + Fx.rnd() * 0.6f), c,
                     style.index == 2 ? 2 : 1);
         }
+        // an impact ring bursting out from the hit, facing you
+        rx[ring] = x;
+        ry[ring] = y;
+        rz[ring] = z;
+        rBorn[ring] = f.time;
+        rCol[ring] = base;
+        rBig[ring] = k;
+        ring = (ring + 1) % RINGS;
         // a soft flash at the centre
         Fx.spawn(Fx.GLOW, x, y, z, 0, 0, 0, 0.2f, 1.1f * k, Fx.rgba(base, 0.9f), 0);
     }
@@ -71,6 +84,18 @@ public final class HitEffects extends FxModule {
 
     @Override
     public void draw(Fx.Frame f) {
+        for (int i = 0; i < RINGS; i++) {
+            if (rBorn[i] == 0) {
+                continue;
+            }
+            float t = (float) ((f.time - rBorn[i]) / 0.28);
+            if (t < 0 || t >= 1) {
+                rBorn[i] = 0;
+                continue;
+            }
+            float ease = 1 - (1 - t) * (1 - t);
+            Fx.sprite(Fx.RING, rx[i], ry[i], rz[i], (0.35f + 1.3f * ease) * rBig[i], 0, Fx.rgba(rCol[i], (1 - t) * 0.9f));
+        }
         if (!numbers.value) {
             return;
         }
