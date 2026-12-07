@@ -9,6 +9,7 @@ import java.util.Map;
 
 import net.peregrine.client.core.Module;
 import net.peregrine.client.core.Platform;
+import net.peregrine.client.core.SkyArt;
 import net.peregrine.client.core.Skies;
 import net.peregrine.client.core.settings.BoolSetting;
 import net.peregrine.client.core.settings.ChoiceSetting;
@@ -35,7 +36,7 @@ public final class CustomSky extends Module {
     private int preloaded;
 
     public CustomSky() {
-        super("custom_sky", "Custom sky", "Stars, sun, moon and sky effects",
+        super("custom_sky", "Custom sky", "Painted skies, stars, sun, moon and sky effects",
                 Category.VISUALS, false);
     }
 
@@ -74,10 +75,50 @@ public final class CustomSky extends Module {
         Skies.sky = -1;
     }
 
+    /** Painted skies being painted in the background, and ones that failed. */
+    private static final java.util.Set<Integer> painting = java.util.Collections.synchronizedSet(new java.util.HashSet<Integer>());
+    private static final java.util.Set<Integer> failed = java.util.Collections.synchronizedSet(new java.util.HashSet<Integer>());
+    private static final int FACE = 1024;
+
+    /** A face of a painted sky: loaded once it's on disk, otherwise painted in the background first (null until then). */
+    private String painted(final Platform p, String name) {
+        String[] part = name.split(":");
+        final int art = Integer.parseInt(part[1]);
+        int face = Integer.parseInt(part[2]);
+        final Path dir = p.configFile().resolveSibling("peregrine-sky");
+        Path f = dir.resolve(SkyArt.fileName(art, face));
+        if (Files.exists(f) && !painting.contains(art)) {
+            String id = p.loadImage(f);
+            if (id != null) {
+                loaded.put(name, id);
+            }
+            return id;
+        }
+        if (!failed.contains(art) && painting.add(art)) {
+            Thread t = new Thread(() -> {
+                try {
+                    SkyArt.paint(art, dir, FACE);
+                } catch (Throwable e) {
+                    failed.add(art);
+                    System.err.println("[Peregrine] couldn't paint the sky: " + e);
+                } finally {
+                    painting.remove(art);
+                }
+            }, "Light Client sky painter");
+            t.setDaemon(true);
+            t.setPriority(Thread.MIN_PRIORITY);
+            t.start();
+        }
+        return null;
+    }
+
     /** A sky picture as a texture, loaded from Peregrine's own files (never a resource pack's). */
     private String load(Platform p, String name) {
         if (loaded.containsKey(name)) {
             return loaded.get(name);
+        }
+        if (name.startsWith("painted:")) {
+            return painted(p, name);
         }
         String id = null;
         try (InputStream in = CustomSky.class.getResourceAsStream("/assets/peregrine-client/textures/sky/" + name)) {

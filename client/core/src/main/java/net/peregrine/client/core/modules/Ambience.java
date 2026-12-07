@@ -1,0 +1,117 @@
+package net.peregrine.client.core.modules;
+
+import net.peregrine.client.core.fx.Fx;
+import net.peregrine.client.core.fx.FxModule;
+import net.peregrine.client.core.settings.ChoiceSetting;
+import net.peregrine.client.core.settings.ColorSetting;
+import net.peregrine.client.core.settings.SliderSetting;
+
+/** Little lights drifting in the air around you: fireflies, embers, snow or stardust. */
+public final class Ambience extends FxModule {
+
+    public final ChoiceSetting style = add(new ChoiceSetting("style", "Style", 0, "Fireflies", "Embers", "Snow", "Stardust"));
+    public final ColorSetting color = add(new ColorSetting("color", "Color", 0xFFC8FF6A, false));
+    public final SliderSetting amount = add(new SliderSetting("amount", "Amount", 10f, 150f, 5f, 50f, "%.0f"));
+    public final SliderSetting radius = add(new SliderSetting("radius", "Spread", 4f, 16f, 1f, 8f, "%.0f blocks"));
+
+    private static final int MAX = 150;
+    private final double[] x = new double[MAX], y = new double[MAX], z = new double[MAX];
+    private final float[] phase = new float[MAX];
+    private boolean placed;
+    private int lastStyle = -1;
+
+    public Ambience() {
+        super("ambience", "Ambient particles", "Fireflies, embers, snow or stardust drifting around you");
+    }
+
+    private void place(Fx.Frame f, int i, boolean anywhere) {
+        float r = radius.value;
+        double a = Fx.rnd() * Math.PI * 2, d = Math.sqrt(Fx.rnd()) * r;
+        x[i] = f.x + Math.cos(a) * d;
+        z[i] = f.z + Math.sin(a) * d;
+        if (style.index == 2) {
+            y[i] = f.y + (anywhere ? Fx.rnd() * 8 - 2 : 6);
+        } else if (style.index == 1) {
+            y[i] = f.y + (anywhere ? Fx.rnd() * 6 - 1 : -1);
+        } else {
+            y[i] = f.y + Fx.rnd() * 4 - 0.5;
+        }
+        phase[i] = Fx.rnd() * 100;
+    }
+
+    @Override
+    public void draw(Fx.Frame f) {
+        int n = Math.min(MAX, Math.round(amount.value));
+        if (!placed || lastStyle != style.index) {
+            for (int i = 0; i < MAX; i++) {
+                place(f, i, true);
+            }
+            placed = true;
+            lastStyle = style.index;
+        }
+        float r = radius.value;
+        double t = f.time;
+        float dt = f.dt;
+        for (int i = 0; i < n; i++) {
+            float p = phase[i];
+            switch (style.index) {
+                case 1:   // embers rise and sway
+                    y[i] += dt * (0.5 + 0.3 * Fx.rand(i));
+                    x[i] += Math.sin(t * 1.3 + p) * dt * 0.3;
+                    break;
+                case 2:   // snow drifts down
+                    y[i] -= dt * (0.6 + 0.4 * Fx.rand(i));
+                    x[i] += Math.sin(t * 0.7 + p) * dt * 0.25;
+                    z[i] += Math.cos(t * 0.6 + p) * dt * 0.25;
+                    break;
+                default:  // fireflies and stardust wander
+                    x[i] += Math.sin(t * 0.5 + p) * dt * 0.35;
+                    y[i] += Math.sin(t * 0.8 + p * 1.3) * dt * 0.2;
+                    z[i] += Math.cos(t * 0.45 + p * 0.7) * dt * 0.35;
+                    break;
+            }
+            double dx = x[i] - f.x, dz = z[i] - f.z, dy = y[i] - f.y;
+            if (dx * dx + dz * dz > r * r * 1.1 || dy > 9 || dy < -4) {
+                place(f, i, false);
+                continue;
+            }
+            float edge = (float) Math.max(0, 1 - Math.sqrt(dx * dx + dz * dz) / r);
+            float pulse;
+            float s;
+            String tex;
+            int c;
+            switch (style.index) {
+                case 1:
+                    pulse = 0.6f + 0.4f * (float) Math.sin(t * 6 + p);
+                    s = 0.09f;
+                    tex = Fx.GLOW;
+                    c = Fx.mix(color.value(Fx.rand(i)), 0xFF8A3A, 0.5f);
+                    break;
+                case 2:
+                    pulse = 0.8f;
+                    s = 0.1f + 0.05f * Fx.rand(i);
+                    tex = Fx.FLAKE;
+                    c = Fx.mix(color.value(Fx.rand(i)), 0xFFFFFF, 0.7f);
+                    break;
+                case 3:
+                    pulse = (float) Math.max(0, Math.sin(t * 2.5 + p)) ;
+                    s = 0.12f;
+                    tex = Fx.STAR;
+                    c = color.value(Fx.rand(i));
+                    break;
+                default:
+                    pulse = (float) Math.max(0, Math.sin(t * 1.6 + p)) * 0.9f + 0.1f;
+                    s = 0.11f;
+                    tex = Fx.GLOW;
+                    c = color.value(Fx.rand(i));
+                    break;
+            }
+            Fx.sprite(tex, x[i], y[i], z[i], s, (float) (t * 0.5 + p), Fx.rgba(c, pulse * Math.min(1, edge * 3)));
+        }
+    }
+
+    @Override
+    protected void onEnable() {
+        placed = false;
+    }
+}

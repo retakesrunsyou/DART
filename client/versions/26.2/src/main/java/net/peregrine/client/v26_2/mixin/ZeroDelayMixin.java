@@ -20,6 +20,7 @@ public abstract class ZeroDelayMixin {
     @Inject(method = "attack", at = @At("TAIL"), require = 0)
     private void peregrine$crystal(Player player, Entity target, CallbackInfo ci) {
         ZeroDelayHooks.attacked(player, target);
+        net.peregrine.client.v26_2.FxWorld.attacked(player, target);   // hit and kill effects, target ring
         net.peregrine.client.v26_2.ClipCapture.attacked(target);
     }
 

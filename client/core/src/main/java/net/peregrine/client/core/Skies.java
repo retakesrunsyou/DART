@@ -31,7 +31,21 @@ public final class Skies {
         }
     }
 
-    public static final String[] NAMES = {"Milky Way", "Northern lights", "Meteor shower", "Black hole", "Shooting stars"};
+    public static final String[] OWN = {"Milky Way", "Northern lights", "Meteor shower", "Black hole", "Shooting stars"};
+    /** Every sky in the list: the built ones, then the painted ones (SkyArt). */
+    public static final String[] NAMES = concat(OWN, SkyArt.NAMES);
+
+    private static String[] concat(String[] a, String[] b) {
+        String[] r = java.util.Arrays.copyOf(a, a.length + b.length);
+        System.arraycopy(b, 0, r, a.length, b.length);
+        return r;
+    }
+
+    /** The painted sky chosen (index into SkyArt.NAMES), or -1. */
+    public static int painted() {
+        int s = sky;
+        return s >= OWN.length ? s - OWN.length : -1;
+    }
     public static final float RADIUS = 100f;
     static final String T = "peregrine-client:textures/sky/";
 
@@ -144,6 +158,14 @@ public final class Skies {
         }
         float clear = 1f - Math.max(0f, Math.min(1f, weather));
         float night = visibility(worldTime);
+        int art = which - OWN.length;
+        if (art >= 0) {
+            painted(art, night, clear, worldTime);
+            for (int i = 0; i < used; i++) {
+                out.add(pool.get(i));
+            }
+            return out;
+        }
         float vis = night * Math.max(0f, Math.min(2f, brightness)) * clear;
         double secs = ms / 1000.0 * Math.max(0.05f, speed);
         // the real sky for someone at 40° north: it turns once a Minecraft day, and starts each
@@ -213,6 +235,41 @@ public final class Skies {
             out.add(pool.get(i));
         }
         return out;
+    }
+
+    /**
+     * A painted sky: its six faces round the camera, then the moon over it at night. Faces that
+     * aren't painted yet are left out (the loader paints them in the background).
+     */
+    private static void painted(int art, float night, float clear, long worldTime) {
+        boolean day = SkyArt.DAY[art];
+        float vis = (day ? 1f : night) * Math.max(0f, Math.min(1.5f, brightness)) * (0.25f + 0.75f * clear);
+        if (vis > 0.004f) {
+            java.util.function.Function<String, String> l = loader;
+            String[] ids = new String[6];
+            for (int f = 0; f < 6; f++) {
+                ids[f] = l == null ? null : l.apply("painted:" + art + ":" + f);
+                if (ids[f] == null) {
+                    return;   // still being painted: show it only once it's whole
+                }
+            }
+            int a = Math.round(Math.min(1f, vis) * 255) << 24;
+            for (int f = 0; f < 6; f++) {
+                double[][] fc = SkyArt.FACES[f];
+                double[] c = fc[0], r = fc[1], u = fc[2];
+                Quad q = quad(ids[f]);
+                // a hair past the edges, so no gap shows where faces meet
+                double e = 1.002;
+                corner(q, 0, new double[] {c[0] + (-r[0] + u[0]) * e, c[1] + (-r[1] + u[1]) * e, c[2] + (-r[2] + u[2]) * e}, 0, 0);
+                corner(q, 1, new double[] {c[0] + (r[0] + u[0]) * e, c[1] + (r[1] + u[1]) * e, c[2] + (r[2] + u[2]) * e}, 1, 0);
+                corner(q, 2, new double[] {c[0] + (r[0] - u[0]) * e, c[1] + (r[1] - u[1]) * e, c[2] + (r[2] - u[2]) * e}, 1, 1);
+                corner(q, 3, new double[] {c[0] + (-r[0] - u[0]) * e, c[1] + (-r[1] - u[1]) * e, c[2] + (-r[2] - u[2]) * e}, 0, 1);
+                q.argb = a | 0xFFFFFF;
+            }
+        }
+        if (moon && !day) {
+            moon(clear * (0.55f + 0.45f * night) * Math.max(0.6f, Math.min(1.4f, brightness)), worldTime);
+        }
     }
 
     /** A colour with its alpha scaled by k. */

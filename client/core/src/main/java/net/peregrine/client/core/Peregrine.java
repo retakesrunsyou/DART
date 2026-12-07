@@ -223,6 +223,14 @@ public final class Peregrine {
         modules.add(new net.peregrine.client.core.modules.CustomSky());
         modules.add(new net.peregrine.client.core.modules.Knives());
         modules.add(new net.peregrine.client.core.modules.ViewmodelFx());
+        modules.add(new net.peregrine.client.core.modules.Trail());
+        modules.add(new net.peregrine.client.core.modules.JumpCircles());
+        modules.add(new net.peregrine.client.core.modules.HitEffects());
+        modules.add(new net.peregrine.client.core.modules.KillEffects());
+        modules.add(new net.peregrine.client.core.modules.Halo());
+        modules.add(new net.peregrine.client.core.modules.TargetRing());
+        modules.add(new net.peregrine.client.core.modules.Ambience());
+        modules.add(new net.peregrine.client.core.modules.HandAura());
         modules.add(new net.peregrine.client.core.modules.ZeroDelay());
         modules.add(new net.peregrine.client.core.modules.BenchmarkRun());
         modules.add(new net.peregrine.client.core.modules.Boost());

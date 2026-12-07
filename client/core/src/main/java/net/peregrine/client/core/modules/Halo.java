@@ -1,0 +1,67 @@
+package net.peregrine.client.core.modules;
+
+import net.peregrine.client.core.fx.Fx;
+import net.peregrine.client.core.fx.FxModule;
+import net.peregrine.client.core.settings.ChoiceSetting;
+import net.peregrine.client.core.settings.ColorSetting;
+import net.peregrine.client.core.settings.SliderSetting;
+
+/** A ring of light floating over your head (third person and the front camera). */
+public final class Halo extends FxModule {
+
+    public final ChoiceSetting style = add(new ChoiceSetting("style", "Style", 0, "Halo", "Hat", "Crown", "Orbit"));
+    public final ColorSetting color = add(new ColorSetting("color", "Color", 0xFFFFE08A, false));
+    public final SliderSetting size = add(new SliderSetting("size", "Size", 0.5f, 1.5f, 0.05f, 1f, "%.2fx"));
+
+    public Halo() {
+        super("halo", "Halo", "A ring of light over your head, a hat or a crown");
+    }
+
+    @Override
+    public void draw(Fx.Frame f) {
+        if (f.firstPerson || !f.alive) {
+            return;
+        }
+        double t = f.time;
+        double x = f.x, z = f.z, top = f.y + f.height;
+        float k = size.value;
+        int c = color.value(0);
+        switch (style.index) {
+            case 1: {   // a cone hat: a band that narrows to a point, with a bright rim
+                double y0 = top - 0.05, y1 = top + 0.32 * k;
+                for (int i = 0; i < 6; i++) {
+                    double a = y0 + (y1 - y0) * i / 6.0, b = y0 + (y1 - y0) * (i + 1) / 6.0;
+                    float r0 = 0.62f * k * (1 - i / 6f), r1 = 0.62f * k * (1 - (i + 1) / 6f);
+                    Fx.band(Fx.BEAM, x, a, b, z, (r0 + r1) * 0.5f, 28, (float) t * 0.5f, Fx.rgba(c, 0.55f - i * 0.05f), Fx.rgba(c, 0.5f - i * 0.05f));
+                }
+                Fx.flat(Fx.RING, x, y0, z, 0.66f * k, (float) t, Fx.rgba(c, 0.9f));
+                break;
+            }
+            case 2: {   // crown: upright spikes of light round the head
+                double y0 = top + 0.02;
+                for (int i = 0; i < 8; i++) {
+                    double a = t * 0.6 + Math.PI * 2 * i / 8;
+                    double px = x + Math.cos(a) * 0.32 * k, pz = z + Math.sin(a) * 0.32 * k;
+                    Fx.sprite(Fx.SPARK, px, y0 + 0.14 * k, pz, 0.12f * k, 0.36f * k, 0, Fx.rgba(c, 0.9f), 0, 0, 1, 1);
+                }
+                Fx.band(Fx.BEAM, x, y0, y0 + 0.12 * k, z, 0.32f * k, 28, 0, Fx.rgba(c, 0.8f), Fx.rgba(c, 0.15f));
+                break;
+            }
+            case 3: {   // orbit: little lights circling your head
+                for (int i = 0; i < 5; i++) {
+                    double a = t * 2.2 + Math.PI * 2 * i / 5;
+                    double py = top + 0.15 + Math.sin(t * 3 + i) * 0.08;
+                    Fx.sprite(Fx.GLOW, x + Math.cos(a) * 0.55 * k, py, z + Math.sin(a) * 0.55 * k, 0.28f * k, 0, Fx.rgba(c, 0.9f));
+                    Fx.sprite(Fx.STAR, x + Math.cos(a) * 0.55 * k, py, z + Math.sin(a) * 0.55 * k, 0.16f * k, (float) t, Fx.rgba(0xFFFFFF, 0.9f));
+                }
+                break;
+            }
+            default: {  // halo: a ring tilted a touch, bobbing gently
+                double y = top + 0.32 + Math.sin(t * 2) * 0.03;
+                Fx.flat(Fx.HALO, x, y, z, 0.38f * k, (float) t * 0.4f, Fx.rgba(c, 1f));
+                Fx.flat(Fx.GLOW, x, y, z, 0.6f * k, 0, Fx.rgba(c, 0.25f));
+                break;
+            }
+        }
+    }
+}

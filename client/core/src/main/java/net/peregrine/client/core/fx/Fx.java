@@ -1,0 +1,398 @@
+package net.peregrine.client.core.fx;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import net.peregrine.client.core.knife.Out;
+
+/**
+ * Light Client's world effects: trails, jump circles, hit and kill effects, halos, the target
+ * ring and floating motes. Everything here is glowing quads added as light, built once a frame
+ * into one reused list (no garbage) and drawn by the version adapter in a single pass after
+ * the world, hidden by blocks in front like anything else.
+ *
+ * Positions are relative to the camera (the adapter tells us where it is), so numbers stay small
+ * and precise far from spawn. When no effect is on, adapters skip all of it (wanted() is false).
+ */
+public final class Fx {
+
+    private Fx() {
+    }
+
+    public static final String T = "peregrine-client:textures/fx/";
+    public static final String GLOW = T + "glow.png", SPARK = T + "spark.png", STAR = T + "star.png", RING = T + "ring.png",
+        RING_SEG = T + "ring_seg.png", TRAIL = T + "trail.png", HALO = T + "halo.png", DIGITS = T + "digits.png",
+        SHOCK = T + "shock.png", HEART = T + "heart.png", PIXEL = T + "pixel.png", BEAM = T + "beam.png", FLAKE = T + "flake.png",
+        RUNE = T + "rune_ring.png", SLASH = T + "slash.png";
+
+    /** Effects ask to be drawn here (the modules add themselves when made). */
+    static final List<Effect> EFFECTS = new ArrayList<Effect>();
+
+    public interface Effect {
+        boolean active();
+
+        /** Build this frame's quads. */
+        void draw(Fx.Frame f);
+
+        default void hit(Fx.Frame f, double x, double y, double z, boolean crit) {
+        }
+
+        default void kill(Fx.Frame f, double x, double y, double z, float width, float height) {
+        }
+
+        default void damage(Fx.Frame f, double x, double y, double z, float amount, boolean crit) {
+        }
+
+        default void jump(Fx.Frame f, double x, double y, double z) {
+        }
+
+        default void land(Fx.Frame f, double x, double y, double z, float fall) {
+        }
+    }
+
+    public static void register(Effect e) {
+        if (!EFFECTS.contains(e)) {
+            EFFECTS.add(e);
+        }
+    }
+
+    /** True when any effect is on (or particles are still fading out). */
+    public static boolean wanted() {
+        for (int i = 0; i < EFFECTS.size(); i++) {
+            if (EFFECTS.get(i).active()) {
+                return true;
+            }
+        }
+        return PARTS.count > 0;
+    }
+
+    // ------------------------------------------------------------------ what the adapter tells us
+
+    /** One frame's view of the world. Positions are in world coordinates unless named "r" (relative). */
+    public static final class Frame {
+        public double camX, camY, camZ;
+        /** You: feet, size, state. */
+        public double x, y, z;
+        public float height = 1.8f, yaw;
+        public boolean onGround, firstPerson, alive = true, sneaking, swimming, flying;
+        /** Where you look (Minecraft degrees: yaw 0 = south, pitch + = down), the field of view, your main hand. */
+        public float lookYaw, lookPitch, fov = 70;
+        public boolean leftHanded, handHidden;
+        public double vx, vy, vz;
+        /** The player you're fighting (last hit in the last few seconds), if any: feet and size. */
+        public boolean hasTarget;
+        public double tx, ty, tz;
+        public float tw = 0.6f, th = 1.8f;
+        /** Seconds since start, and since the last frame (capped). */
+        public double time;
+        public float dt;
+
+        // ---- helpers for effects
+
+        /** Camera-relative position of a world point. */
+        public float rx(double wx) {
+            return (float) (wx - camX);
+        }
+
+        public float ry(double wy) {
+            return (float) (wy - camY);
+        }
+
+        public float rz(double wz) {
+            return (float) (wz - camZ);
+        }
+
+        public double distSq(double wx, double wy, double wz) {
+            double dx = wx - camX, dy = wy - camY, dz = wz - camZ;
+            return dx * dx + dy * dy + dz * dz;
+        }
+    }
+
+    public static final Frame FRAME = new Frame();
+    public static final Out OUT = new Out();
+    static final Particles PARTS = new Particles();
+
+    private static long lastNs;
+    private static boolean wasGround = true;
+    private static double airTopY;
+
+    /** The adapter filled in FRAME's camera, you and the target: build this frame. */
+    public static Out build() {
+        Frame f = FRAME;
+        long ns = System.nanoTime();
+        float dt = lastNs == 0 ? 0f : (ns - lastNs) / 1e9f;
+        lastNs = ns;
+        f.dt = Math.max(0f, Math.min(0.1f, dt));
+        f.time = ns / 1e9 % 100000.0;
+        // jumps and landings
+        if (wasGround && !f.onGround && f.vy > 0.05) {
+            for (int i = 0; i < EFFECTS.size(); i++) {
+                if (EFFECTS.get(i).active()) {
+                    EFFECTS.get(i).jump(f, f.x, f.y, f.z);
+                }
+            }
+            airTopY = f.y;
+        }
+        if (!f.onGround) {
+            airTopY = Math.max(airTopY, f.y);
+        }
+        if (!wasGround && f.onGround) {
+            float fall = (float) Math.max(0, airTopY - f.y);
+            for (int i = 0; i < EFFECTS.size(); i++) {
+                if (EFFECTS.get(i).active()) {
+                    EFFECTS.get(i).land(f, f.x, f.y, f.z, fall);
+                }
+            }
+        }
+        wasGround = f.onGround;
+        OUT.clear();
+        for (int i = 0; i < EFFECTS.size(); i++) {
+            Effect e = EFFECTS.get(i);
+            if (e.active()) {
+                try {
+                    e.draw(f);
+                } catch (RuntimeException ex) {
+                    // one effect going wrong never takes the others (or the game) with it
+                }
+            }
+        }
+        PARTS.step(f);
+        return OUT;
+    }
+
+    /** You hit something at this point (its middle). */
+    public static void hit(double x, double y, double z, boolean crit) {
+        for (int i = 0; i < EFFECTS.size(); i++) {
+            if (EFFECTS.get(i).active()) {
+                EFFECTS.get(i).hit(FRAME, x, y, z, crit);
+            }
+        }
+    }
+
+    /** Something you hit died: its feet and size. */
+    public static void kill(double x, double y, double z, float width, float height) {
+        for (int i = 0; i < EFFECTS.size(); i++) {
+            if (EFFECTS.get(i).active()) {
+                EFFECTS.get(i).kill(FRAME, x, y, z, width, height);
+            }
+        }
+    }
+
+    /** What you hit lost this much health (half-hearts), seen above its head. */
+    public static void damage(double x, double y, double z, float amount, boolean crit) {
+        for (int i = 0; i < EFFECTS.size(); i++) {
+            if (EFFECTS.get(i).active()) {
+                EFFECTS.get(i).damage(FRAME, x, y, z, amount, crit);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ drawing helpers
+
+    private static final float[] R = new float[3], U = new float[3];
+
+    /** A sprite facing the camera at a world point: size in blocks, turned by rot (radians). */
+    public static void sprite(String tex, double wx, double wy, double wz, float size, float rot, int argb) {
+        sprite(tex, wx, wy, wz, size, size, rot, argb, 0, 0, 1, 1);
+    }
+
+    public static void sprite(String tex, double wx, double wy, double wz, float w, float h, float rot, int argb,
+                              float u0, float v0, float u1, float v1) {
+        if ((argb >>> 24) == 0) {
+            return;
+        }
+        Frame f = FRAME;
+        float x = f.rx(wx), y = f.ry(wy), z = f.rz(wz);
+        float l = (float) Math.sqrt(x * x + y * y + z * z);
+        if (l < 0.05f) {
+            return;
+        }
+        float dx = x / l, dy = y / l, dz = z / l;
+        // right = view x up, up = right x view
+        float rx = -dz, rz = dx, ry = 0;
+        float rl = (float) Math.sqrt(rx * rx + rz * rz);
+        if (rl < 1e-4f) {
+            rx = 1;
+            rz = 0;
+            rl = 1;
+        }
+        rx /= rl;
+        rz /= rl;
+        float ux = ry * dz - rz * dy, uy = rz * dx - rx * dz, uz = rx * dy - ry * dx;
+        float c = (float) Math.cos(rot), s = (float) Math.sin(rot);
+        R[0] = (rx * c + ux * s) * w * 0.5f;
+        R[1] = (ry * c + uy * s) * w * 0.5f;
+        R[2] = (rz * c + uz * s) * w * 0.5f;
+        U[0] = (ux * c - rx * s) * h * 0.5f;
+        U[1] = (uy * c - ry * s) * h * 0.5f;
+        U[2] = (uz * c - rz * s) * h * 0.5f;
+        Out o = OUT;
+        o.begin(Out.ADD, tex);
+        o.vertex(x - R[0] + U[0], y - R[1] + U[1], z - R[2] + U[2], 0, 1, 0, u0, v0, argb);
+        o.vertex(x + R[0] + U[0], y + R[1] + U[1], z + R[2] + U[2], 0, 1, 0, u1, v0, argb);
+        o.vertex(x + R[0] - U[0], y + R[1] - U[1], z + R[2] - U[2], 0, 1, 0, u1, v1, argb);
+        o.vertex(x - R[0] - U[0], y - R[1] - U[1], z - R[2] - U[2], 0, 1, 0, u0, v1, argb);
+    }
+
+    /** A flat square lying level at a world point (seen from above and below), turned by rot. */
+    public static void flat(String tex, double wx, double wy, double wz, float radius, float rot, int argb) {
+        if ((argb >>> 24) == 0) {
+            return;
+        }
+        Frame f = FRAME;
+        float x = f.rx(wx), y = f.ry(wy), z = f.rz(wz);
+        float c = (float) Math.cos(rot) * radius, s = (float) Math.sin(rot) * radius;
+        Out o = OUT;
+        o.begin(Out.ADD, tex);
+        // corners (-1,-1) (1,-1) (1,1) (-1,1) turned
+        o.vertex(x - c + s, y, z - s - c, 0, 1, 0, 0, 0, argb);
+        o.vertex(x + c + s, y, z + s - c, 0, 1, 0, 1, 0, argb);
+        o.vertex(x + c - s, y, z + s + c, 0, 1, 0, 1, 1, argb);
+        o.vertex(x - c - s, y, z - s + c, 0, 1, 0, 0, 1, argb);
+        // and the other side, for anyone looking from below
+        o.vertex(x - c - s, y, z - s + c, 0, -1, 0, 0, 1, argb);
+        o.vertex(x + c - s, y, z + s + c, 0, -1, 0, 1, 1, argb);
+        o.vertex(x + c + s, y, z + s - c, 0, -1, 0, 1, 0, argb);
+        o.vertex(x - c + s, y, z - s - c, 0, -1, 0, 0, 0, argb);
+    }
+
+    /**
+     * A band round a vertical axis: a ring of upright quads from y0 to y1 at this radius, the
+     * texture running round it (u) and up it (v). Both sides drawn.
+     */
+    public static void band(String tex, double wx, double y0, double y1, double wz, float radius, int segs, float turn,
+                            int argbBottom, int argbTop) {
+        Frame f = FRAME;
+        float x = f.rx(wx), z = f.rz(wz), a = f.ry(y0), b = f.ry(y1);
+        Out o = OUT;
+        o.begin(Out.ADD, tex);
+        for (int i = 0; i < segs; i++) {
+            double t0 = turn + Math.PI * 2 * i / segs, t1 = turn + Math.PI * 2 * (i + 1) / segs;
+            float x0 = x + (float) Math.cos(t0) * radius, z0 = z + (float) Math.sin(t0) * radius;
+            float x1 = x + (float) Math.cos(t1) * radius, z1 = z + (float) Math.sin(t1) * radius;
+            float u0 = (float) i / segs, u1 = (float) (i + 1) / segs;
+            o.vertex(x0, b, z0, 0, 1, 0, u0, 0, argbTop);
+            o.vertex(x1, b, z1, 0, 1, 0, u1, 0, argbTop);
+            o.vertex(x1, a, z1, 0, 1, 0, u1, 1, argbBottom);
+            o.vertex(x0, a, z0, 0, 1, 0, u0, 1, argbBottom);
+            o.vertex(x0, a, z0, 0, 1, 0, u0, 1, argbBottom);
+            o.vertex(x1, a, z1, 0, 1, 0, u1, 1, argbBottom);
+            o.vertex(x1, b, z1, 0, 1, 0, u1, 0, argbTop);
+            o.vertex(x0, b, z0, 0, 1, 0, u0, 0, argbTop);
+        }
+    }
+
+    /**
+     * A ribbon through world points, always turned to face the camera, the texture's v across it
+     * and u along it. widths and colours per point. n points, n >= 2.
+     */
+    public static void ribbon(String tex, double[] px, double[] py, double[] pz, float[] width, int[] argb, int n) {
+        Frame f = FRAME;
+        Out o = OUT;
+        o.begin(Out.ADD, tex);
+        float lx = 0, ly = 0, lz = 0, lsx = 0, lsy = 0, lsz = 0;
+        for (int i = 0; i < n; i++) {
+            float x = f.rx(px[i]), y = f.ry(py[i]), z = f.rz(pz[i]);
+            int j = i == n - 1 ? i - 1 : i + 1;
+            float tx = f.rx(px[j]) - x, ty = f.ry(py[j]) - y, tz = f.rz(pz[j]) - z;
+            if (i == n - 1) {
+                tx = -tx;
+                ty = -ty;
+                tz = -tz;
+            }
+            // across = along x to-camera
+            float sx = ty * -z - tz * -y, sy = tz * -x - tx * -z, sz = tx * -y - ty * -x;
+            float sl = (float) Math.sqrt(sx * sx + sy * sy + sz * sz);
+            if (sl < 1e-5f) {
+                sx = lsx;
+                sy = lsy;
+                sz = lsz;
+            } else {
+                float k = width[i] * 0.5f / sl;
+                sx *= k;
+                sy *= k;
+                sz *= k;
+            }
+            if (i > 0) {
+                float u0 = (float) (i - 1) / (n - 1), u1 = (float) i / (n - 1);
+                o.vertex(lx + lsx, ly + lsy, lz + lsz, 0, 1, 0, u0, 0, argb[i - 1]);
+                o.vertex(x + sx, y + sy, z + sz, 0, 1, 0, u1, 0, argb[i]);
+                o.vertex(x - sx, y - sy, z - sz, 0, 1, 0, u1, 1, argb[i]);
+                o.vertex(lx - lsx, ly - lsy, lz - lsz, 0, 1, 0, u0, 1, argb[i - 1]);
+            }
+            lx = x;
+            ly = y;
+            lz = z;
+            lsx = sx;
+            lsy = sy;
+            lsz = sz;
+        }
+    }
+
+    /** A number facing the camera (damage numbers): one digit per sprite from the digits sheet. */
+    public static void number(String text, double wx, double wy, double wz, float size, int argb) {
+        int n = text.length();
+        float w = size * 0.62f;
+        Frame f = FRAME;
+        // step along the camera's right, so the digits sit side by side however you look
+        float x = f.rx(wx), z = f.rz(wz);
+        float l = (float) Math.sqrt(x * x + z * z);
+        float sx = l < 1e-4f ? 1 : -z / l, sz = l < 1e-4f ? 0 : x / l;
+        double start = -(n - 1) * w * 0.5;
+        for (int i = 0; i < n; i++) {
+            char ch = text.charAt(i);
+            int cell = ch >= '0' && ch <= '9' ? ch - '0' : ch == '.' ? 10 : ch == '!' ? 11 : -1;
+            if (cell < 0) {
+                continue;
+            }
+            double off = start + i * w;
+            sprite(DIGITS, wx + sx * off, wy, wz + sz * off, size, size, 0, argb, cell / 12f, 0, (cell + 1) / 12f, 1);
+        }
+    }
+
+    // ------------------------------------------------------------------ particles
+
+    /** Start a particle. kind: Particles.FLOAT, FALL, RISE. Returns its slot or -1 when full. */
+    public static int spawn(String tex, double x, double y, double z, double vx, double vy, double vz, float life, float size,
+                            int argb, int kind) {
+        return PARTS.add(tex, x, y, z, vx, vy, vz, life, size, argb, kind);
+    }
+
+    // ------------------------------------------------------------------ colour helpers
+
+    /** argb with its alpha scaled by k. */
+    public static int alpha(int argb, float k) {
+        int a = Math.round((argb >>> 24) * Math.max(0f, Math.min(1f, k)));
+        return (a << 24) | (argb & 0xFFFFFF);
+    }
+
+    /** rgb at alpha k (0..1). */
+    public static int rgba(int rgb, float k) {
+        return (Math.round(Math.max(0f, Math.min(1f, k)) * 255) << 24) | (rgb & 0xFFFFFF);
+    }
+
+    /** a blended toward b by t. */
+    public static int mix(int a, int b, float t) {
+        t = Math.max(0, Math.min(1, t));
+        int r = Math.round(((a >> 16) & 255) * (1 - t) + ((b >> 16) & 255) * t);
+        int g = Math.round(((a >> 8) & 255) * (1 - t) + ((b >> 8) & 255) * t);
+        int bl = Math.round((a & 255) * (1 - t) + (b & 255) * t);
+        return r << 16 | g << 8 | bl;
+    }
+
+    /** A cheap repeatable random number 0..1 from an int. */
+    public static float rand(int seed) {
+        int h = seed * 0x9E3779B1;
+        h ^= h >>> 15;
+        h *= 0x85EBCA6B;
+        h ^= h >>> 13;
+        return (h & 0xFFFFFF) / (float) 0xFFFFFF;
+    }
+
+    private static int seed = 12345;
+
+    /** The next random number 0..1 (shared, for spawning). */
+    public static float rnd() {
+        return rand(seed++);
+    }
+}

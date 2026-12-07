@@ -11,11 +11,11 @@ import java.util.Map;
  */
 final class ModuleGroups {
 
-    static final String PVP = "PvP", HUD = "HUD", HAND = "Hand & items", WORLD = "World",
+    static final String PVP = "PvP", FX = "Effects", HUD = "HUD", HAND = "Hand & items", WORLD = "World",
             CAMERA = "Camera", SOCIAL = "Social", MENUS = "Menus", PERF = "Performance";
 
     /** In the order the tabs are shown (after "All"). */
-    static final String[] ALL = {PVP, HUD, HAND, WORLD, CAMERA, SOCIAL, MENUS, PERF};
+    static final String[] ALL = {PVP, FX, HUD, HAND, WORLD, CAMERA, SOCIAL, MENUS, PERF};
 
     private static final Map<String, String> BY_ID = new HashMap<String, String>();
 
@@ -29,6 +29,7 @@ final class ModuleGroups {
         put(PVP, "combo", "cps", "reach", "target", "cooldowns", "totems", "potion_count", "arrows",
                 "hit_color", "hitboxes", "mc_tiers", "zero_delay", "small_totem", "old_animations",
                 "crosshair", "durability_alert", "armor");
+        put(FX, "trail", "jump_circles", "hit_effects", "kill_effects", "halo", "target_ring", "ambience", "hand_aura");
         put(HUD, "biome", "block_count", "block_info", "chunk", "clock", "compass", "coords", "day",
                 "effects", "food", "fps", "health", "inventory_hud", "item_tracker", "keystrokes", "light",
                 "memory", "music", "nether_coords", "packs", "pie_chart", "ping", "players", "profile",

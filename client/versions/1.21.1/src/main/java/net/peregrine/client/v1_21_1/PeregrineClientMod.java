@@ -70,6 +70,7 @@ public final class PeregrineClientMod implements ClientModInitializer {
                 net.minecraft.world.phys.Vec3 pc = ctx.camera().getPosition();
                 PlaceAnim.draw(ctx.matrixStack(), ctx.consumers(), pc.x, pc.y, pc.z);
                 WorldTextDraw.drawInto(ctx.matrixStack(), ctx.consumers(), pc.x, pc.y, pc.z);   // Lyrics
+                FxWorld.drawInto(ctx.matrixStack(), ctx.consumers(), pc.x, pc.y, pc.z);   // world effects
             }
         });
 

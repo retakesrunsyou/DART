@@ -1,0 +1,116 @@
+package net.peregrine.client.core.fx;
+
+/**
+ * Light Client's own glowing particles (hit sparks, kill bursts, souls, motes). A fixed pool of
+ * plain arrays, moved and drawn once a frame: no objects are made while you play, and when the
+ * pool is full new ones are simply skipped, so a big fight can never slow the game down.
+ */
+final class Particles {
+
+    static final int MAX = 1024;
+
+    /** Floats in place, slowing down. */
+    static final int FLOAT = 0;
+    /** Falls like a spark. */
+    static final int FALL = 1;
+    /** Rises like a soul or an ember. */
+    static final int RISE = 2;
+    /** Spins round its start (spiral of sparkles). */
+    static final int SPIN = 3;
+
+    final double[] x = new double[MAX], y = new double[MAX], z = new double[MAX];
+    final double[] vx = new double[MAX], vy = new double[MAX], vz = new double[MAX];
+    final float[] age = new float[MAX], life = new float[MAX], size = new float[MAX], rot = new float[MAX];
+    final int[] argb = new int[MAX], kind = new int[MAX];
+    final String[] tex = new String[MAX];
+    int count;
+
+    int add(String t, double px, double py, double pz, double dx, double dy, double dz, float lf, float sz, int c, int k) {
+        if (count >= MAX) {
+            return -1;
+        }
+        int i = count++;
+        x[i] = px;
+        y[i] = py;
+        z[i] = pz;
+        vx[i] = dx;
+        vy[i] = dy;
+        vz[i] = dz;
+        age[i] = 0;
+        life[i] = Math.max(0.05f, lf);
+        size[i] = sz;
+        argb[i] = c;
+        kind[i] = k;
+        tex[i] = t;
+        rot[i] = Fx.rnd() * 6.283f;
+        return i;
+    }
+
+    void step(Fx.Frame f) {
+        float dt = f.dt;
+        int i = 0;
+        while (i < count) {
+            age[i] += dt;
+            if (age[i] >= life[i]) {
+                remove(i);
+                continue;
+            }
+            switch (kind[i]) {
+                case FALL:
+                    vy[i] -= 9.0 * dt;
+                    vx[i] *= 1 - 1.5 * dt;
+                    vz[i] *= 1 - 1.5 * dt;
+                    break;
+                case RISE:
+                    vy[i] += 0.6 * dt;
+                    vx[i] *= 1 - 1.2 * dt;
+                    vz[i] *= 1 - 1.2 * dt;
+                    break;
+                case SPIN: {
+                    // turn the sideways speed round the vertical
+                    double c = Math.cos(4 * dt), s = Math.sin(4 * dt);
+                    double nx = vx[i] * c - vz[i] * s, nz = vx[i] * s + vz[i] * c;
+                    vx[i] = nx;
+                    vz[i] = nz;
+                    break;
+                }
+                default:
+                    vx[i] *= 1 - 2.5 * dt;
+                    vy[i] *= 1 - 2.5 * dt;
+                    vz[i] *= 1 - 2.5 * dt;
+                    break;
+            }
+            x[i] += vx[i] * dt;
+            y[i] += vy[i] * dt;
+            z[i] += vz[i] * dt;
+            float t = age[i] / life[i];
+            // quick fade in, slow fade out, shrinking a little
+            float a = Math.min(1f, t * 12f) * (1 - t) * (1 - t);
+            float s = size[i] * (1 - 0.4f * t);
+            if (f.distSq(x[i], y[i], z[i]) < 256 * 256) {
+                Fx.sprite(tex[i], x[i], y[i], z[i], s, rot[i] + t * 2, Fx.alpha(argb[i], a));
+            }
+            i++;
+        }
+    }
+
+    private void remove(int i) {
+        int last = --count;
+        if (i != last) {
+            x[i] = x[last];
+            y[i] = y[last];
+            z[i] = z[last];
+            vx[i] = vx[last];
+            vy[i] = vy[last];
+            vz[i] = vz[last];
+            age[i] = age[last];
+            life[i] = life[last];
+            size[i] = size[last];
+            rot[i] = rot[last];
+            argb[i] = argb[last];
+            kind[i] = kind[last];
+            tex[i] = tex[last];
+        }
+        tex[last] = null;
+    }
+}
