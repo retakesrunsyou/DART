@@ -228,7 +228,7 @@ public final class CustomSky extends Module {
                 if (band) {
                     float drift = (t * 0.0016f * (art == 10 ? 20 : 5)) % 1f;
                     float top = y + h * (0.05f - v0) / (v1 - v0), bot = y + h * (0.535f - v0) / (v1 - v0);
-                    for (int k = -1; k < 6; k++) {
+                    for (int k = -1; k <= (int) (w / fw) + 5; k++) {
                         float fx = x + (k - off) * fw;
                         float l = Math.max(fx, x + 1), r = Math.min(fx + fw, x + w - 1);
                         if (r - l < 1) {
@@ -295,7 +295,7 @@ public final class CustomSky extends Module {
     private static void strip(Draw d, String[] ids, int first, int[] ring, int x, int y, int w, int h, float fw, float off,
             float v0, float v1, int argb) {
         off = ((off % 4f) + 4f) % 4f;
-        for (int k = -1; k < 6; k++) {
+        for (int k = -1; k <= (int) (w / fw) + 5; k++) {
             float fx = x + (k - off) * fw;
             float l = Math.max(fx, x + 1), r = Math.min(fx + fw, x + w - 1);
             if (r - l < 1) {

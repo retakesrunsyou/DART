@@ -307,8 +307,9 @@ public final class Skies {
             double[] c = fc[0], r = fc[1], u = fc[2];
             Quad q = quad(ids[first + f]);
             // a hair past the edges, so no gap shows where faces meet; the picture inset half a pixel
-            double e = 1.002;
-            float lo = 0.0007f, hi = 1 - lo;
+            // (the see-through gas layer meets edge to edge: overlapping, it would show a bright seam)
+            double e = axis == null ? 1.002 : 1.0;
+            float lo = axis == null ? 0.0007f : 0.0014f, hi = 1 - lo;
             double[][] k = {{-1, 1, lo, lo}, {1, 1, hi, lo}, {1, -1, hi, hi}, {-1, -1, lo, hi}};
             for (int i = 0; i < 4; i++) {
                 double[] pt = spin(c[0] + (r[0] * k[i][0] + u[0] * k[i][1]) * e, c[1] + (r[1] * k[i][0] + u[1] * k[i][1]) * e,
@@ -429,7 +430,7 @@ public final class Skies {
                 if (since >= 0 && since < 420) {
                     float f = since < 60 ? 1f : since < 120 ? 0.3f : since < 180 ? 0.8f : (float) (1 - (since - 180) / 240.0);
                     f = Math.max(0, f);
-                    int flash = argb(v * f * 0.35f, 0xC8D8FF);
+                    int flash = argb(v * f * 0.28f, 0xC8D8FF);
                     String white = tex("white.png");
                     for (int fc = 0; fc < 6; fc++) {
                         double[][] F = SkyArt.FACES[fc];

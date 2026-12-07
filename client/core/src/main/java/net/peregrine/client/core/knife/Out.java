@@ -34,7 +34,20 @@ public final class Out {
         open = null;
     }
 
+    private static final String FX = "peregrine-client:textures/fx/";
+    private static final java.util.Map<String, String> ADD_COPY = new java.util.HashMap<String, String>();
+
     public void begin(int layer, String texture) {
+        if (layer == ADD && texture.startsWith(FX) && texture.indexOf('/', FX.length()) < 0) {
+            // effects added as light use solid-alpha copies of their pictures: the shader cuts away
+            // faint pixels by alpha, which would leave a hard edge round every soft glow
+            String t = ADD_COPY.get(texture);
+            if (t == null) {
+                t = FX + "add/" + texture.substring(FX.length());
+                ADD_COPY.put(texture, t);
+            }
+            texture = t;
+        }
         if (open != null && open.layer == layer && open.texture.equals(texture)) {
             return;
         }

@@ -6,7 +6,6 @@ import net.peregrine.client.core.Peregrine;
 import net.peregrine.client.core.Platform;
 import net.peregrine.client.core.fx.Fx;
 import net.peregrine.client.core.fx.Preview;
-import net.peregrine.client.core.settings.ActionSetting;
 import net.peregrine.client.core.settings.ChoiceSetting;
 import net.peregrine.client.core.settings.ColorSetting;
 
@@ -46,18 +45,41 @@ public final class EffectPresets extends Module {
         new Look("Void", 0xFFA45CFF, 0xFFFF6AD5, 3, 0, 1, 4, 2, 1, 3, 3),
     };
 
-    public final ActionSetting angel = add(apply(0));
-    public final ActionSetting inferno = add(apply(1));
-    public final ActionSetting frost = add(apply(2));
-    public final ActionSetting voidLook = add(apply(3));
-    public final ActionSetting off = add(new ActionSetting("all_off", "Turn every effect off", () -> "Turn off", this::allOff));
+    public final ChoiceSetting look = add(new ChoiceSetting("look", "Look", 0, names()));
+
+    /** The look last put on the effects (-1: none yet), so a new pick is put on while this is on. */
+    private int applied = -1;
 
     public EffectPresets() {
-        super("effect_presets", "Effect presets", "One press looks: Angel, Inferno, Frost and Void", Category.VISUALS, false);
+        super("effect_presets", "Effect presets", "Whole looks in one switch: Angel, Inferno, Frost or Void", Category.VISUALS, false);
     }
 
-    private ActionSetting apply(final int i) {
-        return new ActionSetting("apply_" + LOOKS[i].name.toLowerCase(), LOOKS[i].name, () -> "Apply", () -> use(LOOKS[i]));
+    private static String[] names() {
+        String[] n = new String[LOOKS.length];
+        for (int i = 0; i < n.length; i++) {
+            n[i] = LOOKS[i].name;
+        }
+        return n;
+    }
+
+    @Override
+    protected void onEnable() {
+        use(LOOKS[look.index]);
+        applied = look.index;
+    }
+
+    @Override
+    protected void onDisable() {
+        allOff();
+        applied = -1;
+    }
+
+    @Override
+    public void tick(Platform p) {
+        if (applied != look.index) {
+            use(LOOKS[look.index]);
+            applied = look.index;
+        }
     }
 
     private static final String[] EFFECTS = {"halo", "trail", "jump_circles", "hit_effects", "kill_effects", "hand_aura", "target_ring", "ambience"};
@@ -104,16 +126,24 @@ public final class EffectPresets extends Module {
         return true;
     }
 
-    /** Each look in turn, a few seconds each: you with its halo, trail and jump ring, and sparks round you. */
+    /** The chosen look (each in turn while this is off): you with its halo, trail and jump ring, and sparks round you. */
     @Override
     public void preview(Draw d, Platform p, int bx, int by, int w, int h, float t) {
         float cycle = 3.2f;
-        int k = (int) Math.floor(t / cycle) % LOOKS.length;
         float in = (t % cycle) / cycle;
-        Look l = LOOKS[k];
-        float fade = Math.min(1f, Math.min(in * 6f, (1 - in) * 6f));
+        Look l;
+        float fade;
+        if (enabled()) {
+            l = LOOKS[look.index];
+            fade = 1f;
+        } else {
+            l = LOOKS[(int) Math.floor(t / cycle) % LOOKS.length];
+            fade = Math.min(1f, Math.min(in * 6f, (1 - in) * 6f));
+        }
         Preview.backdrop(d, bx, by, w, h, l.main);
         float gy = Preview.floor(by, h), cx = bx + w * 0.42f, ph = h * 0.6f, u = ph / 1.8f;
+        // the look's light pooled on the floor round you
+        Preview.sprite(d, Fx.GLOW, cx, gy, Math.min(w * 0.7f, 2.4f * u), 0.6f * u, 0, Fx.rgba(l.main, 0.35f * fade));
         // a hop, with a ring on take off and on landing
         float hop = in * 2 % 1f;
         float lift = (float) Math.max(0, Math.sin(hop * Math.PI)) * 0.18f * u;
@@ -129,13 +159,14 @@ public final class EffectPresets extends Module {
             if (tx < bx + 6) {
                 break;
             }
-            Preview.sprite(d, Fx.GLOW, tx, ty, 0.34f * u * (1 - f), 0.34f * u * (1 - f), 0, Fx.rgba(l.main, (1 - f) * 0.7f * fade));
+            Preview.sprite(d, Fx.GLOW, tx, ty, 0.34f * u * (1 - f), 0.34f * u * (1 - f), 0, Fx.rgba(l.main, (1 - f) * 0.95f * fade));
         }
         Preview.figure(d, p, cx, gy - lift, ph, 30f * (float) Math.sin(t * 0.5), t);
         // the halo
         float top = gy - lift - ph;
-        Preview.ring(d, Fx.RING, cx, top - 0.12f * u, 0.3f * u, 0.3f, Fx.rgba(l.main, 0.95f * fade));
-        Preview.sprite(d, Fx.GLOW, cx, top - 0.12f * u, 0.8f * u, 0.3f * u, 0, Fx.rgba(l.main, 0.35f * fade));
+        Preview.sprite(d, Fx.GLOW, cx, top - 0.12f * u, 0.9f * u, 0.4f * u, 0, Fx.rgba(l.main, 0.5f * fade));
+        Preview.ring(d, Fx.RING, cx, top - 0.12f * u, 0.3f * u, 0.3f, Fx.rgba(l.main, fade));
+        Preview.ring(d, Fx.RING, cx, top - 0.12f * u, 0.3f * u, 0.3f, Fx.rgba(l.second, 0.6f * fade));
         // sparks drifting up round you
         for (int i = 0; i < 9; i++) {
             float life = (t * 0.4f + Preview.r(i)) % 1f;

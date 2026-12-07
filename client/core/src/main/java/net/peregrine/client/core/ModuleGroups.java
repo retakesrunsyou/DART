@@ -29,7 +29,7 @@ final class ModuleGroups {
         put(PVP, "combo", "cps", "reach", "target", "cooldowns", "totems", "potion_count", "arrows",
                 "hit_color", "hitboxes", "mc_tiers", "zero_delay", "small_totem", "old_animations",
                 "crosshair", "durability_alert", "armor");
-        put(FX, "trail", "jump_circles", "hit_effects", "kill_effects", "halo", "target_ring", "ambience", "hand_aura");
+        put(FX, "effect_presets", "trail", "jump_circles", "hit_effects", "kill_effects", "halo", "target_ring", "ambience", "hand_aura");
         put(HUD, "biome", "block_count", "block_info", "chunk", "clock", "compass", "coords", "day",
                 "effects", "food", "fps", "health", "inventory_hud", "item_tracker", "keystrokes", "light",
                 "memory", "music", "nether_coords", "packs", "pie_chart", "ping", "players", "profile",
