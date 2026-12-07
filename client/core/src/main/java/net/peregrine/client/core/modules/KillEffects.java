@@ -18,7 +18,7 @@ public final class KillEffects extends FxModule {
     private int next;
 
     public KillEffects() {
-        super("kill_effects", "Kill effects", "A shockwave, soul or bolt of light when you get a kill");
+        super("kill_effects", "Kill effects", "A shockwave, soul, bolt or firework when you get a kill");
     }
 
     @Override

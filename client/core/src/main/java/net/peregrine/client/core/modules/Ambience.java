@@ -21,7 +21,7 @@ public final class Ambience extends FxModule {
     private int lastStyle = -1;
 
     public Ambience() {
-        super("ambience", "Ambient particles", "Fireflies, embers, snow or stardust drifting around you");
+        super("ambience", "Ambient particles", "Fireflies, embers, snow or stardust around you");
     }
 
     private void place(Fx.Frame f, int i, boolean anywhere) {

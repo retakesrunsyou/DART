@@ -17,7 +17,7 @@ public final class TargetRing extends FxModule {
     private float shown;
 
     public TargetRing() {
-        super("target_ring", "Target ring", "A ring round the player you're fighting");
+        super("target_ring", "Target ring", "Marks the player you're fighting");
     }
 
     @Override

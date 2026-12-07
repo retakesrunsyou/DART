@@ -24,7 +24,7 @@ public final class HitEffects extends FxModule {
     private int next;
 
     public HitEffects() {
-        super("hit_effects", "Hit effects", "Sparks where your hits land, and damage numbers");
+        super("hit_effects", "Hit effects", "Sparks where your hits land, plus damage numbers");
     }
 
     @Override

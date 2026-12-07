@@ -7,9 +7,9 @@ from .theme import Theme
 
 # Newest first: (version, title, what it does). Keep in step with the game's What's new page.
 NOTES = [
-    ("5.1.0", "Effects", "A new Effects tab: trails, jump circles, hit sparks, damage numbers, kill effects, halos, a target ring, a hand aura, and fireflies, embers, snow or stardust drifting around you. Each has its own styles and colour, and costs nothing while it's off."),
-    ("5.1.0", "Painted skies", "Eight new skies made for Light Client: Nebula, Crimson void, Galaxy core, Deep space, Sunset, Pastel dawn, Moonlit clouds and Cyan drift. Each is painted the first time you pick it, so the download stays small."),
-    ("5.1.0", "Custom sky everywhere", "Custom skies now work on every version from 1.21 up. On 1.21.2 to 1.21.5 they're added as light, so the night skies look best there."),
+    ("6.0.0", "Effects", "There's a new Effects tab with trails, jump rings, hit sparks, damage numbers, kill effects, halos, a target ring, a hand aura and drifting particles. Each one has its own styles and colors, and none of them cost anything while they're off."),
+    ("6.0.0", "Painted skies", "Eight new skies made just for Light Client. A sky paints itself the first time you pick it, so the download stays small."),
+    ("6.0.0", "Custom sky everywhere", "Custom skies now work on every version from 1.21 on."),
     ("5.0.5", "Checked on every version", "Every module was run and checked in game on each Minecraft version. The pie chart works everywhere again, and on 26.3 world scale, skeletons, clear water and still clouds work again."),
     ("5.0.4", "Capes on 1.21", "On 1.21 to 1.21.11, picking a cape in game and sharing your own cape now reach other players. Voice chat, the skin locker and calls work there too."),
     ("5.0.4", "Custom sky on 1.21.11", "Custom skies show up on 1.21.11 now instead of quietly turning themselves off."),

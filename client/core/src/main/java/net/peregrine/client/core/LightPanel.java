@@ -8,9 +8,9 @@ final class LightPanel extends MenuPanel {
 
     /** What changed, newest first: {version, title, what it does}. */
     static final String[][] NEWS = {
-        {"5.1.0", "Effects", "Trails, hit sparks, kill effects, halos, hand aura and more"},
-        {"5.1.0", "Painted skies", "Eight new high quality skies"},
-        {"5.1.0", "Custom sky", "Now on every version from 1.21 up"},
+        {"6.0.0", "Effects", "Trails, hit sparks, kill effects, halos, a hand aura and more"},
+        {"6.0.0", "Painted skies", "Eight new skies made for Light Client"},
+        {"6.0.0", "Custom sky", "Works on every version from 1.21 on"},
         {"5.0.5", "Pie chart", "Works on every version again"},
         {"5.0.5", "26.3", "World scale, skeletons, clear water, still clouds"},
         {"5.0.4", "1.21 capes", "Your cape and voice chat reach others on 1.21.x"},

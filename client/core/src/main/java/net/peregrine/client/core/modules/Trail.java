@@ -25,6 +25,8 @@ public final class Trail extends FxModule {
     private final double[] bx = new double[MAX], by = new double[MAX], bz = new double[MAX];
     private final float[] bw = new float[MAX];
     private final int[] bc = new int[MAX];
+    private final float[] gw = new float[MAX];
+    private final int[] gc = new int[MAX];
     private double sparkDue;
 
     public Trail() {
@@ -86,6 +88,12 @@ public final class Trail extends FxModule {
         boolean ribbon = style.index == 0 || style.index == 2;
         if (ribbon && n >= 3) {
             Fx.ribbon(Fx.TRAIL, bx, by, bz, bw, bc, n);
+            // a soft, wider glow under the bright core
+            for (int i = 0; i < n; i++) {
+                gw[i] = bw[i] * 2.6f;
+                gc[i] = Fx.alpha(bc[i], 0.3f);
+            }
+            Fx.ribbon(Fx.GLOW, bx, by, bz, gw, gc, n);
         }
         // moving: walking, or up in the air (standing still, gravity alone keeps a small downward speed)
         boolean moving = sq(f.vx) + sq(f.vz) > 0.0009 || (!f.onGround && Math.abs(f.vy) > 0.1);

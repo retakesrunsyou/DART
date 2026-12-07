@@ -25,7 +25,7 @@ public final class HandAura extends FxModule {
     private float spawnDue;
 
     public HandAura() {
-        super("hand_aura", "Hand aura", "Flames, energy or frost round your hand in first person");
+        super("hand_aura", "Hand aura", "Flames, energy or frost around your hand");
     }
 
     @Override

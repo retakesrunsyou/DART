@@ -14,7 +14,7 @@ public final class Halo extends FxModule {
     public final SliderSetting size = add(new SliderSetting("size", "Size", 0.5f, 1.5f, 0.05f, 1f, "%.2fx"));
 
     public Halo() {
-        super("halo", "Halo", "A ring of light over your head, a hat or a crown");
+        super("halo", "Halo", "A halo, hat or crown of light over your head");
     }
 
     @Override
