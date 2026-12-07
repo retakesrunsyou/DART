@@ -17,7 +17,6 @@ public abstract class WorldTextMixin {
         if (translucent) {
             net.minecraft.world.phys.Vec3 c = state.cameraRenderState.pos;
             WorldTextDraw.drawInto(pose, buffers, c.x, c.y, c.z);
-            net.peregrine.client.v1_21_9.FxWorld.drawInto(pose, buffers, c.x, c.y, c.z);   // world effects
         }
     }
 }

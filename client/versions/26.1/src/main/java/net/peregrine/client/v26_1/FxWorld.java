@@ -95,7 +95,7 @@ public final class FxWorld {
         f.fov = mc.options.fov().get();
         f.aspect = (float) mc.getWindow().getWidth() / Math.max(1, mc.getWindow().getHeight());
         f.leftHanded = p.getMainArm() == net.minecraft.world.entity.HumanoidArm.LEFT;
-        f.handHidden = mc.options.hideGui;
+        f.handHidden = Screens.hudHidden();
         net.minecraft.world.phys.Vec3 v = p.getDeltaMovement();
         f.vx = v.x;
         f.vy = v.y;
@@ -136,30 +136,30 @@ public final class FxWorld {
     }
 
     /** Draws this frame's effects; the pose is the camera's turn with the camera at 0, 0, 0. */
-    public static void drawInto(PoseStack pose, net.minecraft.client.renderer.MultiBufferSource buffers, double cx, double cy, double cz) {
+    public static void submitTo(PoseStack pose, net.minecraft.client.renderer.SubmitNodeCollector collector, double cx, double cy, double cz) {
         try {
             if (!frame(cx, cy, cz)) {
                 return;
             }
-            PoseStack.Pose p = pose.last();
-            Out out = Fx.OUT;
+            final Out out = Fx.OUT;
             for (Out.Batch b : out.batches) {
                 if (b.count == 0) {
                     continue;
                 }
                 var rt = KnifeHand.type(b.texture, true);
-                com.mojang.blaze3d.vertex.VertexConsumer vc = buffers.getBuffer(rt);
-                emit(p, vc, out, b.start, b.start + b.count);
+                final int start = b.start, end = b.start + b.count;
+                // copied now: the list is drawn later, after this frame's quads may have been rebuilt
+                final float[] v = java.util.Arrays.copyOfRange(out.v, start * 8, end * 8);
+                final int[] c = java.util.Arrays.copyOfRange(out.c, start, end);
+                collector.submitCustomGeometry(pose, rt, (p, vc) -> emit(p, vc, v, c, end - start));
             }
         } catch (Throwable t) {
             off(t);
         }
     }
 
-    private static void emit(PoseStack.Pose p, com.mojang.blaze3d.vertex.VertexConsumer vc, Out out, int start, int end) {
-        float[] v = out.v;
-        int[] c = out.c;
-        for (int i = start; i < end; i++) {
+    private static void emit(PoseStack.Pose p, com.mojang.blaze3d.vertex.VertexConsumer vc, float[] v, int[] c, int n) {
+        for (int i = 0; i < n; i++) {
             int o = i * 8;
             int argb = c[i];
             float a = (argb >>> 24) / 255f;   // added as light: the strength goes into the colour

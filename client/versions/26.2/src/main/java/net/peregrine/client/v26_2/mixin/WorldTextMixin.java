@@ -16,6 +16,5 @@ public abstract class WorldTextMixin {
                                      net.minecraft.client.renderer.state.level.LevelRenderState state, CallbackInfo ci) {
         net.minecraft.world.phys.Vec3 c = state.cameraRenderState.pos;
         WorldTextDraw.submitTo(pose, collector, c.x, c.y, c.z);
-        net.peregrine.client.v26_2.FxWorld.submitTo(pose, collector, c.x, c.y, c.z);   // world effects
     }
 }

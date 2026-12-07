@@ -28,6 +28,7 @@ public final class FxWorld {
     private static int lastTick = -1;
     private static long tickNs;
     private static boolean broken;
+    private static net.minecraft.client.renderer.MultiBufferSource.BufferSource own;
 
     private FxWorld() {
     }
@@ -143,13 +144,17 @@ public final class FxWorld {
             }
             PoseStack.Pose p = pose.last();
             Out out = Fx.OUT;
+            // our own buffer, drawn right away: wherever this is called from, nothing waits on it
+            if (own == null) {
+                own = net.minecraft.client.renderer.MultiBufferSource.immediate(new com.mojang.blaze3d.vertex.ByteBufferBuilder(1 << 18));
+            }
             for (Out.Batch b : out.batches) {
                 if (b.count == 0) {
                     continue;
                 }
                 var rt = KnifeHand.type(b.texture, true);
-                com.mojang.blaze3d.vertex.VertexConsumer vc = buffers.getBuffer(rt);
-                emit(p, vc, out, b.start, b.start + b.count);
+                emit(p, own.getBuffer(rt), out, b.start, b.start + b.count);
+                own.endBatch(rt);
             }
         } catch (Throwable t) {
             off(t);

@@ -145,6 +145,7 @@ public final class Fx {
                     EFFECTS.get(i).land(f, f.x, f.y, f.z, fall);
                 }
             }
+            airTopY = f.y;
         }
         if (DEBUG && (f.onGround != wasGround || ns - debugAt > 1_000_000_000L)) {
             debugAt = ns;
