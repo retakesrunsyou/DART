@@ -30,11 +30,12 @@ jobs:
           chmod +x build.sh gradlew
           for v in ${{ github.event.inputs.versions }}; do
             ./build.sh $v > /dev/null 2>&1 || true
-            jar=$(find ~/.gradle versions -name "*.jar" 2>/dev/null | grep -i "minecraft" | grep -i "$v" | grep -iv "sources\|intermediary\|official\|obf" | xargs ls -S 2>/dev/null | head -1)
-            [ -n "$jar" ] || jar=$(find ~/.gradle versions -name "minecraft*.jar" 2>/dev/null | xargs ls -S | head -1)
+            jar=""
+            for j in $(find ~/.gradle versions client .gradle -name "*.jar" 2>/dev/null | grep -i "$v"); do
+              if unzip -l "$j" 2>/dev/null | grep -q "net/minecraft/client/renderer/LevelRenderer.class"; then jar="$j"; break; fi
+            done
             out=../api-$v.txt
             echo "jar: $jar" > $out
-            find ~/.gradle versions -name "*.jar" 2>/dev/null | grep -i minecraft | head -20 >> $out
             for c in ${{ github.event.inputs.classes }}; do
               javap -p -cp "$jar" "$c" >> $out 2>&1 || true
             done
