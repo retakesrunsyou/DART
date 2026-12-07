@@ -42,9 +42,10 @@ public final class TargetRing extends FxModule {
             double s = (Math.sin(t * 2.6) + 1) * 0.5;
             double ry = y + s * f.th;
             double dir = Math.cos(t * 2.6) >= 0 ? -1 : 1;   // the trail follows behind the way it moves
-            Fx.band(Fx.BEAM, x, Math.min(ry, ry + dir * 0.45), Math.max(ry, ry + dir * 0.45), z, r, 32, 0,
-                    Fx.rgba(c, dir > 0 ? a * 0.9f : 0), Fx.rgba(c, dir > 0 ? 0 : a * 0.9f));
-            Fx.band(Fx.BEAM, x, ry - 0.02, ry + 0.02, z, r, 32, 0, Fx.rgba(c, a), Fx.rgba(c, a));
+            double tail = 0.3;
+            Fx.band(Fx.BEAM, x, Math.min(ry, ry + dir * tail), Math.max(ry, ry + dir * tail), z, r, 40, 0,
+                    Fx.rgba(c, dir > 0 ? a * 0.32f : 0), Fx.rgba(c, dir > 0 ? 0 : a * 0.32f));
+            Fx.band(Fx.BEAM, x, ry - 0.012, ry + 0.012, z, r, 40, 0, Fx.rgba(c, a * 0.95f), Fx.rgba(c, a * 0.95f));
         }
         if (style.index == 3) {
             float p = (float) ((t * 1.2) % 1.0);

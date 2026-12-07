@@ -85,10 +85,15 @@ final class Particles {
             z[i] += vz[i] * dt;
             float t = age[i] / life[i];
             // quick fade in, slow fade out, shrinking a little
-            float a = Math.min(1f, t * 12f) * (1 - t) * (1 - t);
+            float a = Math.min(1f, t * 12f) * (1 - t * t);
             float s = size[i] * (1 - 0.4f * t);
             if (f.distSq(x[i], y[i], z[i]) < 256 * 256) {
-                Fx.sprite(tex[i], x[i], y[i], z[i], s, rot[i] + t * 2, Fx.alpha(argb[i], a));
+                if (kind[i] == FALL) {   // sparks: streaks along their flight
+                    double sp = Math.sqrt(vx[i] * vx[i] + vy[i] * vy[i] + vz[i] * vz[i]);
+                    Fx.streak(tex[i], x[i], y[i], z[i], vx[i], vy[i], vz[i], s, (float) Math.min(3, sp * 0.6), Fx.alpha(argb[i], a));
+                } else {
+                    Fx.sprite(tex[i], x[i], y[i], z[i], s, rot[i] + t * 2, Fx.alpha(argb[i], a));
+                }
             }
             i++;
         }

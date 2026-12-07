@@ -94,11 +94,11 @@ public final class Trail extends FxModule {
             int c = color.value(Fx.rnd());
             if (style.index == 3) {
                 Fx.spawn(Fx.GLOW, x + (Fx.rnd() - 0.5) * r, y + (Fx.rnd() - 0.5) * r, z + (Fx.rnd() - 0.5) * r,
-                        (Fx.rnd() - 0.5) * 0.3, 0.4 + Fx.rnd() * 0.4, (Fx.rnd() - 0.5) * 0.3, keep * 0.9f, 0.12f + Fx.rnd() * 0.1f,
+                        (Fx.rnd() - 0.5) * 0.3, 0.4 + Fx.rnd() * 0.4, (Fx.rnd() - 0.5) * 0.3, keep * 0.9f, 0.16f + Fx.rnd() * 0.12f,
                         0xFF000000 | Fx.mix(c, 0xFF7A2A, 0.5f), 2);
             } else {
                 Fx.spawn(Fx.STAR, x + (Fx.rnd() - 0.5) * r, y + (Fx.rnd() - 0.5) * r, z + (Fx.rnd() - 0.5) * r,
-                        (Fx.rnd() - 0.5) * 0.2, (Fx.rnd() - 0.2) * 0.2, (Fx.rnd() - 0.5) * 0.2, keep * 0.8f, 0.1f + Fx.rnd() * 0.12f,
+                        (Fx.rnd() - 0.5) * 0.2, (Fx.rnd() - 0.2) * 0.2, (Fx.rnd() - 0.5) * 0.2, keep * 0.8f, 0.2f + Fx.rnd() * 0.18f,
                         0xFF000000 | c, 0);
             }
         }

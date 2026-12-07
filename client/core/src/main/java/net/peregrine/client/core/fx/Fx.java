@@ -76,7 +76,7 @@ public final class Fx {
         public float height = 1.8f, yaw;
         public boolean onGround, firstPerson, alive = true, sneaking, swimming, flying;
         /** Where you look (Minecraft degrees: yaw 0 = south, pitch + = down), the field of view, your main hand. */
-        public float lookYaw, lookPitch, fov = 70;
+        public float lookYaw, lookPitch, fov = 70, aspect = 16 / 9f;
         public boolean leftHanded, handHidden;
         public double vx, vy, vz;
         /** The player you're fighting (last hit in the last few seconds), if any: feet and size. */
@@ -234,6 +234,71 @@ public final class Fx {
         o.vertex(x - R[0] - U[0], y - R[1] - U[1], z - R[2] - U[2], 0, 1, 0, u0, v1, argb);
     }
 
+    /**
+     * A sprite stretched along a world direction as it shows on screen (sparks flying, streaks
+     * of light): length grows with speed.
+     */
+    public static void streak(String tex, double wx, double wy, double wz, double dx, double dy, double dz, float size, float stretch,
+                              int argb) {
+        Frame f = FRAME;
+        float x = f.rx(wx), y = f.ry(wy), z = f.rz(wz);
+        float l = (float) Math.sqrt(x * x + y * y + z * z);
+        if (l < 0.05f) {
+            return;
+        }
+        float vx = x / l, vy = y / l, vz = z / l;
+        float rx = -vz, rz = vx;
+        float rl = (float) Math.sqrt(rx * rx + rz * rz);
+        if (rl < 1e-4f) {
+            rx = 1;
+            rz = 0;
+            rl = 1;
+        }
+        rx /= rl;
+        rz /= rl;
+        float ux = -rz * vy, uy = rz * vx - rx * vz, uz = rx * vy;
+        // the direction's angle on screen
+        double sr = dx * rx + dz * rz, su = dx * ux + dy * uy + dz * uz;
+        float rot = (float) Math.atan2(su, sr);
+        float w = size * (1 + stretch), h = size * 0.55f;
+        sprite(tex, wx, wy, wz, w, h, rot, argb, 0, 0, 1, 1);
+    }
+
+    /**
+     * A flat disc tipped toward the camera by tilt (radians) from lying level: halos read as a
+     * ring from the usual third-person view instead of a line.
+     */
+    public static void tipped(String tex, double wx, double wy, double wz, float radius, float rot, float tilt, int argb) {
+        Frame f = FRAME;
+        float x = f.rx(wx), y = f.ry(wy), z = f.rz(wz);
+        // turn round the horizontal axis at right angles to the camera's direction
+        float hx = -x, hz = -z;
+        float hl = (float) Math.sqrt(hx * hx + hz * hz);
+        if (hl < 1e-4f) {
+            flat(tex, wx, wy, wz, radius, rot, argb);
+            return;
+        }
+        hx /= hl;
+        hz /= hl;   // toward the camera, level
+        float ct = (float) Math.cos(tilt), st = (float) Math.sin(tilt);
+        // the disc's two axes: a = level, sideways; b = toward the camera, tipped up
+        float ax = -hz, az = hx;
+        float bx = hx * ct, by = st, bz = hz * ct;
+        float c = (float) Math.cos(rot) * radius, s = (float) Math.sin(rot) * radius;
+        float px = ax * c + bx * s, py = by * s, pz = az * c + bz * s;
+        float qx = -ax * s + bx * c, qy = by * c, qz = -az * s + bz * c;
+        Out o = OUT;
+        o.begin(Out.ADD, tex);
+        o.vertex(x - px - qx, y - py - qy, z - pz - qz, 0, 1, 0, 0, 0, argb);
+        o.vertex(x + px - qx, y + py - qy, z + pz - qz, 0, 1, 0, 1, 0, argb);
+        o.vertex(x + px + qx, y + py + qy, z + pz + qz, 0, 1, 0, 1, 1, argb);
+        o.vertex(x - px + qx, y - py + qy, z - pz + qz, 0, 1, 0, 0, 1, argb);
+        o.vertex(x - px + qx, y - py + qy, z - pz + qz, 0, -1, 0, 0, 1, argb);
+        o.vertex(x + px + qx, y + py + qy, z + pz + qz, 0, -1, 0, 1, 1, argb);
+        o.vertex(x + px - qx, y + py - qy, z + pz - qz, 0, -1, 0, 1, 0, argb);
+        o.vertex(x - px - qx, y - py - qy, z - pz - qz, 0, -1, 0, 0, 0, argb);
+    }
+
     /** A flat square lying level at a world point (seen from above and below), turned by rot. */
     public static void flat(String tex, double wx, double wy, double wz, float radius, float rot, int argb) {
         if ((argb >>> 24) == 0) {
@@ -332,21 +397,29 @@ public final class Fx {
     /** A number facing the camera (damage numbers): one digit per sprite from the digits sheet. */
     public static void number(String text, double wx, double wy, double wz, float size, int argb) {
         int n = text.length();
-        float w = size * 0.62f;
+        float w = size * 0.56f;
         Frame f = FRAME;
         // step along the camera's right, so the digits sit side by side however you look
         float x = f.rx(wx), z = f.rz(wz);
         float l = (float) Math.sqrt(x * x + z * z);
         float sx = l < 1e-4f ? 1 : -z / l, sz = l < 1e-4f ? 0 : x / l;
-        double start = -(n - 1) * w * 0.5;
+        // a point or ! takes less room than a digit
+        double total = 0;
+        for (int i = 0; i < n; i++) {
+            total += text.charAt(i) == '.' || text.charAt(i) == '!' ? w * 0.5 : w;
+        }
+        double off = -total * 0.5;
         for (int i = 0; i < n; i++) {
             char ch = text.charAt(i);
             int cell = ch >= '0' && ch <= '9' ? ch - '0' : ch == '.' ? 10 : ch == '!' ? 11 : -1;
+            double step = ch == '.' || ch == '!' ? w * 0.5 : w;
+            off += step * 0.5;
             if (cell < 0) {
+                off += step * 0.5;
                 continue;
             }
-            double off = start + i * w;
             sprite(DIGITS, wx + sx * off, wy, wz + sz * off, size, size, 0, argb, cell / 12f, 0, (cell + 1) / 12f, 1);
+            off += step * 0.5;
         }
     }
 

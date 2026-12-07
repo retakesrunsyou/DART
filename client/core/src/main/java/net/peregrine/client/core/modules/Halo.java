@@ -58,8 +58,8 @@ public final class Halo extends FxModule {
             }
             default: {  // halo: a ring tilted a touch, bobbing gently
                 double y = top + 0.32 + Math.sin(t * 2) * 0.03;
-                Fx.flat(Fx.HALO, x, y, z, 0.38f * k, (float) t * 0.4f, Fx.rgba(c, 1f));
-                Fx.flat(Fx.GLOW, x, y, z, 0.6f * k, 0, Fx.rgba(c, 0.25f));
+                Fx.tipped(Fx.HALO, x, y, z, 0.38f * k, (float) t * 0.4f, 0.35f, Fx.rgba(c, 1f));
+                Fx.tipped(Fx.GLOW, x, y, z, 0.6f * k, 0, 0.35f, Fx.rgba(c, 0.25f));
                 break;
             }
         }

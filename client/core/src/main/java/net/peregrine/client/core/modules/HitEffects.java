@@ -44,11 +44,11 @@ public final class HitEffects extends FxModule {
             double sp = (style.index == 2 ? 1.0 : 2.4) * (0.5 + Fx.rnd()) * k;
             int c = 0xFF000000 | (color.chroma && !crit ? color.value(Fx.rnd()) : Fx.mix(base, 0xFFFFFF, Fx.rnd() * 0.35f));
             Fx.spawn(tex, x, y, z, Math.cos(a) * sp, up * sp * (style.index == 2 ? 0.8 : 1), Math.sin(a) * sp,
-                    0.35f + Fx.rnd() * 0.35f, (style.index == 2 ? 0.22f : 0.14f) * k * (0.7f + Fx.rnd() * 0.6f), c,
+                    0.4f + Fx.rnd() * 0.35f, (style.index == 2 ? 0.3f : style.index == 3 ? 0.16f : 0.26f) * k * (0.7f + Fx.rnd() * 0.6f), c,
                     style.index == 2 ? 2 : 1);
         }
         // a soft flash at the centre
-        Fx.spawn(Fx.GLOW, x, y, z, 0, 0, 0, 0.18f, 0.7f * k, Fx.rgba(base, 0.8f), 0);
+        Fx.spawn(Fx.GLOW, x, y, z, 0, 0, 0, 0.2f, 1.1f * k, Fx.rgba(base, 0.9f), 0);
     }
 
     @Override

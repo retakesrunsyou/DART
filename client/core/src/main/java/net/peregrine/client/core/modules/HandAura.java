@@ -38,16 +38,15 @@ public final class HandAura extends FxModule {
         double fx = -Math.sin(yaw) * Math.cos(pitch), fy = -Math.sin(pitch), fz = Math.cos(yaw) * Math.cos(pitch);
         double rx = -Math.cos(yaw), rz = -Math.sin(yaw);
         double ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;   // up = right x forward
-        // where the hand shows on screen (Minecraft draws it with a 70° view), at a set depth
+        // where the hand shows on screen (as a spot on the screen, -1..1 each way), at a set depth
         float depth = 0.9f;
-        double tanHand = Math.tan(Math.toRadians(35)), tanWorld = Math.tan(Math.toRadians(f.fov / 2));
+        double tanWorld = Math.tan(Math.toRadians(f.fov / 2));
         double side = f.leftHanded ? -1 : 1;
-        double sx = 0.62 * side * tanHand / 0.75, sy = -0.62 * tanHand / 0.75;   // screen spot of the hand (as a slope at fov 70)
-        double ax = sx * depth * tanWorld / tanHand, ay = sy * depth * tanWorld / tanHand;
+        double ax = 0.74 * side * f.aspect * depth * tanWorld, ay = -0.62 * depth * tanWorld;
         double cx = f.camX + fx * depth + rx * ax + ux * ay;
         double cy = f.camY + fy * depth + uy * ay;
         double cz = f.camZ + fz * depth + rz * ax + uz * ay;
-        double scale = size.value * depth * tanWorld / tanHand * 0.9;
+        double scale = size.value * depth * tanWorld / Math.tan(Math.toRadians(35)) * 1.3;
         float k = strength.value / 100f;
         int c = color.value(0);
         double t = f.time;
