@@ -248,6 +248,8 @@ public final class Cosmetics extends Module {
     private final net.peregrine.client.core.settings.ListSetting hiddenOwn = add(new net.peregrine.client.core.settings.ListSetting("hidden_own"));
     private final net.peregrine.client.core.settings.PlayerListSetting nearby = add(new net.peregrine.client.core.settings.PlayerListSetting(
             "own_nearby", "Own capes around you", "Nobody near you is wearing their own cape", Cosmetics::ownNearby));
+    private final BoolSetting shareFx = add(new BoolSetting("share_fx", "Show my halo and trail to others", true));
+    private final BoolSetting othersFx = add(new BoolSetting("others_fx", "Other players' halos and trails", true));
 
     /** hash -> {frames, total ms, ms of each frame...} for other players' own capes. */
     private static final Map<String, int[]> OWN = new ConcurrentHashMap<String, int[]>();
@@ -439,6 +441,7 @@ public final class Cosmetics extends Module {
                 String file = FILES[index] == null ? "" : index == CUSTOM ? (customShared() ? "custom" : "") : FILES[index];
                 JsonObject body = prove(base, token, uuid);
                 body.addProperty("cape", file);
+                body.addProperty("fx", net.peregrine.client.core.fx.SharedFx.mine());
                 http("PUT", base + "/v1/presence", body.toString(), null);
                 heard(uuid, file);
             } catch (Exception e) {
@@ -447,6 +450,14 @@ public final class Cosmetics extends Module {
         }, "Light Client cape");
         t.setDaemon(true);
         t.start();
+    }
+
+    /** Your halo or trail changed: tells the service (with your cape, as it is now). */
+    public static void announceEffects() {
+        Cosmetics m = instance;
+        if (m != null && m.enabled()) {
+            announce(m.cape.index);
+        }
     }
 
     private static boolean customShared() {
@@ -614,6 +625,16 @@ public final class Cosmetics extends Module {
                             JsonObject o = found.getAsJsonObject(k);
                             String c2 = o.has("cape") && o.get("cape").isJsonPrimitive() ? capeFile(o.get("cape").getAsString()) : null;
                             cape = c2 == null ? "" : c2;
+                            if (o.has("fx") && o.get("fx").isJsonPrimitive()) {
+                                String fx = o.get("fx").getAsString();
+                                if (fx.matches("[a-z0-9;]{0,40}") && !fx.isEmpty()) {
+                                    net.peregrine.client.core.fx.SharedFx.REMOTE.put(k, fx);
+                                } else {
+                                    net.peregrine.client.core.fx.SharedFx.REMOTE.remove(k);
+                                }
+                            } else {
+                                net.peregrine.client.core.fx.SharedFx.REMOTE.remove(k);
+                            }
                             if (o.has("own") && o.get("own").isJsonObject()) {
                                 String hash = readOwn(o.getAsJsonObject("own"));
                                 if (hash != null) {
@@ -878,6 +899,8 @@ public final class Cosmetics extends Module {
 
     @Override
     public void tick(Platform p) {
+        net.peregrine.client.core.fx.SharedFx.share = enabled() && shareFx.value;
+        net.peregrine.client.core.fx.SharedFx.showOthers = enabled() && othersFx.value;
         if ((others.value || badges.value) && System.currentTimeMillis() - fetchedAt > REFRESH_MS) {
             refresh();
         }

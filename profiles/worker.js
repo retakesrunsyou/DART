@@ -477,9 +477,16 @@ export default {
         return reply({ ok: true, removed: true });
       }
       const cape = CAPES.includes(body.cape) ? body.cape : "";
-      await env.PROFILES.put(key, JSON.stringify({ cape, seen: new Date().toISOString().slice(0, 10) }),
+      // your halo and trail as a short code (style and colour only); kept as it was when not sent
+      let fx = "";
+      if (typeof body.fx === "string") {
+        fx = /^[a-z0-9;]{0,40}$/.test(body.fx) ? body.fx : "";
+      } else {
+        try { fx = JSON.parse(await env.PROFILES.get(key) || "{}").fx || ""; } catch { fx = ""; }
+      }
+      await env.PROFILES.put(key, JSON.stringify({ cape, fx, seen: new Date().toISOString().slice(0, 10) }),
                              { expirationTtl: PRESENCE_DAYS * 86400 });
-      return reply({ ok: true, uuid, cape });
+      return reply({ ok: true, uuid, cape, fx });
     }
 
     // 4. Which of these players use Peregrine? (the game asks about players it can see)
@@ -492,7 +499,11 @@ export default {
       const ownWanted = [];
       ids.forEach((u, i) => {
         if (!found[i]) return;
-        try { players[u] = { cape: JSON.parse(found[i]).cape || "" }; } catch { players[u] = { cape: "" }; }
+        try {
+          const p = JSON.parse(found[i]);
+          players[u] = { cape: p.cape || "" };
+          if (p.fx) players[u].fx = p.fx;
+        } catch { players[u] = { cape: "" }; }
         if (players[u].cape === "custom") ownWanted.push(u);
       });
       const own = await Promise.all(ownWanted.map((u) => env.PROFILES.get(`cape:${u}`)));

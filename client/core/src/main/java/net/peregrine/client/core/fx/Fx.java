@@ -63,7 +63,7 @@ public final class Fx {
                 return true;
             }
         }
-        return PARTS.count > 0;
+        return PARTS.count > 0 || (SharedFx.showOthers && !SharedFx.REMOTE.isEmpty()) || !"".equals(SharedFx.mine());
     }
 
     // ------------------------------------------------------------------ what the adapter tells us
@@ -78,6 +78,12 @@ public final class Fx {
         /** Where you look (Minecraft degrees: yaw 0 = south, pitch + = down), the field of view, your main hand. */
         public float lookYaw, lookPitch, fov = 70, aspect = 16 / 9f;
         public boolean leftHanded, handHidden;
+        /** Other players nearby: account id (no dashes, lower case), feet, height, and whether they're hidden. */
+        public int others;
+        public final String[] oId = new String[32];
+        public final double[] ox = new double[32], oy = new double[32], oz = new double[32];
+        public final float[] oh = new float[32];
+        public final boolean[] oHidden = new boolean[32];
         public double vx, vy, vz;
         /** The player you're fighting (last hit in the last few seconds), if any: feet and size. */
         public boolean hasTarget;
@@ -168,6 +174,12 @@ public final class Fx {
                     // one effect going wrong never takes the others (or the game) with it
                 }
             }
+        }
+        try {
+            SharedFx.draw(f);
+            SharedFx.tick(f);
+        } catch (RuntimeException ex) {
+            // others' effects never take ours down
         }
         PARTS.step(f);
         return OUT;
