@@ -271,10 +271,12 @@ public final class Skies {
                 Quad q = quad(ids[f]);
                 // a hair past the edges, so no gap shows where faces meet
                 double e = 1.002;
-                corner(q, 0, spin(c[0] + (-r[0] + u[0]) * e, c[1] + (-r[1] + u[1]) * e, c[2] + (-r[2] + u[2]) * e, ct, st), 0, 0);
-                corner(q, 1, spin(c[0] + (r[0] + u[0]) * e, c[1] + (r[1] + u[1]) * e, c[2] + (r[2] + u[2]) * e, ct, st), 1, 0);
-                corner(q, 2, spin(c[0] + (r[0] - u[0]) * e, c[1] + (r[1] - u[1]) * e, c[2] + (r[2] - u[2]) * e, ct, st), 1, 1);
-                corner(q, 3, spin(c[0] + (-r[0] - u[0]) * e, c[1] + (-r[1] - u[1]) * e, c[2] + (-r[2] - u[2]) * e, ct, st), 0, 1);
+                // half a pixel in from the picture's edges, so no edge ever blends with the far side
+                float lo = 0.0007f, hi = 1 - lo;
+                corner(q, 0, spin(c[0] + (-r[0] + u[0]) * e, c[1] + (-r[1] + u[1]) * e, c[2] + (-r[2] + u[2]) * e, ct, st), lo, lo);
+                corner(q, 1, spin(c[0] + (r[0] + u[0]) * e, c[1] + (r[1] + u[1]) * e, c[2] + (r[2] + u[2]) * e, ct, st), hi, lo);
+                corner(q, 2, spin(c[0] + (r[0] - u[0]) * e, c[1] + (r[1] - u[1]) * e, c[2] + (r[2] - u[2]) * e, ct, st), hi, hi);
+                corner(q, 3, spin(c[0] + (-r[0] - u[0]) * e, c[1] + (-r[1] - u[1]) * e, c[2] + (-r[2] - u[2]) * e, ct, st), lo, hi);
                 q.argb = a | 0xFFFFFF;
             }
             if (!day) {

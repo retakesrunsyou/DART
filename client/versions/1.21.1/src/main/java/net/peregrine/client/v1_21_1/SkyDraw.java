@@ -54,6 +54,7 @@ public final class SkyDraw {
             RenderSystem.defaultBlendFunc();
             RenderSystem.depthMask(false);
             RenderSystem.disableCull();
+            RenderSystem.setShaderColor(1f, 1f, 1f, 1f);   // the game leaves its sky colour set here
             RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
             state = true;
             int i = 0;
