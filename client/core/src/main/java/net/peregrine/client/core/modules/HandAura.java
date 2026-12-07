@@ -53,7 +53,7 @@ public final class HandAura extends FxModule {
         int st = style.index;
         // a soft glow behind the hand
         float pulse = 0.85f + 0.15f * (float) Math.sin(t * (st == 1 ? 9 : 2.5));
-        Fx.sprite(Fx.GLOW, cx - fx * 0.05, cy - fy * 0.05, cz - fz * 0.05, (float) (0.75 * scale), 0, Fx.rgba(c, 0.45f * k * pulse));
+        Fx.sprite(Fx.GLOW, cx - fx * 0.05, cy - fy * 0.05, cz - fz * 0.05, (float) (0.75 * scale), 0, Fx.rgba(c, 0.6f * k * pulse));
         // new wisps
         spawnDue -= f.dt;
         while (spawnDue <= 0) {
@@ -113,7 +113,7 @@ public final class HandAura extends FxModule {
                 default: {
                     // flames: hot white cores fading to the aura colour as they rise and shrink
                     int col = Fx.mix(0xFFFFFF, c, Math.min(1, p * 2.2f));
-                    Fx.sprite(Fx.GLOW, px, py, pz, (float) (0.13 * scale * sz[i] * (1 - p * 0.6f)), 0, Fx.rgba(col, a * 0.9f * k));
+                    Fx.sprite(Fx.GLOW, px, py, pz, (float) (0.17 * scale * sz[i] * (1 - p * 0.6f)), 0, Fx.rgba(col, a * k));
                     break;
                 }
             }

@@ -115,8 +115,8 @@ public final class Fx {
     private static final boolean DEBUG = Boolean.getBoolean("peregrine.fxdebug");
     private static long debugAt;
     private static long lastNs;
-    private static boolean wasGround = true;
-    private static double airTopY;
+    private static boolean wasGround = true, inAir;
+    private static double airTopY, groundY, prevY;
 
     /** The adapter filled in FRAME's camera, you and the target: build this frame. */
     public static Out build() {
@@ -126,27 +126,39 @@ public final class Fx {
         lastNs = ns;
         f.dt = Math.max(0f, Math.min(0.1f, dt));
         f.time = ns / 1e9 % 100000.0;
-        // jumps and landings
-        if (wasGround && !f.onGround && f.vy > 0.05) {
-            for (int i = 0; i < EFFECTS.size(); i++) {
-                if (EFFECTS.get(i).active()) {
-                    EFFECTS.get(i).jump(f, f.x, f.y, f.z);
-                }
+        // jumps and landings, read from how you move (the game's on-ground flag can lag a frame or more)
+        double dy = f.y - prevY;
+        boolean still = Math.abs(dy) < 1e-4;
+        if (!inAir) {
+            if (f.onGround && still) {
+                groundY = f.y;
             }
-            airTopY = f.y;
-        }
-        if (!f.onGround) {
+            if (f.y > groundY + 0.12 && dy > 0) {          // left the ground going up: a jump
+                inAir = true;
+                airTopY = f.y;
+                for (int i = 0; i < EFFECTS.size(); i++) {
+                    if (EFFECTS.get(i).active()) {
+                        EFFECTS.get(i).jump(f, f.x, groundY, f.z);
+                    }
+                }
+            } else if (!f.onGround && f.y < groundY - 0.4) {  // walked off an edge
+                inAir = true;
+                airTopY = groundY;
+            }
+        } else {
             airTopY = Math.max(airTopY, f.y);
-        }
-        if (!wasGround && f.onGround) {
-            float fall = (float) Math.max(0, airTopY - f.y);
-            for (int i = 0; i < EFFECTS.size(); i++) {
-                if (EFFECTS.get(i).active()) {
-                    EFFECTS.get(i).land(f, f.x, f.y, f.z, fall);
+            if (f.onGround && still && f.y < airTopY - 0.05) {
+                inAir = false;
+                groundY = f.y;
+                float fall = (float) (airTopY - f.y);
+                for (int i = 0; i < EFFECTS.size(); i++) {
+                    if (EFFECTS.get(i).active()) {
+                        EFFECTS.get(i).land(f, f.x, f.y, f.z, fall);
+                    }
                 }
             }
-            airTopY = f.y;
         }
+        prevY = f.y;
         if (DEBUG && (f.onGround != wasGround || ns - debugAt > 1_000_000_000L)) {
             debugAt = ns;
             System.out.println("[Peregrine fx] ground=" + f.onGround + " was=" + wasGround + " vy=" + f.vy + " y=" + f.y);

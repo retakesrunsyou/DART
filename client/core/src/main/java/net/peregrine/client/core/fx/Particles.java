@@ -87,7 +87,11 @@ final class Particles {
             // quick fade in, slow fade out, shrinking a little
             float a = Math.min(1f, t * 12f) * (1 - t * t);
             float s = size[i] * (1 - 0.4f * t);
-            if (f.distSq(x[i], y[i], z[i]) < 256 * 256) {
+            double d2 = f.distSq(x[i], y[i], z[i]);
+            if (d2 < 4) {   // right in front of the camera: fade out, never fill the view
+                a *= (float) Math.max(0, Math.min(1, (Math.sqrt(d2) - 0.7) / 1.3));
+            }
+            if (a > 0.004f && d2 < 256 * 256) {
                 if (kind[i] == FALL) {   // sparks: streaks along their flight
                     double sp = Math.sqrt(vx[i] * vx[i] + vy[i] * vy[i] + vz[i] * vz[i]);
                     Fx.streak(tex[i], x[i], y[i], z[i], vx[i], vy[i], vz[i], s, (float) Math.min(3, sp * 0.6), Fx.alpha(argb[i], a));
