@@ -91,11 +91,11 @@ public final class SharedFx {
         l = new Look();
         for (String part : code.split(";")) {
             try {
-                if (part.length() >= 3 && part.charAt(0) == 'h') {
+                if (part.matches("h[0-9](r|[0-9a-f]{6})")) {
                     l.halo = Math.min(Halo.STYLES.length - 1, part.charAt(1) - '0');
                     l.haloRainbow = part.charAt(2) == 'r';
                     l.haloRgb = l.haloRainbow ? 0xFFFFFF : Integer.parseInt(part.substring(2, 8), 16);
-                } else if (part.length() >= 4 && part.charAt(0) == 't') {
+                } else if (part.matches("t[0-9][0-2](r|[0-9a-f]{6})")) {
                     l.trail = Math.min(Trail.STYLES.length - 1, part.charAt(1) - '0');
                     l.trailHeight = Math.min(2, part.charAt(2) - '0');
                     l.trailRainbow = part.charAt(3) == 'r';

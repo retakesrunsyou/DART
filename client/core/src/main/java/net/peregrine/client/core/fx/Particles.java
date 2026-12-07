@@ -46,6 +46,8 @@ final class Particles {
         return i;
     }
 
+    private final String[] texs = new String[16];
+
     void step(Fx.Frame f) {
         float dt = f.dt;
         int i = 0;
@@ -83,23 +85,47 @@ final class Particles {
             x[i] += vx[i] * dt;
             y[i] += vy[i] * dt;
             z[i] += vz[i] * dt;
-            float t = age[i] / life[i];
-            // quick fade in, slow fade out, shrinking a little
-            float a = Math.min(1f, t * 12f) * (1 - t * t);
-            float s = size[i] * (1 - 0.4f * t);
-            double d2 = f.distSq(x[i], y[i], z[i]);
-            if (d2 < 4) {   // right in front of the camera: fade out, never fill the view
-                a *= (float) Math.max(0, Math.min(1, (Math.sqrt(d2) - 0.7) / 1.3));
+            i++;
+        }
+        // drawn a picture at a time, so each kind of particle is one batch for the game to draw
+        int nt = 0;
+        for (int k = 0; k < count; k++) {
+            int j = 0;
+            while (j < nt && !texs[j].equals(tex[k])) {
+                j++;
             }
-            if (a > 0.004f && d2 < 256 * 256) {
-                if (kind[i] == FALL) {   // sparks: streaks along their flight
-                    double sp = Math.sqrt(vx[i] * vx[i] + vy[i] * vy[i] + vz[i] * vz[i]);
-                    Fx.streak(tex[i], x[i], y[i], z[i], vx[i], vy[i], vz[i], s, (float) Math.min(3, sp * 0.6), Fx.alpha(argb[i], a));
-                } else {
-                    Fx.sprite(tex[i], x[i], y[i], z[i], s, rot[i] + t * 2, Fx.alpha(argb[i], a));
+            if (j == nt && nt < texs.length) {
+                texs[nt++] = tex[k];
+            }
+        }
+        for (int j = 0; j < nt; j++) {
+            String t0 = texs[j];
+            for (int k = 0; k < count; k++) {
+                if (tex[k].equals(t0)) {
+                    draw(f, k);
                 }
             }
-            i++;
+            texs[j] = null;
+        }
+    }
+
+    private void draw(Fx.Frame f, int i) {
+        float t = age[i] / life[i];
+        // quick fade in, slow fade out, shrinking a little
+        float a = Math.min(1f, t * 12f) * (1 - t * t);
+        float s = size[i] * (1 - 0.4f * t);
+        double d2 = f.distSq(x[i], y[i], z[i]);
+        if (d2 < 4) {   // right in front of the camera: fade out, never fill the view
+            a *= (float) Math.max(0, Math.min(1, (Math.sqrt(d2) - 0.7) / 1.3));
+        }
+        if (a <= 0.004f || d2 >= 256 * 256) {
+            return;
+        }
+        if (kind[i] == FALL) {   // sparks: streaks along their flight
+            double sp = Math.sqrt(vx[i] * vx[i] + vy[i] * vy[i] + vz[i] * vz[i]);
+            Fx.streak(tex[i], x[i], y[i], z[i], vx[i], vy[i], vz[i], s, (float) Math.min(3, sp * 0.6), Fx.alpha(argb[i], a));
+        } else {
+            Fx.sprite(tex[i], x[i], y[i], z[i], s, rot[i] + t * 2, Fx.alpha(argb[i], a));
         }
     }
 

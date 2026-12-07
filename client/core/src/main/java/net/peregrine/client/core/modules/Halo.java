@@ -51,11 +51,17 @@ public final class Halo extends FxModule {
                 break;
             }
             case 3: {   // orbit: little lights circling the head
-                for (int i = 0; i < 5; i++) {
-                    double a = t * 2.2 + Math.PI * 2 * i / 5;
-                    double py = top + 0.15 + Math.sin(t * 3 + i) * 0.08;
-                    Fx.sprite(Fx.GLOW, x + Math.cos(a) * 0.55 * k, py, z + Math.sin(a) * 0.55 * k, 0.28f * k, 0, Fx.rgba(c, 0.9f));
-                    Fx.sprite(Fx.STAR, x + Math.cos(a) * 0.55 * k, py, z + Math.sin(a) * 0.55 * k, 0.16f * k, (float) t, Fx.rgba(0xFFFFFF, 0.9f));
+                for (int pass = 0; pass < 2; pass++) {   // all the glows, then all the sparkles (two batches)
+                    for (int i = 0; i < 5; i++) {
+                        double a = t * 2.2 + Math.PI * 2 * i / 5;
+                        double py = top + 0.15 + Math.sin(t * 3 + i) * 0.08;
+                        double px = x + Math.cos(a) * 0.55 * k, pz = z + Math.sin(a) * 0.55 * k;
+                        if (pass == 0) {
+                            Fx.sprite(Fx.GLOW, px, py, pz, 0.28f * k, 0, Fx.rgba(c, 0.9f));
+                        } else {
+                            Fx.sprite(Fx.STAR, px, py, pz, 0.16f * k, (float) t, Fx.rgba(0xFFFFFF, 0.9f));
+                        }
+                    }
                 }
                 break;
             }
