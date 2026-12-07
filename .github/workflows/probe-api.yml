@@ -1,0 +1,46 @@
+# Prints Minecraft class signatures for the given versions (a developer aid), saved to the
+# test-build draft as api-<version>.txt.
+name: probe api
+on:
+  workflow_dispatch:
+    inputs:
+      versions:
+        description: "Minecraft versions"
+        required: true
+      classes:
+        description: "Classes (dotted, space separated)"
+        required: true
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+      - name: Probe
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd client
+          chmod +x build.sh gradlew
+          for v in ${{ github.event.inputs.versions }}; do
+            ./build.sh $v > /dev/null 2>&1 || true
+            jar=$(find ~/.gradle versions -name "*.jar" 2>/dev/null | grep -i "minecraft" | grep -i "$v" | grep -iv "sources\|intermediary\|official\|obf" | xargs ls -S 2>/dev/null | head -1)
+            [ -n "$jar" ] || jar=$(find ~/.gradle versions -name "minecraft*.jar" 2>/dev/null | xargs ls -S | head -1)
+            out=../api-$v.txt
+            echo "jar: $jar" > $out
+            find ~/.gradle versions -name "*.jar" 2>/dev/null | grep -i minecraft | head -20 >> $out
+            for c in ${{ github.event.inputs.classes }}; do
+              javap -p -cp "$jar" "$c" >> $out 2>&1 || true
+            done
+            # forget this version's build output so the next one is found cleanly
+            rm -rf versions/*/build
+          done
+          cd ..
+          gh release view test-build >/dev/null 2>&1 || gh release create test-build --draft --title "Test build" --notes "For testing only; not a release."
+          gh release upload test-build api-*.txt --clobber
