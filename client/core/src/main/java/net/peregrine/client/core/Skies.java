@@ -47,7 +47,7 @@ public final class Skies {
         return s >= OWN.length ? s - OWN.length : -1;
     }
     public static final float RADIUS = 100f;
-    static final String T = "peregrine-client:textures/sky/";
+    public static final String T = "peregrine-client:textures/sky/";
 
     private Skies() {
     }
@@ -243,9 +243,11 @@ public final class Skies {
     static final int LIVE_STARS = 120;
 
     /**
-     * A painted sky: its six faces round the camera, turning slowly through the night, its
-     * clouds drifting past, a hundred or so stars twinkling over it and now and then a shooting
-     * star, then the moon. Faces not painted yet are left out (they're painted in the background).
+     * A painted sky, each moving its own way: night skies turn slowly; nebulas have a second
+     * layer of glowing gas flowing over the first; cloudy skies have clouds drifting past; and
+     * the newer skies have something of their own alive in them (a planet, an eclipse,
+     * lightning, moons). Over it all, stars twinkle and now and then one shoots. Parts not
+     * painted yet are left out (they're painted in the background, the first time).
      */
     private static void painted(int art, float night, float clear, long worldTime, long ms) {
         boolean day = SkyArt.DAY[art];
@@ -253,9 +255,13 @@ public final class Skies {
         double secs = ms / 1000.0 * Math.max(0.05f, speed);
         if (vis > 0.004f) {
             java.util.function.Function<String, String> l = loader;
-            int parts = SkyArt.CLOUDS[art] ? 7 : 6;
-            String[] ids = new String[parts];
-            for (int f = 0; f < parts; f++) {
+            String[] ids = new String[SkyArt.FEATURE + 1];
+            for (int f = 0; f <= SkyArt.FEATURE; f++) {
+                boolean needed = f < 6 || (f == SkyArt.BAND && SkyArt.CLOUDS[art]) || (f >= SkyArt.WISP0 && f < SkyArt.FEATURE && SkyArt.WISPS[art])
+                        || (f == SkyArt.FEATURE && SkyArt.feature(art));
+                if (!needed) {
+                    continue;
+                }
                 ids[f] = l == null ? null : l.apply("painted:" + art + ":" + f);
                 if (ids[f] == null) {
                     return;   // still being painted: show it only once it's whole
@@ -265,40 +271,226 @@ public final class Skies {
             double turn = day ? 0 : secs * Math.PI * 2 / 2400.0;
             double ct = Math.cos(turn), st = Math.sin(turn);
             int a = Math.round(Math.min(1f, vis) * 255) << 24;
-            for (int f = 0; f < 6; f++) {
-                double[][] fc = SkyArt.FACES[f];
-                double[] c = fc[0], r = fc[1], u = fc[2];
-                Quad q = quad(ids[f]);
-                // a hair past the edges, so no gap shows where faces meet
-                double e = 1.002;
-                // half a pixel in from the picture's edges, so no edge ever blends with the far side
-                float lo = 0.0007f, hi = 1 - lo;
-                corner(q, 0, spin(c[0] + (-r[0] + u[0]) * e, c[1] + (-r[1] + u[1]) * e, c[2] + (-r[2] + u[2]) * e, ct, st), lo, lo);
-                corner(q, 1, spin(c[0] + (r[0] + u[0]) * e, c[1] + (r[1] + u[1]) * e, c[2] + (r[2] + u[2]) * e, ct, st), hi, lo);
-                corner(q, 2, spin(c[0] + (r[0] - u[0]) * e, c[1] + (r[1] - u[1]) * e, c[2] + (r[2] - u[2]) * e, ct, st), hi, hi);
-                corner(q, 3, spin(c[0] + (-r[0] - u[0]) * e, c[1] + (-r[1] - u[1]) * e, c[2] + (-r[2] - u[2]) * e, ct, st), lo, hi);
-                q.argb = a | 0xFFFFFF;
+            cube(ids, 0, ct, st, null, 0, a | 0xFFFFFF);
+            if (SkyArt.WISPS[art]) {
+                // the gas flows: its layer turns round another axis, at its own pace, breathing a little
+                double[] axis = art == 1 ? new double[] {0.5, 0.8, -0.3} : art == 7 ? new double[] {-0.4, 0.7, 0.6} : new double[] {0.3, 0.9, 0.3};
+                double flow = secs * (art == 1 ? 0.012 : art == 7 ? -0.008 : 0.006) + Math.sin(secs * 0.05) * 0.04;
+                float breathe = 0.78f + 0.22f * (float) Math.sin(secs * (art == 1 ? 0.35 : 0.22));
+                cube(ids, SkyArt.WISP0, ct, st, axis, flow, argb(Math.min(1f, vis) * breathe, 0xFFFFFF));
             }
-            if (!day) {
-                twinkleOver(art, vis, secs, ct, st);
-                meteors(vis, ms, false);
+            if (!day || art == 9 || art == 11) {
+                twinkleOver(art, vis * (art == 11 ? 0.6f : 1f), secs, ct, st);
             }
-            if (parts == 7) {
-                // the clouds drift slowly round the sky
-                // (the band itself turns, so its picture never has to wrap round)
-                double drift = secs * Math.PI * 2 * 0.0016;
+            alive(art, ids, vis, secs, ms, ct, st, worldTime);
+            if (SkyArt.CLOUDS[art]) {
+                // the clouds drift slowly round the sky (the band itself turns, so its picture never wraps)
+                double drift = secs * Math.PI * 2 * (art == 10 ? 0.006 : 0.0016);
                 int segs = 48;
                 for (int k = 0; k < segs; k++) {
                     double a0 = Math.PI * 2 * k / segs + drift, a1 = Math.PI * 2 * (k + 1) / segs + drift;
                     double u0 = (double) k / segs, u1 = (double) (k + 1) / segs;
-                    strip(ids[6], dir(a0, SkyArt.CLOUD_TOP), dir(a0, SkyArt.CLOUD_LOW), dir(a1, SkyArt.CLOUD_LOW),
+                    strip(ids[SkyArt.BAND], dir(a0, SkyArt.CLOUD_TOP), dir(a0, SkyArt.CLOUD_LOW), dir(a1, SkyArt.CLOUD_LOW),
                             dir(a1, SkyArt.CLOUD_TOP), u0, u1, 0f, 1f, argb(Math.min(1f, vis), 0xFFFFFF));
                 }
             }
         }
-        if (moon && !day) {
+        if (moon && !day && art != 8) {
             moon(clear * (0.55f + 0.45f * night) * Math.max(0.6f, Math.min(1.4f, brightness)), worldTime);
         }
+    }
+
+    /** Six faces (base or gas layer) round the camera: turned about the vertical, then about axis by angle. */
+    private static void cube(String[] ids, int first, double ct, double st, double[] axis, double angle, int argb) {
+        for (int f = 0; f < 6; f++) {
+            double[][] fc = SkyArt.FACES[f];
+            double[] c = fc[0], r = fc[1], u = fc[2];
+            Quad q = quad(ids[first + f]);
+            // a hair past the edges, so no gap shows where faces meet; the picture inset half a pixel
+            double e = 1.002;
+            float lo = 0.0007f, hi = 1 - lo;
+            double[][] k = {{-1, 1, lo, lo}, {1, 1, hi, lo}, {1, -1, hi, hi}, {-1, -1, lo, hi}};
+            for (int i = 0; i < 4; i++) {
+                double[] pt = spin(c[0] + (r[0] * k[i][0] + u[0] * k[i][1]) * e, c[1] + (r[1] * k[i][0] + u[1] * k[i][1]) * e,
+                        c[2] + (r[2] * k[i][0] + u[2] * k[i][1]) * e, ct, st);
+                if (axis != null) {
+                    pt = turnAbout(pt, axis, angle);
+                }
+                corner(q, i, pt, (float) k[i][2], (float) k[i][3]);
+            }
+            q.argb = argb;
+        }
+    }
+
+    /** p turned by angle (radians) round axis (Rodrigues). */
+    private static double[] turnAbout(double[] p, double[] axis, double angle) {
+        double l = Math.sqrt(axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]);
+        double kx = axis[0] / l, ky = axis[1] / l, kz = axis[2] / l;
+        double c = Math.cos(angle), s = Math.sin(angle), dot = kx * p[0] + ky * p[1] + kz * p[2];
+        return new double[] {p[0] * c + (ky * p[2] - kz * p[1]) * s + kx * dot * (1 - c),
+            p[1] * c + (kz * p[0] - kx * p[2]) * s + ky * dot * (1 - c),
+            p[2] * c + (kx * p[1] - ky * p[0]) * s + kz * dot * (1 - c)};
+    }
+
+    /** What lives in each painted sky. */
+    private static void alive(int art, String[] ids, float vis, double secs, long ms, double ct, double st, long worldTime) {
+        float v = Math.min(1f, vis);
+        switch (art) {
+            case 0:
+            case 7: {   // a bright core in the gas glowing brighter and dimmer
+                double[] core = spin(-0.35, 0.62, 0.7, ct, st);
+                float pulse = 0.5f + 0.5f * (float) Math.sin(secs * 0.4);
+                billboard(quad(tex("sunglow.png")), norm(core), 0.55, 0, argb(v * (0.12f + 0.12f * pulse), art == 7 ? 0x8FFFF0 : 0xFFC08A));
+                meteors(vis, ms, false);
+                break;
+            }
+            case 1: {   // embers rising slowly through the red gas
+                for (int i = 0; i < 26; i++) {
+                    double ph = Fx(i), sp = 0.004 + 0.006 * Fx(i + 40);
+                    double el = Math.asin(Math.min(0.98, ((ph + secs * sp) % 1.0) * 1.1 - 0.05));
+                    double az = Fx(i + 80) * Math.PI * 2 + Math.sin(secs * 0.1 + i) * 0.05;
+                    float fade = (float) Math.sin(Math.max(0, Math.min(1, (ph + secs * sp) % 1.0)) * Math.PI);
+                    billboard(quad(tex("point.png")), spin3(dir(az, el), ct, st), 0.012 + 0.01 * Fx(i + 3), 0,
+                            argb(v * fade * 0.9f, i % 3 == 0 ? 0xFFD08A : 0xFF7A3A));
+                }
+                meteors(vis, ms, false);
+                break;
+            }
+            case 2: {   // the galaxy's heart breathing
+                float pulse = 0.5f + 0.5f * (float) Math.sin(secs * 0.3);
+                double[] core = norm(spin(0.02, 0.35, 0.94, ct, st));
+                billboard(quad(tex("sunglow.png")), core, 0.7, 0, argb(v * (0.1f + 0.1f * pulse), 0xFFE2B8));
+                meteors(vis, ms, false);
+                break;
+            }
+            case 3: {   // a comet now and then, crawling across
+                double cyc = 40, k = (secs % cyc) / cyc;
+                int n = (int) (secs / cyc);
+                if (k < 0.6) {
+                    double q = k / 0.6;
+                    double az0 = Fx(n) * Math.PI * 2, el = Math.toRadians(25 + 35 * Fx(n + 9));
+                    double az = az0 + q * 0.9;
+                    float a = (float) Math.sin(q * Math.PI);
+                    double[] head = spin3(dir(az, el + Math.sin(q * Math.PI) * 0.05), ct, st);
+                    billboard(quad(tex("sunglow.png")), head, 0.05, 0, argb(v * a * 0.9f, 0xCFE8FF));
+                    for (int i = 1; i <= 8; i++) {
+                        double[] tail = spin3(dir(az - i * 0.03, el + Math.sin(q * Math.PI) * 0.05 + i * 0.006), ct, st);
+                        billboard(quad(tex("point.png")), tail, 0.03 * (1 - i / 10.0), 0, argb(v * a * 0.5f * (1 - i / 9f), 0xA8D0FF));
+                    }
+                }
+                meteors(vis, ms, false);
+                break;
+            }
+            case 4:
+            case 5: {   // rays of light fanning from the low sun, turning very slowly
+                double sunAz = Math.atan2(-0.96, -0.2), sunEl = art == 5 ? 0.09 : 0.035;
+                for (int i = 0; i < 9; i++) {
+                    double ang = -1.2 + 2.4 * i / 8 + Math.sin(secs * 0.05 + i) * 0.04;
+                    float a = (float) (0.05 + 0.05 * Math.sin(secs * 0.3 + i * 1.7)) * v;
+                    double[] base = dir(sunAz, sunEl);
+                    double[] tip = dir(sunAz + Math.sin(ang) * 0.6, sunEl + Math.cos(ang) * 0.5 + 0.1);
+                    double[] side = dir(sunAz + Math.sin(ang) * 0.6 + 0.04, sunEl + Math.cos(ang) * 0.5 + 0.1);
+                    Quad q = quad(tex("horizon.png"));
+                    corner(q, 0, tip, 0, 0);
+                    corner(q, 1, base, 0, 1);
+                    corner(q, 2, base, 1, 1);
+                    corner(q, 3, side, 1, 0);
+                    q.argb = argb(a, art == 5 ? 0xFFF1D6 : 0xFFD27A);
+                }
+                break;
+            }
+            case 6:
+                meteors(vis, ms, false);
+                break;
+            case 8: {   // a ringed planet hanging low, drifting very slowly, a little moon going round
+                double az = Math.toRadians(115) + Math.sin(secs * 0.01) * 0.03, el = Math.toRadians(24) + Math.sin(secs * 0.013) * 0.01;
+                double[] at = spin3(dir(az, el), ct, st);
+                billboard(quad(ids[SkyArt.FEATURE]), at, 0.85, Math.sin(secs * 0.02) * 0.03, argb(v, 0xFFFFFF));
+                double orbit = secs * 0.05;
+                double[] moonAt = spin3(dir(az + Math.cos(orbit) * 0.5, el + Math.sin(orbit) * 0.12), ct, st);
+                billboard(quad(tex("moon_0.png")), moonAt, 0.05, 0, argb(v * 0.95f, 0xD8D4CC));
+                meteors(vis, ms, false);
+                break;
+            }
+            case 9: {   // the eclipse: the corona turning, a second one the other way, a glow breathing behind
+                double[] at = dir(Math.toRadians(200), Math.toRadians(34));
+                float pulse = 0.5f + 0.5f * (float) Math.sin(secs * 0.6);
+                // the wide outer corona breathes (drawn under the sharp one, whose black moon covers the middle)
+                billboard(quad(ids[SkyArt.FEATURE]), at, 0.5 + 0.03 * pulse, -secs * 0.01, argb(v * (0.35f + 0.25f * pulse), 0xFFD0A0));
+                billboard(quad(ids[SkyArt.FEATURE]), at, 0.38, secs * 0.015, argb(v, 0xFFFFFF));
+                break;
+            }
+            case 10: {   // lightning: the sky flashes, a bolt cracks down somewhere low
+                long period = 6500;
+                long n = ms / period;
+                long into = ms % period;
+                long when = (long) (Fx((int) n) * 3000);
+                long since = into - when;
+                if (since >= 0 && since < 420) {
+                    float f = since < 60 ? 1f : since < 120 ? 0.3f : since < 180 ? 0.8f : (float) (1 - (since - 180) / 240.0);
+                    f = Math.max(0, f);
+                    int flash = argb(v * f * 0.35f, 0xC8D8FF);
+                    String white = tex("white.png");
+                    for (int fc = 0; fc < 6; fc++) {
+                        double[][] F = SkyArt.FACES[fc];
+                        Quad q = quad(white);
+                        corner(q, 0, new double[] {F[0][0] - F[1][0] + F[2][0], F[0][1] - F[1][1] + F[2][1], F[0][2] - F[1][2] + F[2][2]}, 0, 0);
+                        corner(q, 1, new double[] {F[0][0] + F[1][0] + F[2][0], F[0][1] + F[1][1] + F[2][1], F[0][2] + F[1][2] + F[2][2]}, 1, 0);
+                        corner(q, 2, new double[] {F[0][0] + F[1][0] - F[2][0], F[0][1] + F[1][1] - F[2][1], F[0][2] + F[1][2] - F[2][2]}, 1, 1);
+                        corner(q, 3, new double[] {F[0][0] - F[1][0] - F[2][0], F[0][1] - F[1][1] - F[2][1], F[0][2] - F[1][2] - F[2][2]}, 0, 1);
+                        q.argb = flash;
+                    }
+                    if (since < 260) {
+                        double az = Fx((int) n + 5) * Math.PI * 2;
+                        double[] top = dir(az, Math.toRadians(32)), bottom = dir(az, Math.toRadians(-1));
+                        double[] side = dir(az + 0.06, Math.toRadians(32)), side2 = dir(az + 0.06, Math.toRadians(-1));
+                        Quad q = quad(ids[SkyArt.FEATURE]);
+                        corner(q, 0, top, 0, 0);
+                        corner(q, 1, bottom, 0, 1);
+                        corner(q, 2, side2, 1, 1);
+                        corner(q, 3, side, 1, 0);
+                        q.argb = argb(v * Math.min(1f, f * 1.4f), 0xFFFFFF);
+                    }
+                }
+                break;
+            }
+            case 11: {   // two moons on slow arcs, motes of light rising
+                double t1 = secs * 0.006, t2 = secs * 0.0045 + 2;
+                double[] m1 = dir(Math.toRadians(60) + Math.sin(t1) * 0.5, Math.toRadians(40) + Math.cos(t1) * 0.12);
+                double[] m2 = dir(Math.toRadians(150) + Math.sin(t2) * 0.4, Math.toRadians(22) + Math.cos(t2) * 0.08);
+                billboard(quad(ids[SkyArt.FEATURE]), m1, 0.16, 0.4, argb(v, 0xBFF6EE));
+                billboard(quad(ids[SkyArt.FEATURE]), m2, 0.09, -0.8, argb(v * 0.95f, 0xFFC4E1));
+                for (int i = 0; i < 30; i++) {
+                    double ph = Fx(i + 300), sp = 0.003 + 0.004 * Fx(i + 340);
+                    double life = (ph + secs * sp) % 1.0;
+                    double el = Math.asin(Math.min(0.95, life * 0.6));
+                    double az = Fx(i + 380) * Math.PI * 2;
+                    billboard(quad(tex("star.png")), dir(az, el), 0.014, secs * 0.3 + i, argb(v * (float) Math.sin(life * Math.PI) * 0.8f,
+                            i % 2 == 0 ? 0xBFFFF4 : 0xFFD3EC));
+                }
+                break;
+            }
+            default:
+                break;
+        }
+    }
+
+    /** A repeatable random 0..1. */
+    private static double Fx(int i) {
+        int h = i * 0x9E3779B1 + 0x7F4A7C15;
+        h ^= h >>> 15;
+        h *= 0x85EBCA6B;
+        h ^= h >>> 13;
+        return (h & 0xFFFFFF) / (double) 0xFFFFFF;
+    }
+
+    private static double[] spin3(double[] d, double c, double s) {
+        return spin(d[0], d[1], d[2], c, s);
+    }
+
+    private static double[] norm(double[] v) {
+        double l = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+        return new double[] {v[0] / l, v[1] / l, v[2] / l};
     }
 
     private static double[] spin(double x, double y, double z, double c, double s) {
@@ -387,11 +579,6 @@ public final class Skies {
     private static int argb(float a, int rgb) {
         int al = Math.round(Math.max(0f, Math.min(1f, a)) * 255);
         return (al << 24) | (rgb & 0xFFFFFF);
-    }
-
-    private static double[] norm(double[] v) {
-        double l = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
-        return new double[] {v[0] / l, v[1] / l, v[2] / l};
     }
 
     private static double[] cross(double[] a, double[] b) {

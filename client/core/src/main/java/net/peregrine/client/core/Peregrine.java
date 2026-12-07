@@ -231,6 +231,7 @@ public final class Peregrine {
         modules.add(new net.peregrine.client.core.modules.TargetRing());
         modules.add(new net.peregrine.client.core.modules.Ambience());
         modules.add(new net.peregrine.client.core.modules.HandAura());
+        modules.add(new net.peregrine.client.core.modules.EffectPresets());
         modules.add(new net.peregrine.client.core.modules.ZeroDelay());
         modules.add(new net.peregrine.client.core.modules.BenchmarkRun());
         modules.add(new net.peregrine.client.core.modules.Boost());

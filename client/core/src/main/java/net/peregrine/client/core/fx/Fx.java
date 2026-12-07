@@ -23,7 +23,7 @@ public final class Fx {
     public static final String GLOW = T + "glow.png", SPARK = T + "spark.png", STAR = T + "star.png", RING = T + "ring.png",
         RING_SEG = T + "ring_seg.png", TRAIL = T + "trail.png", HALO = T + "halo.png", DIGITS = T + "digits.png",
         SHOCK = T + "shock.png", HEART = T + "heart.png", PIXEL = T + "pixel.png", BEAM = T + "beam.png", FLAKE = T + "flake.png",
-        RUNE = T + "rune_ring.png", SLASH = T + "slash.png", DIGITS_SHADE = T + "digits_shade.png";
+        RUNE = T + "rune_ring.png", SLASH = T + "slash.png", DIGITS_SHADE = T + "digits_shade.png", LOGO = T + "logo.png", LOGO_RING = T + "logo_ring.png";
 
     /** Effects ask to be drawn here (the modules add themselves when made). */
     static final List<Effect> EFFECTS = new ArrayList<Effect>();

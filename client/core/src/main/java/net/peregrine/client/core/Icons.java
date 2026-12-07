@@ -16,6 +16,14 @@ final class Icons {
 
     static {
         put("redstone_torch", "fps");
+        put("feather", "trail");
+        put("rabbit_foot", "jump_circles");
+        put("blaze_powder", "hit_effects", "hand_aura");
+        put("nether_star", "kill_effects");
+        put("golden_helmet", "halo");
+        put("target", "target_ring");
+        put("glow_berries", "ambience");
+        put("amethyst_shard", "effect_presets");
         put("filled_map", "coords", "chunk");
         put("compass", "compass");
         put("recovery_compass", "rotation");

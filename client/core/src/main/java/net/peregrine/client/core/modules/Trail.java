@@ -1,6 +1,9 @@
 package net.peregrine.client.core.modules;
 
+import net.peregrine.client.core.Draw;
+import net.peregrine.client.core.Platform;
 import net.peregrine.client.core.fx.Fx;
+import net.peregrine.client.core.fx.Preview;
 import net.peregrine.client.core.fx.FxModule;
 import net.peregrine.client.core.settings.ChoiceSetting;
 import net.peregrine.client.core.settings.ColorSetting;
@@ -144,5 +147,51 @@ public final class Trail extends FxModule {
         private static double sq(double v) {
             return v * v;
         }
+    }
+
+    @Override
+    public boolean hasPreview() {
+        return true;
+    }
+
+    /** You running in a circle, the trail following. */
+    @Override
+    public void preview(Draw d, Platform p, int bx, int by, int w, int h, float t) {
+        int c0 = color.value(0);
+        Preview.backdrop(d, bx, by, w, h, c0);
+        float gy = Preview.floor(by, h), cx = bx + w / 2f;
+        float rx = w * 0.3f, ry = h * 0.12f, ph = h * 0.5f;
+        float lift = height.index == 0 ? 0.04f : height.index == 1 ? 0.5f : 0.72f;
+        int n = 40;
+        float span = length.value * 1.6f;
+        float px = 0, py = 0;
+        for (int i = n; i >= 0; i--) {
+            float a = (t - span * i / n) * 1.6f;
+            float x1 = cx + (float) Math.cos(a) * rx, y1 = gy - (float) Math.sin(a) * ry - ph * lift;
+            if (i < n) {
+                float k = i / (float) n;
+                float al = (1 - k) * (1 - k) * 0.9f;
+                float wd = Math.max(1.5f, width.value * 14 * (1 - k * 0.85f));
+                if (style.index == 0 || style.index == 2) {
+                    float dx = x1 - px, dy = y1 - py, len = (float) Math.sqrt(dx * dx + dy * dy);
+                    if (len > 0.1f) {
+                        Preview.sprite(d, Fx.TRAIL, (px + x1) / 2, (py + y1) / 2, len + 1, wd, (float) Math.atan2(dy, dx),
+                                Fx.rgba(color.value(k * 0.5), al));
+                        Preview.sprite(d, Fx.GLOW, (px + x1) / 2, (py + y1) / 2, len + wd, wd * 2.6f, (float) Math.atan2(dy, dx),
+                                Fx.rgba(color.value(k * 0.5), al * 0.3f));
+                    }
+                }
+                if (style.index >= 1 && i % 5 == 0) {
+                    float s = 6 + 4 * Preview.r(i);
+                    Preview.sprite(d, style.index == 3 ? Fx.GLOW : Fx.STAR, x1 + (Preview.r(i + 3) - 0.5f) * 6,
+                            y1 - (style.index == 3 ? k * 14 : 0), s, s, t + i, Fx.rgba(style.index == 3 ? Fx.mix(color.value(k), 0xFF7A2A, 0.5f) : color.value(k), al));
+                }
+            }
+            px = x1;
+            py = y1;
+        }
+        float a = t * 1.6f;
+        float yaw = (float) Math.toDegrees(-a) + 180;
+        Preview.figure(d, p, cx + (float) Math.cos(a) * rx, gy - (float) Math.sin(a) * ry, ph, yaw, t * 3);
     }
 }

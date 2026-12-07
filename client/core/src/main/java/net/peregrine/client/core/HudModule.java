@@ -147,6 +147,28 @@ public abstract class HudModule extends Module {
         lastH = sh;
     }
 
+    @Override
+    public boolean hasPreview() {
+        return true;
+    }
+
+    /** The item itself, as it looks with its current settings, centred in the box. */
+    @Override
+    public void preview(Draw d, Platform p, int x, int y, int w, int h, float t) {
+        StyleDraw sd = new StyleDraw(d, this);
+        int bw = brackets ? d.width("[") + 2 : 0;
+        int iw = Math.max(1, width(sd, p) + bw * 2), ih = Math.max(1, height(sd, p));
+        float s = Math.min(Math.max(1f, scale), Math.min((w - 16) / (float) iw, (h - 12) / (float) ih));
+        s = Math.max(0.3f, Math.min(2.5f, s));
+        int px = x + Math.round((w - iw * s) / 2), py = y + Math.round((h - ih * s) / 2);
+        d.pushScale(px, py, s);
+        render(sd, p, bw, 0);
+        if (brackets) {
+            sd.brackets(0, 0, iw, ih);
+        }
+        d.popScale();
+    }
+
     /** Where it was last drawn: x, y, width, height (GUI pixels). */
     public int[] drawnBox() {
         return new int[] {lastX, lastY, lastW, lastH};

@@ -212,6 +212,21 @@ public final class PlayerPreview {
 
     // ---------------------------------------------------------------- drawing
 
+    /**
+     * Just you (your skin, no cape), for the effect previews: feet at (cx, feetY), scale is
+     * screen pixels per skin pixel. False when the skin isn't ready (nothing drawn).
+     */
+    public boolean drawFigure(Draw d, Platform p, float cx, float feetY, float scale, float yaw, float t) {
+        loadSkin(p);
+        String useId = tryId != null ? tryId : skinId;
+        if (useId == null || !d.supportsQuads()) {
+            return false;
+        }
+        Model3D.draw(d, useId, tryId != null ? trySlim : slim, tryId != null ? tryLegacy : legacy, null, cx, feetY - 32 * scale, scale,
+                yaw, -8f, t);
+        return true;
+    }
+
     /** Draws the player standing in the box x, y, w, h. */
     public void draw(Draw d, Platform p, int x, int y, int w, int h, int capeIndex) {
         step();

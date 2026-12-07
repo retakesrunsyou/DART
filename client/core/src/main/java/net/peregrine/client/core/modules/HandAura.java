@@ -1,6 +1,9 @@
 package net.peregrine.client.core.modules;
 
+import net.peregrine.client.core.Draw;
+import net.peregrine.client.core.Platform;
 import net.peregrine.client.core.fx.Fx;
+import net.peregrine.client.core.fx.Preview;
 import net.peregrine.client.core.fx.FxModule;
 import net.peregrine.client.core.settings.ChoiceSetting;
 import net.peregrine.client.core.settings.ColorSetting;
@@ -117,6 +120,56 @@ public final class HandAura extends FxModule {
                     break;
                 }
             }
+        }
+    }
+
+    @Override
+    public boolean hasPreview() {
+        return true;
+    }
+
+    /** A held sword (drawn from the game's own item) with the aura round it. */
+    @Override
+    public void preview(Draw d, Platform p, int bx, int by, int w, int h, float t) {
+        int c = color.value(0);
+        Preview.backdrop(d, bx, by, w, h, c);
+        float cx = bx + w * 0.62f, cy = by + h * 0.55f, u = h * 0.42f * size.value;
+        float k = strength.value / 100f;
+        float pulse = 0.85f + 0.15f * (float) Math.sin(t * (style.index == 1 ? 9 : 2.5));
+        Preview.sprite(d, Fx.GLOW, cx, cy, 1.3f * u, 1.3f * u, 0, Fx.rgba(c, 0.6f * k * pulse));
+        for (int i = 0; i < 18; i++) {
+            float life = style.index == 1 ? 0.4f : 0.8f;
+            float q = ((t + Preview.r(i) * life) % life) / life;
+            float a = Math.min(1, q * 8) * (1 - q) * k;
+            float px, py, s;
+            String tex = Fx.GLOW;
+            int col = c;
+            if (style.index == 1) {
+                double an = Preview.r(i) * 6.283 + t * 10;
+                px = cx + (float) Math.cos(an) * 0.3f * u;
+                py = cy + (float) Math.sin(an * 0.7) * 0.2f * u;
+                s = 0.09f * u;
+                tex = Fx.SPARK;
+                col = Fx.mix(c, 0xFFFFFF, 0.4f);
+            } else {
+                px = cx + (Preview.r(i + 3) - 0.5f) * 0.4f * u * (1 - q);
+                py = cy + 0.1f * u - q * (style.index == 2 ? 0.25f : 0.7f) * u;
+                s = (style.index == 3 ? 0.3f * (1 + q) : style.index == 2 ? 0.12f : 0.26f * (1 - q * 0.6f)) * u;
+                if (style.index == 2) {
+                    tex = Fx.FLAKE;
+                    col = Fx.mix(c, 0xFFFFFF, 0.6f);
+                } else if (style.index == 0) {
+                    col = Fx.mix(0xFFFFFF, c, Math.min(1, q * 2.2f));
+                }
+            }
+            Preview.sprite(d, tex, px, py, s, s, q * 2, Fx.rgba(col, a));
+        }
+        // the sword, from the game's own picture, held at an angle
+        Object sword = p.icon("minecraft:diamond_sword");
+        if (sword != null) {
+            d.pushScale(Math.round(cx - u * 0.45f), Math.round(cy - u * 0.45f), u * 0.9f / 16f);
+            d.item(sword, 0, 0);
+            d.popScale();
         }
     }
 }

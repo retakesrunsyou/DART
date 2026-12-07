@@ -1,19 +1,22 @@
 package net.peregrine.client.core.modules;
 
+import net.peregrine.client.core.Draw;
+import net.peregrine.client.core.Platform;
 import net.peregrine.client.core.fx.Fx;
 import net.peregrine.client.core.fx.FxModule;
+import net.peregrine.client.core.fx.Preview;
 import net.peregrine.client.core.settings.BoolSetting;
 import net.peregrine.client.core.settings.ChoiceSetting;
 import net.peregrine.client.core.settings.ColorSetting;
 import net.peregrine.client.core.settings.SliderSetting;
 
-/** Rings of light on the ground where you jump and land, spreading out and fading. */
+/** Rings of light on the ground every time you jump and land, spreading out and fading. */
 public final class JumpCircles extends FxModule {
 
-    public final ChoiceSetting style = add(new ChoiceSetting("style", "Style", 0, "Ring", "Double ring", "Runes", "Shockwave"));
+    public final ChoiceSetting style = add(new ChoiceSetting("style", "Style", 4, "Ring", "Double ring", "Runes", "Shockwave", "Light Client"));
     public final ColorSetting color = add(new ColorSetting("color", "Color", 0xFF66D9FF, false));
     public final SliderSetting size = add(new SliderSetting("size", "Size", 0.5f, 3f, 0.1f, 1.2f, "%.1f"));
-    public final SliderSetting time = add(new SliderSetting("time", "Fade time", 0.3f, 2f, 0.1f, 0.8f, "%.1f s"));
+    public final SliderSetting time = add(new SliderSetting("time", "Fade time", 0.3f, 2f, 0.1f, 0.9f, "%.1f s"));
     public final BoolSetting onJump = add(new BoolSetting("on_jump", "When you jump", true));
     public final BoolSetting onLand = add(new BoolSetting("on_land", "When you land", true));
 
@@ -23,7 +26,7 @@ public final class JumpCircles extends FxModule {
     private int next;
 
     public JumpCircles() {
-        super("jump_circles", "Jump circles", "Rings of light where you jump and land");
+        super("jump_circles", "Jump circles", "Rings of light every time you jump and land");
     }
 
     private void add(Fx.Frame f, double px, double py, double pz, float k) {
@@ -44,9 +47,16 @@ public final class JumpCircles extends FxModule {
 
     @Override
     public void land(Fx.Frame f, double px, double py, double pz, float fall) {
-        if (onLand.value && fall > 0.4f) {
-            add(f, px, py, pz, Math.min(2f, 0.8f + fall * 0.15f));
+        if (onLand.value) {
+            // every landing; a bigger one after a big fall
+            add(f, px, py, pz, Math.min(2f, 0.85f + fall * 0.12f));
         }
+    }
+
+    /** How far through its life (0..1) a ring is: out quickly, settling (a small overshoot), then fading. */
+    private static float ease(float t) {
+        float u = 1 - t;
+        return 1 - u * u * u + 0.12f * (float) Math.sin(Math.min(1, t * 1.6f) * Math.PI) * u;
     }
 
     @Override
@@ -61,9 +71,9 @@ public final class JumpCircles extends FxModule {
                 born[i] = 0;
                 continue;
             }
-            float ease = 1 - (1 - t) * (1 - t) * (1 - t);
-            float r = size.value * scale[i] * (0.25f + 0.75f * ease);
-            float a = (1 - t) * (1 - t);
+            float r = size.value * scale[i] * (0.25f + 0.75f * ease(t));
+            float a = t < 0.08f ? t / 0.08f : (1 - t) * (1 - t) / 0.846f;
+            a = Math.min(1, a);
             int c = color.value(i * 0.13);
             float turn = (float) (f.time * 0.8 + i);
             switch (style.index) {
@@ -79,10 +89,55 @@ public final class JumpCircles extends FxModule {
                     Fx.flat(Fx.SHOCK, x[i], y[i], z[i], r * 1.3f, turn, Fx.rgba(c, a));
                     Fx.band(Fx.BEAM, x[i], y[i], y[i] + 0.35 * (1 - t), z[i], r * 1.1f, 32, 0, Fx.rgba(c, a * 0.7f), Fx.rgba(c, 0));
                     break;
+                case 4: {
+                    // the ring turns as it opens; the mark in the middle stays square to it, fading first
+                    float ring = -(float) (t * 1.2 + i);
+                    Fx.flat(Fx.LOGO_RING, x[i], y[i], z[i], r, ring, Fx.rgba(c, a));
+                    Fx.flat(Fx.GLOW, x[i], y[i] - 0.004, z[i], r * 1.05f, 0, Fx.rgba(c, a * 0.22f));
+                    float la = a * Math.max(0, 1 - t * 1.4f);
+                    Fx.flat(Fx.LOGO, x[i], y[i] + 0.004, z[i], r * 0.7f, (float) Math.PI, Fx.rgba(Fx.mix(c, 0xFFFFFF, 0.55f), la));
+                    break;
+                }
                 default:
                     Fx.flat(Fx.RING, x[i], y[i], z[i], r, turn, Fx.rgba(c, a));
                     break;
             }
         }
+    }
+
+    @Override
+    public boolean hasPreview() {
+        return true;
+    }
+
+    @Override
+    public void preview(Draw d, Platform p, int bx, int by, int w, int h, float t) {
+        int c = color.value(t * 0.1);
+        Preview.backdrop(d, bx, by, w, h, c);
+        float gy = Preview.floor(by, h);
+        float cx = bx + w / 2f;
+        // a jump every 1.6 seconds: up, down, a ring at each end
+        float cyc = 1.6f, k = (t % cyc) / cyc;
+        float air = k < 0.5f ? (float) Math.sin(k / 0.5f * Math.PI) : 0f;
+        float ph = h * 0.55f;
+        float rmax = Math.min(w * 0.42f, h * 0.9f) * size.value / 1.2f;
+        for (int e = 0; e < 2; e++) {
+            float since = (k - (e == 0 ? 0f : 0.5f) + 1) % 1 * cyc / time.value;
+            if (since >= 1) {
+                continue;
+            }
+            float r = rmax * (0.25f + 0.75f * ease(since));
+            float a = since < 0.08f ? since / 0.08f : Math.min(1, (1 - since) * (1 - since) / 0.846f);
+            String ring = style.index == 4 ? Fx.LOGO_RING : style.index == 2 ? Fx.RUNE : style.index == 3 ? Fx.SHOCK : Fx.RING;
+            Preview.ring(d, ring, cx, gy, r, 0.3f, Fx.rgba(c, a));
+            if (style.index == 1) {
+                Preview.ring(d, Fx.RING, cx, gy, r * 0.6f, 0.3f, Fx.rgba(c, a * 0.8f));
+            }
+            if (style.index == 4) {
+                float la = a * Math.max(0, 1 - since * 1.4f);
+                Preview.ring(d, Fx.LOGO, cx, gy, r * 0.7f, 0.3f, Fx.rgba(Fx.mix(c, 0xFFFFFF, 0.55f), la));
+            }
+        }
+        Preview.figure(d, p, cx, gy - air * h * 0.22f, ph, 20f * (float) Math.sin(t * 0.7), t);
     }
 }

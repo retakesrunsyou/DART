@@ -21,16 +21,24 @@ public final class SkyArt {
 
     /** The painted skies, after Skies' own ones in the sky list. */
     public static final String[] NAMES = {"Nebula", "Crimson void", "Galaxy core", "Deep space", "Sunset", "Pastel dawn",
-        "Moonlit clouds", "Cyan drift"};
+        "Moonlit clouds", "Cyan drift", "Ringed planet", "Eclipse", "Thunderstorm", "Alien twilight"};
     /** Skies with a layer of clouds that drifts across them (painted on its own, as a band round the horizon). */
-    public static final boolean[] CLOUDS = {false, false, false, false, true, true, true, false};
+    public static final boolean[] CLOUDS = {false, false, false, false, true, true, true, false, false, false, true, false};
     /** The cloud band's size: round the horizon, and from just under it up to CLOUD_TOP. */
     public static final int BAND_W = 2048, BAND_H = 512;
     public static final double CLOUD_TOP = Math.toRadians(42), CLOUD_LOW = Math.toRadians(-4);
     /** Skies that look right by day too (shown all day, not only at night). */
-    public static final boolean[] DAY = {false, false, false, false, true, true, false, false};
+    public static final boolean[] DAY = {false, false, false, false, true, true, false, false, false, true, true, true};
+    /** Skies with a second layer of glowing gas (its own six faces) that flows over the first. */
+    public static final boolean[] WISPS = {true, true, false, false, false, false, false, true, false, false, false, false};
+    /** Parts of a painted sky: 0..5 its faces, 6 the cloud band, 7..12 the gas layer's faces, 13 its picture (planet, corona...). */
+    public static final int BAND = 6, WISP0 = 7, FEATURE = 13;
+    /** The skies with a picture of their own drawn live (planet, eclipse, lightning, moons). */
+    public static boolean feature(int sky) {
+        return sky >= 8;
+    }
     /** Paint version: bump when the art changes, so saved copies are painted again. */
-    static final int VERSION = 4;
+    static final int VERSION = 5;
 
     /** Faces in the order +x, -x, +y, -y, +z, -z: centre, right and up of each. */
     static final double[][][] FACES = {
@@ -61,7 +69,31 @@ public final class SkyArt {
      */
     public static void paint(final int sky, final Path dir, final int size) throws IOException {
         Files.createDirectories(dir);
-        int jobs = CLOUDS[sky] ? 7 : 6;
+        // pictures from an older painter are never used again: free the space
+        try (java.nio.file.DirectoryStream<Path> old = Files.newDirectoryStream(dir, "painted_*.png")) {
+            for (Path o : old) {
+                if (!o.getFileName().toString().startsWith("painted_" + VERSION + "_")) {
+                    Files.deleteIfExists(o);
+                }
+            }
+        } catch (IOException ignored) {
+            // not important
+        }
+        java.util.List<Integer> parts = new java.util.ArrayList<Integer>();
+        for (int f = 0; f < 6; f++) {
+            parts.add(f);
+        }
+        if (CLOUDS[sky]) {
+            parts.add(BAND);
+        }
+        if (WISPS[sky]) {
+            for (int f = 0; f < 6; f++) {
+                parts.add(WISP0 + f);
+            }
+        }
+        if (feature(sky)) {
+            parts.add(FEATURE);
+        }
         int threads = Math.max(1, Math.min(3, Runtime.getRuntime().availableProcessors() - 1));
         java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(threads, r -> {
             Thread t = new Thread(r, "Light Client sky painter");
@@ -71,15 +103,24 @@ public final class SkyArt {
         });
         try {
             java.util.List<java.util.concurrent.Future<?>> all = new java.util.ArrayList<java.util.concurrent.Future<?>>();
-            for (int f = 0; f < jobs; f++) {
-                final int face = f;
+            for (final int face : parts) {
                 all.add(pool.submit(() -> {
                     Path out = dir.resolve(fileName(sky, face));
                     if (Files.exists(out)) {
                         return null;
                     }
-                    byte[] png = face == 6 ? png(band(sky), BAND_W, BAND_H, 4)
-                            : png(face(sky, face, faceSize(face, size)), faceSize(face, size), faceSize(face, size), 3);
+                    byte[] png;
+                    if (face == BAND) {
+                        png = png(band(sky), BAND_W, BAND_H, 4);
+                    } else if (face >= WISP0 && face < FEATURE) {
+                        int n = faceSize(face - WISP0, size) / 2;
+                        png = png(wisps(sky, face - WISP0, n), n, n, 4);
+                    } else if (face == FEATURE) {
+                        int fw = sky == 10 ? 256 : 1024, fh = sky == 10 ? 1024 : 1024;
+                        png = png(feature(sky, fw, fh), fw, fh, 4);
+                    } else {
+                        png = png(face(sky, face, faceSize(face, size)), faceSize(face, size), faceSize(face, size), 3);
+                    }
                     Path tmp = dir.resolve(fileName(sky, face) + ".tmp");
                     Files.write(tmp, png);
                     Files.move(tmp, out, StandardCopyOption.REPLACE_EXISTING);
@@ -166,12 +207,20 @@ public final class SkyArt {
             case 4: sunset(x, y, z, out, false); break;
             case 5: sunset(x, y, z, out, true); break;
             case 6: moonlit(x, y, z, out); break;
-            default: nebula(x, y, z, out, 0x02101A, 0x0E7E8C, 0x2E5BD6, 0xA8FFF0, 37); break;
+            case 7: nebula(x, y, z, out, 0x02101A, 0x0E7E8C, 0x2E5BD6, 0xA8FFF0, 37); break;
+            case 8: planetSky(x, y, z, out); break;
+            case 9: eclipseSky(x, y, z, out); break;
+            case 10: stormSky(x, y, z, out); break;
+            default: alienSky(x, y, z, out); break;
         }
     }
 
     /** Gas clouds lit from inside: dark space, wisps of two colours along a band, bright cores, dust lanes, stars. */
+    /** 1 while painting the gas layer: only the bright wisps and cores, no dark base or stars. */
+    private static final ThreadLocal<int[]> LAYER = ThreadLocal.withInitial(() -> new int[1]);
+
     private static void nebula(double x, double y, double z, float[] out, int base, int c1, int c2, int core, int s) {
+        boolean layer = LAYER.get()[0] == 1;
         // domain warp: the gas curls and stretches like the real thing
         double wx = fbm(x * 1.3 + s, y * 1.3, z * 1.3, 4), wy = fbm(x * 1.3, y * 1.3 + s * 2, z * 1.3, 4);
         double wz = fbm(x * 1.3, y * 1.3, z * 1.3 + s * 3, 4);
@@ -187,12 +236,21 @@ public final class SkyArt {
         double mix = smooth(0.3, 0.7, fbm(px * 0.8 - 4, py * 0.8, pz * 0.8 + 6, 3) * 0.5 + 0.5);
         double dust = smooth(0.52, 0.72, fbm(px * 3.4 - 7, py * 3.4, pz * 3.4 + 3, 5) * 0.5 + 0.5);
         double keep = 1 - 0.75 * dust;
-        double gas = (body * 0.55 + wisp * 0.9) * band * band * keep;
+        double gas = (body * 0.55 + wisp * (layer ? 0.9 : 0.45)) * band * band * keep;
         double hot = Math.pow(body * wisp, 2.5) * band * band * band * keep;
         float[] b = lin(base), k1 = lin(c1), k2 = lin(c2), kc = lin(core);
+        if (layer) {
+            // the flowing layer: just the threads of light and the hot cores
+            double thread = wisp * band * band * keep;
+            for (int i = 0; i < 3; i++) {
+                double tint = lerp(k1[i], k2[i], mix);
+                out[i] = (float) (tint * thread * 0.9 + kc[i] * hot * 1.6);
+            }
+            return;
+        }
         for (int i = 0; i < 3; i++) {
             double tint = lerp(k1[i], k2[i], mix);
-            out[i] = (float) (b[i] * (0.25 + 0.5 * band) + tint * gas * 0.85 + kc[i] * hot * 2.2);
+            out[i] = (float) (b[i] * (0.25 + 0.5 * band) + tint * gas * 0.85 + kc[i] * hot * 1.4);
         }
         stars(x, y, z, out, 0.7 + band * 0.6, s);
     }
@@ -315,8 +373,298 @@ public final class SkyArt {
         }
     }
 
+    /** One face of a sky's flowing gas layer, as RGBA: light where the wisps are, see-through elsewhere. */
+    public static byte[] wisps(int sky, int f, int n) {
+        byte[] rgba = new byte[n * n * 4];
+        double[] c = FACES[f][0], r = FACES[f][1], u = FACES[f][2];
+        float[] col = new float[3];
+        LAYER.get()[0] = 1;
+        try {
+            for (int j = 0; j < n; j++) {
+                double b = 1 - 2 * (j + 0.5) / n;
+                for (int i = 0; i < n; i++) {
+                    double a = 2 * (i + 0.5) / n - 1;
+                    double x = c[0] + r[0] * a + u[0] * b, y = c[1] + r[1] * a + u[1] * b, z = c[2] + r[2] * a + u[2] * b;
+                    double l = 1 / Math.sqrt(x * x + y * y + z * z);
+                    col[0] = col[1] = col[2] = 0;
+                    sample(sky, x * l, y * l, z * l, col);
+                    putGlow(rgba, (j * n + i) * 4, col);
+                }
+            }
+        } finally {
+            LAYER.get()[0] = 0;
+        }
+        return rgba;
+    }
+
+    /** A glowing colour as RGBA for blending over: as bright as it is solid. */
+    private static void putGlow(byte[] rgba, int o, float[] col) {
+        double r = toSrgb(col[0]), g = toSrgb(col[1]), bl = toSrgb(col[2]);
+        double a = Math.min(1, Math.max(r, Math.max(g, bl)) * 1.15);
+        if (a < 1e-3) {
+            return;
+        }
+        rgba[o] = (byte) Math.min(255, Math.round(r / a * 255));
+        rgba[o + 1] = (byte) Math.min(255, Math.round(g / a * 255));
+        rgba[o + 2] = (byte) Math.min(255, Math.round(bl / a * 255));
+        rgba[o + 3] = (byte) Math.round(a * 255);
+    }
+
+    /** A sky's own picture, drawn live over it: the planet, the eclipse's corona, a lightning bolt, a moon. RGBA, w x h. */
+    public static byte[] feature(int sky, int w, int h) {
+        byte[] rgba = new byte[w * h * 4];
+        for (int j = 0; j < h; j++) {
+            for (int i = 0; i < w; i++) {
+                double x = 2 * (i + 0.5) / w - 1, y = 1 - 2 * (j + 0.5) / h;
+                int o = (j * w + i) * 4;
+                switch (sky) {
+                    case 8: planetPixel(x, y, rgba, o); break;
+                    case 9: coronaPixel(x, y, rgba, o); break;
+                    case 10: boltPixel(x, y, rgba, o); break;
+                    default: moonPixel(x, y, rgba, o); break;
+                }
+            }
+        }
+        return rgba;
+    }
+
+    private static void put(byte[] rgba, int o, double r, double g, double b, double a) {
+        rgba[o] = (byte) Math.max(0, Math.min(255, Math.round(r * 255)));
+        rgba[o + 1] = (byte) Math.max(0, Math.min(255, Math.round(g * 255)));
+        rgba[o + 2] = (byte) Math.max(0, Math.min(255, Math.round(b * 255)));
+        rgba[o + 3] = (byte) Math.max(0, Math.min(255, Math.round(a * 255)));
+    }
+
+    /** A gas giant lit from the left, banded, with a thin atmosphere and wide tilted rings (front half over it). */
+    private static void planetPixel(double x, double y, byte[] rgba, int o) {
+        double R = 0.42;
+        // rings: an ellipse tilted a little, in the plane through the planet's middle
+        double tilt = 0.22, cosT = Math.cos(tilt), sinT = Math.sin(tilt);
+        double rx = x * cosT + y * sinT, ry = -x * sinT + y * cosT;
+        double ringR = Math.sqrt(rx * rx + (ry / 0.24) * (ry / 0.24));
+        boolean front = ry < 0;   // the near half of the rings, below the middle
+        double ringA = 0;
+        double[] ringC = {0, 0, 0};
+        if (ringR > 0.55 && ringR < 0.98) {
+            double q = (ringR - 0.55) / 0.43;
+            double bands = 0.55 + 0.45 * Math.sin(q * 38 + Math.sin(q * 9) * 2);
+            double gap = smooth(0.6, 0.62, q) * (1 - smooth(0.66, 0.68, q));
+            ringA = (0.25 + 0.65 * bands) * (1 - gap * 0.9) * smooth(0, 0.05, q) * smooth(1, 0.9, q);
+            double shade = 0.75 + 0.25 * (-rx / 0.98);
+            ringC = new double[] {0.86 * shade, 0.78 * shade, 0.66 * shade};
+        }
+        double d2 = x * x + y * y;
+        if (d2 < R * R) {
+            double z = Math.sqrt(R * R - d2);
+            double nx = x / R, ny = y / R, nz = z / R;
+            double lat = ny;
+            double band = fbm(lat * 9, 0.5, 2.1, 4) * 0.5 + 0.5;
+            band = 0.5 * band + 0.5 * (0.5 + 0.5 * Math.sin(lat * 22 + fbm(nx * 3, lat * 5, 1, 3) * 3));
+            double r = lerp(0.62, 0.95, band), g = lerp(0.42, 0.78, band), b = lerp(0.36, 0.6, band);
+            // a big storm
+            double sx = nx + 0.25, sy = ny + 0.28;
+            double storm = Math.exp(-(sx * sx / 0.012 + sy * sy / 0.004));
+            r = lerp(r, 0.9, storm * 0.8);
+            g = lerp(g, 0.45, storm * 0.8);
+            b = lerp(b, 0.35, storm * 0.8);
+            double light = Math.max(0, -nx * 0.75 + ny * 0.25 + nz * 0.6);
+            light = 0.06 + 0.94 * Math.pow(light, 0.8);
+            double rim = Math.pow(1 - nz, 3) * 0.6 * Math.max(0, -nx + 0.3);
+            // the rings' shadow across it
+            double shadowRy = -(x + 0.06) * sinT + (y + 0.05) * cosT;
+            double shadow = Math.abs(shadowRy) < 0.02 ? 0.55 : 1;
+            r = r * light * shadow + rim * 0.5;
+            g = g * light * shadow + rim * 0.65;
+            b = b * light * shadow + rim * 0.9;
+            if (front && ringA > 0) {
+                r = lerp(r, ringC[0], ringA);
+                g = lerp(g, ringC[1], ringA);
+                b = lerp(b, ringC[2], ringA);
+            }
+            double edge = smooth(R, R - 0.004, Math.sqrt(d2));
+            put(rgba, o, r, g, b, edge);
+            return;
+        }
+        // a thin glow of atmosphere just outside
+        double rr = Math.sqrt(d2);
+        double glow = Math.exp(-(rr - R) / 0.012) * 0.6 * Math.max(0, -x / rr + 0.4);
+        double a = Math.max(ringA, glow);
+        if (a > 0.003) {
+            double r = ringA >= glow ? ringC[0] : 0.6, g = ringA >= glow ? ringC[1] : 0.75, b = ringA >= glow ? ringC[2] : 1.0;
+            put(rgba, o, r, g, b, a);
+        }
+    }
+
+    /** The eclipse: a black moon over the sun, and the corona's streamers round it. */
+    private static void coronaPixel(double x, double y, byte[] rgba, int o) {
+        double r = Math.sqrt(x * x + y * y), a = Math.atan2(y, x);
+        double R = 0.2;
+        if (r < R) {
+            put(rgba, o, 0.01, 0.01, 0.015, smooth(R, R - 0.004, r));
+            return;
+        }
+        double streak = 0.5 + 0.5 * fbm(Math.cos(a) * 3, Math.sin(a) * 3, 0.5, 4);
+        streak = Math.pow(streak, 2.2) * 1.6;
+        double fall = Math.exp(-(r - R) / (0.06 + 0.12 * streak));
+        double inner = Math.exp(-(r - R) / 0.012) * 1.2;
+        double v = Math.min(1.4, fall * (0.5 + streak) + inner);
+        double warm = Math.exp(-(r - R) / 0.03);
+        double cr = 1.0, cg = 0.92 - 0.12 * warm, cb = 0.82 - 0.3 * warm;
+        double alpha = Math.min(1, v);
+        put(rgba, o, cr, cg, cb, alpha * smooth(1, 0.85, r));
+    }
+
+    /** A lightning bolt from top to bottom: a jagged bright line with a couple of forks and a glow. */
+    private static void boltPixel(double x, double y, byte[] rgba, int o) {
+        double t = (1 - y) / 2;   // 0 at the top
+        double path = boltX(t, 0);
+        double d = Math.abs(x - path);
+        double core = Math.exp(-d * d / 0.0004);
+        double glow = Math.exp(-d * d / 0.02) * 0.5;
+        // two forks off the main line
+        for (int k = 1; k <= 2; k++) {
+            double start = 0.25 + 0.25 * k;
+            if (t > start && t < start + 0.3) {
+                double fx = boltX(start, 0) + (t - start) * (k == 1 ? 1.4 : -1.2) + (boltX(t, k) - boltX(start, k)) * 0.6;
+                double fd = Math.abs(x - fx);
+                double fade = 1 - (t - start) / 0.3;
+                core = Math.max(core, Math.exp(-fd * fd / 0.00025) * fade);
+                glow = Math.max(glow, Math.exp(-fd * fd / 0.012) * 0.35 * fade);
+            }
+        }
+        double v = Math.min(1, core + glow) * smooth(0, 0.04, t) * smooth(1, 0.9, t);
+        put(rgba, o, 0.85, 0.9, 1.0, v);
+    }
+
+    private static double boltX(double t, int seed) {
+        double x = 0;
+        for (int i = 1; i <= 5; i++) {
+            x += Math.sin(t * (7 + i * 5.3) + seed * 3.1 + i * 1.7) * 0.18 / i;
+        }
+        return x * Math.min(1, t * 6);
+    }
+
+    /** A moon (white, tinted when it's drawn): craters, lit from one side. */
+    private static void moonPixel(double x, double y, byte[] rgba, int o) {
+        double R = 0.9, d2 = x * x + y * y;
+        if (d2 >= R * R) {
+            double rr = Math.sqrt(d2), glow = Math.exp(-(rr - R) / 0.04) * 0.5;
+            if (glow > 0.003) {
+                put(rgba, o, 1, 1, 1, glow);
+            }
+            return;
+        }
+        double z = Math.sqrt(R * R - d2), nx = x / R, ny = y / R, nz = z / R;
+        double spots = fbm(nx * 4 + 3, ny * 4, nz * 4, 5) * 0.5 + 0.5;
+        double crater = smooth(0.62, 0.7, fbm(nx * 9, ny * 9 + 2, nz * 9, 3) * 0.5 + 0.5);
+        double albedo = 0.75 - 0.25 * smooth(0.45, 0.7, spots) - 0.12 * crater;
+        double light = Math.max(0, nx * 0.6 + ny * 0.3 + nz * 0.7);
+        double v = albedo * (0.12 + 0.88 * light);
+        put(rgba, o, v, v, v, smooth(R, R - 0.01, Math.sqrt(d2)));
+    }
+
+    /** Deep space with a faint haze of colour, for the ringed planet to hang in. */
+    private static void planetSky(double x, double y, double z, float[] out) {
+        double haze = smooth(0.45, 0.85, fbm(x * 1.5 + 9, y * 1.5, z * 1.5, 5) * 0.5 + 0.5);
+        double haze2 = smooth(0.5, 0.9, fbm(x * 2.2, y * 2.2 - 4, z * 2.2, 5) * 0.5 + 0.5);
+        out[0] = (float) (0.002 + 0.03 * haze2 + 0.008 * haze);
+        out[1] = (float) (0.004 + 0.012 * haze2 + 0.02 * haze);
+        out[2] = (float) (0.012 + 0.04 * haze + 0.03 * haze2);
+        stars(x, y, z, out, 1.4, 81);
+    }
+
+    /** The sky during an eclipse: dark overhead, a sunset glow all the way round the horizon. */
+    private static void eclipseSky(double x, double y, double z, float[] out) {
+        double h = Math.max(-0.2, y);
+        float[] zen = lin(0x060912), mid = lin(0x231A35), hor = lin(0xC4683A);
+        double t1 = smooth(-0.03, 0.09, h), t2 = smooth(0.06, 0.55, h);
+        for (int i = 0; i < 3; i++) {
+            double v = lerp(hor[i], mid[i], t1);
+            out[i] = (float) lerp(v, zen[i], t2);
+        }
+        if (y < 0) {
+            double d = smooth(0, -0.2, y);
+            float[] ground = lin(0x24121A);
+            for (int i = 0; i < 3; i++) {
+                out[i] = (float) lerp(out[i], ground[i], d);
+            }
+        }
+        stars(x, y, z, out, 0.9 * smooth(0.15, 0.6, y), 91);
+    }
+
+    /** A storm overhead: low dark cloud everywhere, a lighter band at the horizon. */
+    private static void stormSky(double x, double y, double z, float[] out) {
+        double h = Math.max(-0.2, y);
+        float[] top = lin(0x1E242E), low = lin(0x4A5563);
+        double t = smooth(-0.05, 0.5, h);
+        for (int i = 0; i < 3; i++) {
+            out[i] = (float) lerp(low[i], top[i], t);
+        }
+        if (y > -0.05) {
+            double k = 1 / (Math.max(0.02, y) + 0.08);
+            double cx = x * k * 0.35, cz = z * k * 0.35;
+            double d = fbm(cx + 1.3, 0.4, cz - 2.2, 6) * 0.5 + 0.5;
+            double dark = smooth(0.35, 0.75, d);
+            double lit = smooth(0.62, 0.8, fbm(cx * 2 + 5, 1.1, cz * 2, 4) * 0.5 + 0.5);
+            for (int i = 0; i < 3; i++) {
+                out[i] = (float) (out[i] * (1 - 0.55 * dark) + 0.05 * lit * (1 - dark));
+            }
+        }
+        if (y < 0) {
+            float[] ground = lin(0x161A20);
+            double dd = smooth(0, -0.2, y);
+            for (int i = 0; i < 3; i++) {
+                out[i] = (float) lerp(out[i], ground[i], dd);
+            }
+        }
+    }
+
+    /** Another world's dusk: teal low down, magenta, then violet overhead, and a planet's ring arching across. */
+    private static void alienSky(double x, double y, double z, float[] out) {
+        double h = Math.max(-0.2, y);
+        float[] low = lin(0x4FB8A8), mid = lin(0x8A3D73), top = lin(0x140A26);
+        double t1 = smooth(-0.04, 0.35, h), t2 = smooth(0.2, 0.9, h);
+        for (int i = 0; i < 3; i++) {
+            out[i] = (float) lerp(lerp(low[i], mid[i], t1), top[i], t2);
+        }
+        // soft streaks of high cloud catching the light
+        double k = 1 / (Math.max(0.03, y) + 0.1);
+        double streak = smooth(0.55, 0.85, fbm(x * k * 0.25, 3.3, z * k * 1.2, 5) * 0.5 + 0.5) * smooth(0.02, 0.15, y) * smooth(0.7, 0.3, y);
+        float[] sc = lin(0xFFB3C8);
+        for (int i = 0; i < 3; i++) {
+            out[i] = (float) lerp(out[i], sc[i], streak * 0.35);
+        }
+        // light shafts fanning up from the horizon
+        double az = Math.atan2(x, -z);
+        double shafts = Math.pow(0.5 + 0.5 * Math.sin(az * 7 + fbm(Math.cos(az), Math.sin(az), 1, 3) * 3), 8) * smooth(0.45, 0.0, h) * 0.1;
+        out[0] += (float) (shafts * 0.6);
+        out[1] += (float) (shafts * 0.9);
+        out[2] += (float) (shafts * 0.8);
+        // the ring: a thin bright band on a tilted great circle, broken into strands
+        double nx = 0.25, ny = 0.55, nz = 0.8;
+        double nl = Math.sqrt(nx * nx + ny * ny + nz * nz);
+        double off = (x * nx + y * ny + z * nz) / nl;
+        double strands = 0.6 + 0.4 * Math.sin(off * 900);
+        double ring = Math.exp(-sq(off / 0.012)) * strands * smooth(-0.05, 0.1, y);
+        out[0] += (float) (ring * 0.9);
+        out[1] += (float) (ring * 0.8);
+        out[2] += (float) (ring * 0.75);
+        if (y < 0) {
+            float[] ground = lin(0x123A3A);
+            double dd = smooth(0, -0.2, y);
+            for (int i = 0; i < 3; i++) {
+                out[i] = (float) lerp(out[i], ground[i], dd);
+            }
+        }
+        stars(x, y, z, out, 0.6 * smooth(0.4, 0.9, y), 111);
+    }
+
     /** The clouds of a sky in a direction: colour (linear) and how solid (out[3], 0..1). */
     static void clouds(int sky, double x, double y, double z, float[] out) {
+        if (sky == 10) {
+            stormClouds(x, y, z, out);
+            return;
+        }
         if (sky == 6) {
             moonClouds(x, y, z, out);
             return;
@@ -348,6 +696,21 @@ public final class SkyArt {
                 }
                 out[3] = (float) a;
             }
+        }
+    }
+
+    /** Low ragged storm cloud racing past under the cloud deck. */
+    private static void stormClouds(double x, double y, double z, float[] out) {
+        if (y > -0.05) {
+            double k = 1 / (Math.max(0.01, y) + 0.05);
+            double cx = x * k * 0.6, cz = z * k * 0.6;
+            double d = fbm(cx - 3, 2.2, cz + 7, 6) * 0.5 + 0.5;
+            double a = smooth(0.5, 0.7, d) * smooth(Math.sin(CLOUD_TOP), Math.sin(CLOUD_TOP) - 0.15, y) * smooth(-0.05, 0.03, y);
+            double v = 0.04 + 0.05 * smooth(0.6, 0.85, d);
+            out[0] = (float) v;
+            out[1] = (float) (v * 1.05);
+            out[2] = (float) (v * 1.15);
+            out[3] = (float) (a * 0.85);
         }
     }
 

@@ -1,6 +1,9 @@
 package net.peregrine.client.core.modules;
 
+import net.peregrine.client.core.Draw;
+import net.peregrine.client.core.Platform;
 import net.peregrine.client.core.fx.Fx;
+import net.peregrine.client.core.fx.Preview;
 import net.peregrine.client.core.fx.FxModule;
 import net.peregrine.client.core.settings.ChoiceSetting;
 import net.peregrine.client.core.settings.ColorSetting;
@@ -73,6 +76,56 @@ public final class Halo extends FxModule {
                     double a = t * 1.6 + g * Math.PI;
                     Fx.sprite(Fx.STAR, x + Math.cos(a) * 0.36 * k, y + 0.01, z + Math.sin(a) * 0.36 * k, 0.16f * k, (float) t,
                             Fx.rgba(0xFFFFFF, 0.8f));
+                }
+                break;
+            }
+        }
+    }
+
+    @Override
+    public boolean hasPreview() {
+        return true;
+    }
+
+    @Override
+    public void preview(Draw d, Platform p, int bx, int by, int w, int h, float t) {
+        int c = color.value(0);
+        Preview.backdrop(d, bx, by, w, h, c);
+        float gy = Preview.floor(by, h), cx = bx + w / 2f, ph = h * 0.6f;
+        Preview.figure(d, p, cx, gy, ph, 25f * (float) Math.sin(t * 0.6), t);
+        float top = gy - ph, k = size.value, u = ph / 1.8f;   // pixels per block
+        switch (style.index) {
+            case 1:
+                for (int i = 0; i < 5; i++) {
+                    float f = i / 5f;
+                    Preview.ring(d, Fx.RING, cx, top + 2 - f * 0.3f * k * u, 0.62f * k * u * (1 - f), 0.3f, Fx.rgba(c, 0.8f - f * 0.5f));
+                }
+                break;
+            case 2:
+                for (int i = 0; i < 8; i++) {
+                    double a = t * 0.6 + Math.PI * 2 * i / 8;
+                    float sx = (float) Math.cos(a) * 0.32f * k * u, sz = (float) Math.sin(a);
+                    Preview.sprite(d, Fx.SPARK, cx + sx, top - 0.14f * k * u + sz * 2, 0.12f * k * u, 0.36f * k * u, 0,
+                            Fx.rgba(c, sz < 0 ? 0.5f : 0.95f));
+                }
+                break;
+            case 3:
+                for (int i = 0; i < 5; i++) {
+                    double a = t * 2.2 + Math.PI * 2 * i / 5;
+                    float ox = (float) Math.cos(a) * 0.55f * k * u, oz = (float) Math.sin(a);
+                    float oy = top - 0.15f * u + (float) Math.sin(t * 3 + i) * 0.08f * u + oz * 3;
+                    Preview.sprite(d, Fx.GLOW, cx + ox, oy, 0.3f * k * u, 0.3f * k * u, 0, Fx.rgba(c, 0.9f));
+                    Preview.sprite(d, Fx.STAR, cx + ox, oy, 0.18f * k * u, 0.18f * k * u, t, Fx.rgba(0xFFFFFF, 0.9f));
+                }
+                break;
+            default: {
+                float y = top - 0.32f * u + (float) Math.sin(t * 2) * 0.03f * u;
+                Preview.ring(d, Fx.HALO, cx, y, 0.38f * k * u, 0.42f, Fx.rgba(c, 1f));
+                Preview.ring(d, Fx.GLOW, cx, y, 0.62f * k * u, 0.42f, Fx.rgba(c, 0.25f));
+                for (int g = 0; g < 2; g++) {
+                    double a = t * 1.6 + g * Math.PI;
+                    Preview.sprite(d, Fx.STAR, cx + (float) Math.cos(a) * 0.36f * k * u, y + (float) Math.sin(a) * 0.36f * k * u * 0.42f,
+                            0.18f * k * u, 0.18f * k * u, t, Fx.rgba(0xFFFFFF, 0.85f));
                 }
                 break;
             }

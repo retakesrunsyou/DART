@@ -1478,6 +1478,9 @@ public final class Menu {
         hits.add(new Hit(id, x, y, w, h, setting));
     }
 
+    /** The height of a feature's preview box, at the top of its page. */
+    private static final int PREVIEW_H = 84;
+
     private void renderPage(Draw d, int mx, int my, Platform p, float dt, long now, int a) {
         Module m = page;
         hits.clear();
@@ -1510,6 +1513,10 @@ public final class Menu {
         int contentH = global ? 0 : SET_H + 6;  // the keybind row
         if (m instanceof HudModule && !global) {
             contentH += 40;
+        }
+        boolean preview = !global && m.hasPreview();
+        if (preview) {
+            contentH += PREVIEW_H + 8;
         }
         contentH += list.size() * (SET_H + 1) + (nOwn < list.size() ? 18 : 0);
         for (Setting st : list) {
@@ -1570,6 +1577,16 @@ public final class Menu {
             y += SET_H + 1;
             d.rect(x + 6, y, w - 16, 1, 0x0CFFFFFF);
             y += 5;
+        }
+
+        if (preview) {
+            // a small live look at what this does, with its settings as they are now
+            try {
+                m.preview(d, p, x, y, w - 4, PREVIEW_H, (System.currentTimeMillis() % 1_000_000L) / 1000f);
+            } catch (RuntimeException ex) {
+                // a preview going wrong never takes the menu with it
+            }
+            y += PREVIEW_H + 8;
         }
 
         if (m instanceof HudModule && !global) {

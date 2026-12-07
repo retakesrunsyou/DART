@@ -1,6 +1,9 @@
 package net.peregrine.client.core.modules;
 
+import net.peregrine.client.core.Draw;
+import net.peregrine.client.core.Platform;
 import net.peregrine.client.core.fx.Fx;
+import net.peregrine.client.core.fx.Preview;
 import net.peregrine.client.core.fx.FxModule;
 import net.peregrine.client.core.settings.ChoiceSetting;
 import net.peregrine.client.core.settings.ColorSetting;
@@ -113,5 +116,59 @@ public final class Ambience extends FxModule {
     @Override
     protected void onEnable() {
         placed = false;
+    }
+
+    @Override
+    public boolean hasPreview() {
+        return true;
+    }
+
+    @Override
+    public void preview(Draw d, Platform p, int bx, int by, int w, int h, float t) {
+        Preview.backdrop(d, bx, by, w, h, color.value(0));
+        int n = Math.max(6, Math.round(amount.value * 0.4f));
+        for (int i = 0; i < n; i++) {
+            float sx = Preview.r(i), sy = Preview.r(i + 50), ph = Preview.r(i + 99) * 100;
+            float x0, y0, a, s;
+            String tex;
+            int c;
+            switch (style.index) {
+                case 1:
+                    y0 = by + h - ((sy * h + t * 14 * (0.6f + Preview.r(i + 7))) % h);
+                    x0 = bx + sx * w + (float) Math.sin(t * 1.3 + ph) * 4;
+                    a = 0.6f + 0.4f * (float) Math.sin(t * 6 + ph);
+                    s = 5;
+                    tex = Fx.GLOW;
+                    c = Fx.mix(color.value(sx), 0xFF8A3A, 0.5f);
+                    break;
+                case 2:
+                    y0 = by + ((sy * h + t * 12 * (0.6f + Preview.r(i + 7))) % h);
+                    x0 = bx + sx * w + (float) Math.sin(t * 0.7 + ph) * 5;
+                    a = 0.85f;
+                    s = 7;
+                    tex = Fx.FLAKE;
+                    c = Fx.mix(color.value(sx), 0xFFFFFF, 0.7f);
+                    break;
+                case 3:
+                    x0 = bx + sx * w;
+                    y0 = by + sy * h;
+                    a = Math.max(0, (float) Math.sin(t * 2.5 + ph));
+                    s = 8;
+                    tex = Fx.STAR;
+                    c = color.value(sx);
+                    break;
+                default:
+                    x0 = bx + sx * w + (float) Math.sin(t * 0.5 + ph) * 8;
+                    y0 = by + sy * h + (float) Math.sin(t * 0.8 + ph * 1.3) * 5;
+                    a = Math.max(0, (float) Math.sin(t * 1.6 + ph)) * 0.9f + 0.1f;
+                    s = 6;
+                    tex = Fx.GLOW;
+                    c = color.value(sx);
+                    break;
+            }
+            if (x0 > bx + 3 && x0 < bx + w - 3 && y0 > by + 3 && y0 < by + h - 3) {
+                Preview.sprite(d, tex, x0, y0, s, s, t * 0.5f + ph, Fx.rgba(c, a));
+            }
+        }
     }
 }

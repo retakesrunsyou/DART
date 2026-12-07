@@ -1,0 +1,84 @@
+package net.peregrine.client.core.fx;
+
+import net.peregrine.client.core.Draw;
+import net.peregrine.client.core.Platform;
+
+/**
+ * Drawing for the little previews on effect settings pages: a night floor, you standing on it
+ * (your own skin, turning slowly), and the effect's own pictures drawn flat on the menu.
+ */
+public final class Preview {
+
+    private Preview() {
+    }
+
+    private static final net.peregrine.client.core.PlayerPreview YOU = new net.peregrine.client.core.PlayerPreview();
+
+    /** The floor line of the box: the figure stands on it. */
+    public static int floor(int y, int h) {
+        return y + h - 14;
+    }
+
+    /** A dark backdrop with a soft glow and a tiled floor fading into the distance. */
+    public static void backdrop(Draw d, int x, int y, int w, int h, int tint) {
+        d.roundRect(x, y, w, h, 4, 0xFF0C0D12);
+        int gy = floor(y, h);
+        // the glow behind the figure
+        d.texture(Fx.GLOW, x + w / 2 - h, y - h / 3, h * 2, h * 2, 0, 0, 1, 1, Fx.rgba(tint, 0.18f));
+        // the floor: lines going away, closer together near the horizon
+        for (int i = 0; i < 5; i++) {
+            int ly = gy + (int) Math.round(Math.pow(i / 4.0, 1.6) * (y + h - 2 - gy));
+            d.rect(x + 4, ly, w - 8, 1, 0x14FFFFFF);
+        }
+    }
+
+    /** You, standing with your feet at (cx, feetY), height in pixels, turned by yaw degrees. */
+    public static void figure(Draw d, Platform p, float cx, float feetY, float height, float yaw, float t) {
+        float scale = height / 32f;
+        // a shadow under the feet
+        d.texture(Fx.GLOW, Math.round(cx - height * 0.3f), Math.round(feetY - height * 0.06f), Math.round(height * 0.6f),
+                Math.round(height * 0.12f), 0, 0, 1, 1, 0xB0000000);
+        if (!YOU.drawFigure(d, p, cx, feetY, scale, yaw, t)) {
+            // no skin yet: a simple shape
+            int w = Math.round(height * 0.25f);
+            d.roundRect(Math.round(cx - w / 2f), Math.round(feetY - height), w, Math.round(height * 0.25f), 2, 0xFF3A3F4B);
+            d.roundRect(Math.round(cx - w / 2f), Math.round(feetY - height * 0.73f), w, Math.round(height * 0.73f), 2, 0xFF2C3039);
+        }
+    }
+
+    /** A flat ring on the floor (an ellipse), radius in pixels. */
+    public static void ring(Draw d, String tex, float cx, float cy, float r, float flat, int argb) {
+        if (r <= 0.5f || (argb >>> 24) == 0) {
+            return;
+        }
+        if (d.supportsQuads()) {
+            d.textureQuad(tex, cx - r, cy - r * flat, 2 * r, 0, 0, 2 * r * flat, 0, 0, 1, 1, argb);
+        } else {
+            d.texture(tex, Math.round(cx - r), Math.round(cy - r * flat), Math.round(2 * r), Math.max(1, Math.round(2 * r * flat)), 0, 0, 1, 1, argb);
+        }
+    }
+
+    /** A picture centred on (cx, cy), size in pixels, turned by rot radians. */
+    public static void sprite(Draw d, String tex, float cx, float cy, float w, float h, float rot, int argb) {
+        if ((argb >>> 24) == 0 || w < 0.5f) {
+            return;
+        }
+        if (d.supportsQuads() && rot != 0) {
+            float c = (float) Math.cos(rot), s = (float) Math.sin(rot);
+            float ax = c * w, ay = s * w, bx = -s * h, by = c * h;
+            d.textureQuad(tex, cx - ax / 2 - bx / 2, cy - ay / 2 - by / 2, ax, ay, bx, by, 0, 0, 1, 1, argb);
+        } else {
+            d.texture(tex, Math.round(cx - w / 2), Math.round(cy - h / 2), Math.round(w), Math.round(h), 0, 0, 1, 1, argb);
+        }
+    }
+
+    /** Part of a picture (u0..u1 across) centred on (cx, cy). */
+    public static void cell(Draw d, String tex, float cx, float cy, float w, float h, float u0, float u1, int argb) {
+        d.texture(tex, Math.round(cx - w / 2), Math.round(cy - h / 2), Math.round(w), Math.round(h), u0, 0, u1, 1, argb);
+    }
+
+    /** A repeatable random 0..1. */
+    public static float r(int i) {
+        return Fx.rand(i * 7919 + 13);
+    }
+}

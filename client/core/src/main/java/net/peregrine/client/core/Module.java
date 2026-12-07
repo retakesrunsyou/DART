@@ -60,6 +60,15 @@ public abstract class Module {
         return setting;
     }
 
+    /** Whether this feature shows a small live preview at the top of its settings page. */
+    public boolean hasPreview() {
+        return false;
+    }
+
+    /** Draws the preview in the box x, y, w, h (GUI pixels); t is seconds, for animation. */
+    public void preview(Draw d, Platform p, int x, int y, int w, int h, float t) {
+    }
+
     public boolean enabled() {
         return enabled;
     }

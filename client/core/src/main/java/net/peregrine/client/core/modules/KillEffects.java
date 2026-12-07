@@ -1,6 +1,9 @@
 package net.peregrine.client.core.modules;
 
+import net.peregrine.client.core.Draw;
+import net.peregrine.client.core.Platform;
 import net.peregrine.client.core.fx.Fx;
+import net.peregrine.client.core.fx.Preview;
 import net.peregrine.client.core.fx.FxModule;
 import net.peregrine.client.core.settings.ChoiceSetting;
 import net.peregrine.client.core.settings.ColorSetting;
@@ -150,5 +153,91 @@ public final class KillEffects extends FxModule {
             bc[k] = Fx.alpha(argb, 0.35f);
         }
         Fx.ribbon(Fx.GLOW, bx, by, bz, bw, bc, n);
+    }
+
+    @Override
+    public boolean hasPreview() {
+        return true;
+    }
+
+    /** A kill every two and a half seconds. */
+    @Override
+    public void preview(Draw d, Platform p, int bx, int by, int w, int h, float t) {
+        int c = color.value(0);
+        Preview.backdrop(d, bx, by, w, h, c);
+        float gy = Preview.floor(by, h), cx = bx + w / 2f, ph = h * 0.6f, u = ph / 1.8f;
+        float cyc = 2.5f, k = t % cyc;
+        int round = (int) (t / cyc);
+        if (k < 0.5f) {   // the target, then gone
+            Preview.figure(d, p, cx, gy, ph, 200f, t);
+        }
+        float e = k - 0.5f;
+        if (e < 0) {
+            return;
+        }
+        switch (style.index) {
+            case 1: {
+                float q = e / 1.8f;
+                if (q < 1) {
+                    float a = Math.min(1, q * 6) * (1 - q);
+                    float ry = gy - ph * 0.6f - q * q * h * 0.6f;
+                    Preview.sprite(d, Fx.GLOW, cx, ry, 1.4f * u, 1.4f * u, 0, Fx.rgba(c, a * 0.8f));
+                    Preview.sprite(d, Fx.GLOW, cx, ry, 0.6f * u, 0.6f * u, 0, Fx.rgba(0xFFFFFF, a * 0.9f));
+                    for (int i = 0; i < 10; i++) {
+                        double an = Math.PI * 2 * i / 10 + e * 4;
+                        Preview.sprite(d, Fx.STAR, cx + (float) Math.cos(an) * 0.5f * u, gy - Preview.r(i + round) * ph - e * u * 1.2f,
+                                0.2f * u, 0.2f * u, e, Fx.rgba(Fx.mix(c, 0xFFFFFF, 0.3f), a));
+                    }
+                }
+                break;
+            }
+            case 2: {
+                float q = e / 0.8f;
+                if (q < 1) {
+                    float a = q < 0.15f ? 1 : (1 - q) / 0.85f;
+                    float fl = (int) (e * 30) % 3 == 0 ? 0.5f : 1f;
+                    float lx = cx, ly = by;
+                    for (int s = 1; s <= 8; s++) {
+                        float nx = cx + (s == 8 ? 0 : (Preview.r(round * 13 + s) - 0.5f) * u * 0.9f), ny = by + (gy - by) * s / 8f;
+                        float dx = nx - lx, dy = ny - ly;
+                        Preview.sprite(d, Fx.TRAIL, (lx + nx) / 2, (ly + ny) / 2, (float) Math.sqrt(dx * dx + dy * dy) + 1, 0.35f * u,
+                                (float) Math.atan2(dy, dx), Fx.rgba(Fx.mix(c, 0xFFFFFF, 0.5f), a * fl));
+                        lx = nx;
+                        ly = ny;
+                    }
+                    Preview.sprite(d, Fx.GLOW, cx, gy - 0.5f * u, Math.min(h, 3f * u * a), Math.min(h, 3f * u * a), 0, Fx.rgba(c, a * 0.8f));
+                    Preview.ring(d, Fx.SHOCK, cx, gy, Math.min(w * 0.46f, (1.5f + q * 1.5f) * u), 0.3f, Fx.rgba(c, a));
+                }
+                break;
+            }
+            case 3: {
+                float q = e / 1.2f;
+                if (q < 1) {
+                    for (int i = 0; i < 36; i++) {
+                        double an = Preview.r(round * 7 + i) * Math.PI * 2;
+                        float sp = (3 + Preview.r(i) * 3) * u * 0.5f;
+                        float px = cx + (float) Math.cos(an) * sp * e, py = gy - ph * 0.5f - u * 0.6f - (float) Math.sin(an) * sp * e + 4.5f * e * e * u;
+                        int col = color.chroma ? color.value(Preview.r(i)) : Fx.mix(c, Preview.r(i + 9) < 0.5f ? 0xFFFFFF : 0xFFD27A, Preview.r(i + 4) * 0.5f);
+                        Preview.sprite(d, Fx.SPARK, px, py, 0.32f * u, 0.16f * u, (float) an, Fx.rgba(col, 1 - q));
+                    }
+                    if (e < 0.35f) {
+                        Preview.sprite(d, Fx.GLOW, cx, gy - ph * 0.5f - u * 0.6f, 3 * u, 3 * u, 0, Fx.rgba(c, 1 - e / 0.35f));
+                    }
+                }
+                break;
+            }
+            default: {
+                float q = e / 1.0f;
+                if (q < 1) {
+                    float ease = 1 - (1 - q) * (1 - q), a = 1 - q;
+                    Preview.ring(d, Fx.SHOCK, cx, gy, Math.min(w * 0.46f, (0.5f + ease * 4.5f) * u), 0.3f, Fx.rgba(c, a));
+                    Preview.ring(d, Fx.RING, cx, gy, Math.min(w * 0.4f, (0.3f + ease * 3f) * u), 0.3f, Fx.rgba(0xFFFFFF, a * 0.6f));
+                    float col = q < 0.5f ? 1 : (1 - q) * 2;
+                    float bh = Math.min(gy - by, 6 * (0.3f + ease) * u);
+                    d.texture(Fx.BEAM, Math.round(cx - 0.45f * u), Math.round(gy - bh), Math.round(0.9f * u), Math.round(bh), 0, 0, 1, 1, Fx.rgba(c, col * 0.5f));
+                }
+                break;
+            }
+        }
     }
 }

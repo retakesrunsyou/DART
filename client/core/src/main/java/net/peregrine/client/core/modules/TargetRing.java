@@ -1,6 +1,9 @@
 package net.peregrine.client.core.modules;
 
+import net.peregrine.client.core.Draw;
+import net.peregrine.client.core.Platform;
 import net.peregrine.client.core.fx.Fx;
+import net.peregrine.client.core.fx.Preview;
 import net.peregrine.client.core.fx.FxModule;
 import net.peregrine.client.core.settings.ChoiceSetting;
 import net.peregrine.client.core.settings.ColorSetting;
@@ -51,6 +54,32 @@ public final class TargetRing extends FxModule {
             float p = (float) ((t * 1.2) % 1.0);
             Fx.flat(Fx.RING, x, y + 0.03, z, r * (0.6f + p * 1.2f), 0, Fx.rgba(c, a * (1 - p)));
             Fx.flat(Fx.RING, x, y + 0.03, z, r * (0.6f + ((p + 0.5f) % 1) * 1.2f), 0, Fx.rgba(c, a * (1 - (p + 0.5f) % 1)));
+        }
+    }
+
+    @Override
+    public boolean hasPreview() {
+        return true;
+    }
+
+    @Override
+    public void preview(Draw d, Platform p, int bx, int by, int w, int h, float t) {
+        int c = color.value(0);
+        Preview.backdrop(d, bx, by, w, h, c);
+        float gy = Preview.floor(by, h), cx = bx + w / 2f, ph = h * 0.6f, u = ph / 1.8f, r = 0.55f * u;
+        Preview.figure(d, p, cx, gy, ph, 160f + 20f * (float) Math.sin(t * 0.5), t);
+        if (style.index == 0 || style.index == 2) {
+            Preview.ring(d, Fx.RING_SEG, cx, gy, r * 1.25f, 0.3f, Fx.rgba(c, 1f));
+        }
+        if (style.index == 1 || style.index == 2) {
+            float s = (float) (Math.sin(t * 2.6) + 1) * 0.5f;
+            Preview.ring(d, Fx.RING, cx, gy - s * ph, r * 1.15f, 0.3f, Fx.rgba(c, 0.95f));
+        }
+        if (style.index == 3) {
+            float q = (t * 1.2f) % 1f;
+            Preview.ring(d, Fx.RING, cx, gy, r * (0.6f + q * 1.2f), 0.3f, Fx.rgba(c, 1 - q));
+            float q2 = (q + 0.5f) % 1f;
+            Preview.ring(d, Fx.RING, cx, gy, r * (0.6f + q2 * 1.2f), 0.3f, Fx.rgba(c, 1 - q2));
         }
     }
 }

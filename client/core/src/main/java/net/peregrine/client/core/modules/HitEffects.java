@@ -1,6 +1,9 @@
 package net.peregrine.client.core.modules;
 
+import net.peregrine.client.core.Draw;
+import net.peregrine.client.core.Platform;
 import net.peregrine.client.core.fx.Fx;
+import net.peregrine.client.core.fx.Preview;
 import net.peregrine.client.core.fx.FxModule;
 import net.peregrine.client.core.settings.BoolSetting;
 import net.peregrine.client.core.settings.ChoiceSetting;
@@ -115,6 +118,65 @@ public final class HitEffects extends FxModule {
             float s = (float) (0.32 * pop * size.value * Math.max(1, d / 8));   // stay readable from afar
             int c = nCrit[i] ? critColor.value(0) : color.value(0);
             Fx.number(nText[i], nx[i], ny[i] + t * 0.6, nz[i], s, Fx.rgba(c, a));
+        }
+    }
+
+    @Override
+    public boolean hasPreview() {
+        return true;
+    }
+
+    /** A target taking a hit every second: sparks, the impact ring, the number. */
+    @Override
+    public void preview(Draw d, Platform p, int bx, int by, int w, int h, float t) {
+        int c = color.value(0), cc = critColor.value(0);
+        Preview.backdrop(d, bx, by, w, h, c);
+        float gy = Preview.floor(by, h), cx = bx + w / 2f, ph = h * 0.6f;
+        int hit = (int) Math.floor(t);
+        float k = t - hit;
+        boolean crit = hit % 3 == 2;
+        int base = crit ? cc : c;
+        float jolt = k < 0.15f ? (float) Math.sin(k / 0.15f * Math.PI) * 3 : 0;
+        Preview.figure(d, p, cx + jolt, gy, ph, 200f, t);
+        float hx = cx, hy = gy - ph * 0.6f, u = ph / 1.8f;
+        // impact ring
+        if (k < 0.3f) {
+            float q = k / 0.3f, e = 1 - (1 - q) * (1 - q);
+            Preview.sprite(d, Fx.RING, hx, hy, (0.35f + 1.3f * e) * u, (0.35f + 1.3f * e) * u, 0, Fx.rgba(base, (1 - q) * 0.9f));
+            Preview.sprite(d, Fx.GLOW, hx, hy, 1.1f * u * size.value, 1.1f * u * size.value, 0, Fx.rgba(base, (1 - q) * 0.7f));
+        }
+        // sparks
+        int n = Math.round(amount.value * (crit ? 1.8f : 1f));
+        String tex = style.index == 1 ? Fx.STAR : style.index == 2 ? Fx.HEART : style.index == 3 ? Fx.PIXEL : Fx.SPARK;
+        if (k < 0.7f) {
+            for (int i = 0; i < n; i++) {
+                float ang = Preview.r(hit * 31 + i) * 6.283f, sp = (0.6f + Preview.r(hit * 17 + i)) * u * 1.6f * size.value;
+                float px = hx + (float) Math.cos(ang) * sp * k, py = hy - (float) Math.sin(ang) * sp * k + 9.8f * k * k * u * 0.5f;
+                float a = (1 - k / 0.7f);
+                float s = (style.index == 2 ? 0.3f : 0.22f) * u * size.value;
+                float rot = style.index == 0 ? (float) Math.atan2(-Math.sin(ang) + 9.8f * k, Math.cos(ang)) : 0;
+                Preview.sprite(d, tex, px, py, style.index == 0 ? s * 2.2f : s, s, rot, Fx.rgba(Fx.mix(base, 0xFFFFFF, Preview.r(i) * 0.35f), a));
+            }
+        }
+        // the number
+        if (numbers.value && k < 0.9f) {
+            String s = crit ? "3.5!" : "2.5";
+            float a = k < 0.6f ? 1 : 1 - (k - 0.6f) / 0.3f;
+            float sz = u * 0.45f * (k < 0.12f ? 0.6f + k / 0.12f * 0.55f : 1.1f);
+            float y = gy - ph - u * 0.35f - k * u * 0.6f;
+            float step = sz * 0.56f, total = 0;
+            for (int i = 0; i < s.length(); i++) {
+                total += s.charAt(i) == '.' || s.charAt(i) == '!' ? step * 0.5f : step;
+            }
+            float off = cx - total / 2;
+            for (int i = 0; i < s.length(); i++) {
+                char ch = s.charAt(i);
+                int cell = ch >= '0' && ch <= '9' ? ch - '0' : ch == '.' ? 10 : 11;
+                float st = ch == '.' || ch == '!' ? step * 0.5f : step;
+                Preview.cell(d, Fx.DIGITS_SHADE, off + st / 2, y, sz * 1.08f, sz * 1.08f, cell / 12f, (cell + 1) / 12f, Fx.rgba(0x000000, a * 0.7f));
+                Preview.cell(d, Fx.DIGITS, off + st / 2, y, sz, sz, cell / 12f, (cell + 1) / 12f, Fx.rgba(base, a));
+                off += st;
+            }
         }
     }
 }
