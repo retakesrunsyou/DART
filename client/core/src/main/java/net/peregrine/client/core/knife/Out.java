@@ -39,8 +39,8 @@ public final class Out {
 
     public void begin(int layer, String texture) {
         if (layer == ADD && texture.startsWith(FX) && texture.indexOf('/', FX.length()) < 0) {
-            // effects added as light use solid-alpha copies of their pictures: the shader cuts away
-            // faint pixels by alpha, which would leave a hard edge round every soft glow
+            // effects added as light use copies of their pictures whose alpha only drops where the
+            // light is nearly gone: the shader cuts by alpha, which left a hard edge round soft glows
             String t = ADD_COPY.get(texture);
             if (t == null) {
                 t = FX + "add/" + texture.substring(FX.length());

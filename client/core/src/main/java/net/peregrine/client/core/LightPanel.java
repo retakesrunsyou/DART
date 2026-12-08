@@ -8,6 +8,10 @@ final class LightPanel extends MenuPanel {
 
     /** What changed, newest first: {version, title, what it does}. */
     static final String[][] NEWS = {
+        {"6.1.0", "Previews", "A live preview on every effect and HUD item"},
+        {"6.1.0", "Moving skies", "Painted skies flow and move, each its own way"},
+        {"6.1.0", "Four new skies", "Ringed planet, Eclipse, Thunderstorm, Alien twilight"},
+        {"6.1.0", "Effect presets", "Angel, Inferno, Frost and Void in one switch"},
         {"6.0.0", "Effects", "Trails, hit sparks, kill effects, halos, a hand aura and more"},
         {"6.0.0", "Painted skies", "Eight new skies made for Light Client"},
         {"6.0.0", "Custom sky", "Works on every version from 1.21 on"},

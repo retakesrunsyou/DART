@@ -54,9 +54,6 @@ public final class HandAura extends FxModule {
         int c = color.value(0);
         double t = f.time;
         int st = style.index;
-        // a soft glow behind the hand
-        float pulse = 0.85f + 0.15f * (float) Math.sin(t * (st == 1 ? 9 : 2.5));
-        Fx.sprite(Fx.GLOW, cx - fx * 0.05, cy - fy * 0.05, cz - fz * 0.05, (float) (0.75 * scale), 0, Fx.rgba(c, 0.6f * k * pulse));
         // new wisps
         spawnDue -= f.dt;
         while (spawnDue <= 0) {
@@ -121,6 +118,9 @@ public final class HandAura extends FxModule {
                 }
             }
         }
+        // a soft glow round the hand, drawn last: it sits in front, so drawn first it would hide the wisps behind it
+        float pulse = 0.85f + 0.15f * (float) Math.sin(t * (st == 1 ? 9 : 2.5));
+        Fx.sprite(Fx.GLOW, cx - fx * 0.05, cy - fy * 0.05, cz - fz * 0.05, (float) (0.75 * scale), 0, Fx.rgba(c, 0.7f * k * pulse));
     }
 
     @Override

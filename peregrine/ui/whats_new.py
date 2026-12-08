@@ -7,6 +7,12 @@ from .theme import Theme
 
 # Newest first: (version, title, what it does). Keep in step with the game's What's new page.
 NOTES = [
+    ("6.1.0", "Previews", "Every effect and HUD item now has a small live preview on its settings page, so you can see a style or color before you go back in game."),
+    ("6.1.0", "Moving skies", "Painted skies move now, each in its own way: nebula gas flows and breathes, embers rise through Crimson void, comets cross Deep space and light rays turn over the sunset."),
+    ("6.1.0", "Four new skies", "Ringed planet, Eclipse, Thunderstorm and Alien twilight, each with something alive in it: a planet with its own moon, a turning corona, lightning, and two moons."),
+    ("6.1.0", "Effect presets", "Angel, Inferno, Frost and Void set every effect to one matching look in a single switch."),
+    ("6.1.0", "Light Client jump rings", "A new jump ring style with the logo in a turning ring, on every jump and every landing."),
+    ("6.1.0", "Softer glows", "Glows no longer show a hard edge, and the moon's glow fades out smoothly."),
     ("6.0.0", "Effects", "There's a new Effects tab with trails, jump rings, hit sparks, damage numbers, kill effects, halos, a target ring, a hand aura and drifting particles. Each one has its own styles and colors, and none of them cost anything while they're off."),
     ("6.0.0", "Painted skies", "Eight new skies made just for Light Client. A sky paints itself the first time you pick it, so the download stays small."),
     ("6.0.0", "Custom sky everywhere", "Custom skies now work on every version from 1.21 on."),
