@@ -98,8 +98,8 @@ public final class EffectPresets extends Module {
                     c.index = Math.max(0, Math.min(c.options.length - 1, styles[i]));
                 } else if (s instanceof ColorSetting) {
                     ColorSetting c = (ColorSetting) s;
-                    // the main color for everything but critical hits, which get the second
-                    c.color = "crit_color".equals(s.id) ? l.second : l.main;
+                    // the main color for most things; critical hits and second colors get the second
+                    c.color = "crit_color".equals(s.id) || "color2".equals(s.id) ? l.second : l.main;
                     c.chroma = false;
                 }
             }

@@ -3,6 +3,7 @@
 	"package": "net.peregrine.client.v26_2.mixin",
 	"compatibilityLevel": "JAVA_21",
 	"client": [
+		"HandGlowMixin",
 		"FxHookMixin",
 		"WorldTextMixin",
 		"AntiLeakSeedMixin",

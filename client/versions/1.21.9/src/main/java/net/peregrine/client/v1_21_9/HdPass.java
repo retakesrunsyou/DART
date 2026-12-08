@@ -113,6 +113,23 @@ public final class HdPass {
         }
     }
 
+    /** The hand glow over the main picture, right after the hands (see core HandGlow). */
+    public static void handGlow() {
+        if (!net.peregrine.client.core.fx.HandGlow.wanted()) {
+            return;
+        }
+        try {
+            RenderTarget t = Minecraft.getInstance().getMainRenderTarget();
+            if (t == null || !(t.getColorTexture() instanceof GlTexture) || !(t.getDepthTexture() instanceof GlTexture)) {
+                return;
+            }
+            net.peregrine.client.core.fx.HandGlow.run(((GlTexture) t.getColorTexture()).glId(), ((GlTexture) t.getDepthTexture()).glId(),
+                    t.width, t.height);
+        } catch (Throwable e) {
+            System.err.println("[Peregrine] hand glow: " + e);
+        }
+    }
+
     private static void setup(int w, int h) {
         if (program == 0) {
             int vs = shader(GL20.GL_VERTEX_SHADER, VERT), fs = shader(GL20.GL_FRAGMENT_SHADER, FRAG);
