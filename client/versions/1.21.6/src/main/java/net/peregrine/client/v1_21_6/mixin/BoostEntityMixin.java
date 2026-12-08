@@ -29,7 +29,7 @@ public abstract class BoostEntityMixin {
                 || e.isCurrentlyGlowing() || e == net.minecraft.client.Minecraft.getInstance().getCameraEntity()) {
             return false;
         }
-        net.minecraft.world.phys.AABB b = e.getBoundingBoxForCulling();
+        net.minecraft.world.phys.AABB b = e.getBoundingBox().inflate(0.5);   // a little extra: some models reach outside their box
         return net.peregrine.client.core.fx.Occlusion.hiddenEntity(e.getId(), b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ);
     }
 
