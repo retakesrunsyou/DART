@@ -24,6 +24,7 @@ final class Icons {
         put("target", "target_ring");
         put("glow_berries", "ambience");
         put("amethyst_shard", "effect_presets");
+        put("observer", "entity_culling");
         put("filled_map", "coords", "chunk");
         put("compass", "compass");
         put("recovery_compass", "rotation");

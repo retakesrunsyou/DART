@@ -15,8 +15,8 @@ import org.lwjgl.opengl.GL33;
  * The hand glow: light round your first-person hands and whatever they hold, drawn on the GPU
  * right after the hands. The hands are drawn over a freshly cleared depth buffer, so whatever
  * has depth there now is exactly your hands and items: that's the shape that glows. It's shrunk
- * to half size, blurred both ways, then laid over the picture with a screen blend (bright but
- * never blown out), only outside the shape, with an optional rim of light just inside it.
+ * to half size, blurred both ways, then laid over the picture (light added, with a touch of
+ * cover so the color still shows on bright things), only outside the shape, with an optional rim of light just inside it.
  *
  * Everything is plain OpenGL 3.2, the same on every Minecraft version. Every bit of state it
  * touches is read first and put back exactly after, so Minecraft's own state tracking never
@@ -130,7 +130,9 @@ public final class HandGlow {
             + "  vec3 glow = tint * g * look.x * out1;\n"
             + "  float rim = hand * clamp((1.0 - t) * 1.6, 0.0, 1.0) * look.y;\n"
             + "  glow += tint * rim * 0.8;\n"
-            + "  color = vec4(clamp(glow, 0.0, 1.0), 1.0);\n"
+            + "  glow = clamp(glow, 0.0, 1.0);\n"
+            // a little coverage too, so the color still shows over bright things (daylight, snow)
+            + "  color = vec4(glow, max(glow.r, max(glow.g, glow.b)) * 0.5);\n"
             + "}\n";
 
     private static boolean broken, ready;
@@ -223,7 +225,7 @@ public final class HandGlow {
             GL11.glViewport(0, 0, width, height);
             GL11.glEnable(GL11.GL_BLEND);
             GL14.glBlendEquation(GL14.GL_FUNC_ADD);
-            GL14.glBlendFuncSeparate(GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_COLOR, GL11.GL_ZERO, GL11.GL_ONE);
+            GL14.glBlendFuncSeparate(GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ZERO, GL11.GL_ONE);
             GL20.glUseProgram(composeProg);
             bind(0, depthTex);
             bind(1, halfA);

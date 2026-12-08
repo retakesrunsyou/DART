@@ -21,7 +21,22 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(EntityRenderDispatcher.class)
 public abstract class BoostEntityMixin {
 
+    /** Entity culling: hidden behind solid blocks (players only when asked, never what glows or what you are). */
+    private static boolean peregrine$culled(Entity e, double camX, double camY, double camZ) {
+        net.peregrine.client.core.fx.Occlusion.camera(camX, camY, camZ);
+        net.peregrine.client.v1_21_1.Occluder.install();
+        if ((e instanceof net.minecraft.world.entity.player.Player && !net.peregrine.client.core.fx.Occlusion.players)
+                || e.isCurrentlyGlowing() || e == net.minecraft.client.Minecraft.getInstance().getCameraEntity()) {
+            return false;
+        }
+        net.minecraft.world.phys.AABB b = e.getBoundingBoxForCulling();
+        return net.peregrine.client.core.fx.Occlusion.hiddenEntity(e.getId(), b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ);
+    }
+
     private static boolean peregrine$far(Entity e, double camX, double camY, double camZ) {
+        if (net.peregrine.client.core.fx.Occlusion.on && peregrine$culled(e, camX, camY, camZ)) {
+            return true;
+        }
         int d = Boost.smallEntityDistance;
         if (d <= 0 || !(e instanceof ItemEntity || e instanceof ExperienceOrb || e instanceof ItemFrame || e instanceof Display)) {
             return false;

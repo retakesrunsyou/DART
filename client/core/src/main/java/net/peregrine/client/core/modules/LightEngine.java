@@ -45,10 +45,10 @@ public final class LightEngine extends Module {
         {16000, 128, 128, 0},
     };
     private static final String[][] FEATURES = {
-        {"boost", "fewer_particles", "hide_plants", "smooth_join"},
-        {"boost", "fewer_particles", "smooth_join"},
-        {"boost", "fewer_particles", "hide_plants", "smooth_join"},
-        {"smooth_join"},
+        {"boost", "fewer_particles", "hide_plants", "smooth_join", "entity_culling"},
+        {"boost", "fewer_particles", "smooth_join", "entity_culling"},
+        {"boost", "fewer_particles", "hide_plants", "smooth_join", "entity_culling"},
+        {"smooth_join", "entity_culling"},
     };
 
     private int applied = -1;

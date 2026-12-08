@@ -21,6 +21,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class BoostBlockEntityMixin {
 
     private static boolean peregrine$far(BlockEntity be) {
+        if (net.peregrine.client.core.fx.Occlusion.on && !(be instanceof BeaconBlockEntity)) {
+            BlockPos q = be.getBlockPos();
+            if (net.peregrine.client.core.fx.Occlusion.hiddenBlock(q.getX(), q.getY(), q.getZ())) {
+                return true;   // entity culling: behind solid blocks
+            }
+        }
+        return peregrine$tooFar(be);
+    }
+
+    private static boolean peregrine$tooFar(BlockEntity be) {
         int d = Boost.blockEntityDistance;
         if (d <= 0 || be instanceof BeaconBlockEntity) {
             return false;

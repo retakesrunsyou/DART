@@ -20,6 +20,13 @@ public abstract class BoostBlockEntityMixin {
     @Inject(method = "tryExtractRenderState", at = @At("HEAD"), cancellable = true, require = 0)
     private void peregrine$far(BlockEntity be, float partial, ModelFeatureRenderer.CrumblingOverlay crumbling,
                                CallbackInfoReturnable<Object> cir) {
+        if (net.peregrine.client.core.fx.Occlusion.on && !(be instanceof BeaconBlockEntity)) {
+            BlockPos q = be.getBlockPos();
+            if (net.peregrine.client.core.fx.Occlusion.hiddenBlock(q.getX(), q.getY(), q.getZ())) {
+                cir.setReturnValue(null);   // entity culling: behind solid blocks
+                return;
+            }
+        }
         int d = Boost.blockEntityDistance;
         if (d <= 0 || be instanceof BeaconBlockEntity) {
             return;
