@@ -3,10 +3,11 @@
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QFont, QGuiApplication
 from PySide6.QtWidgets import (
-    QComboBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget,
+    QCheckBox, QComboBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSpinBox,
+    QVBoxLayout, QWidget,
 )
 
-from .. import auth, fabric, game, instances
+from .. import auth, fabric, game, instances, performance
 from . import workers
 from .sheet import Sheet, tell
 from .theme import Theme
@@ -273,6 +274,150 @@ class NewInstanceDialog(Sheet):
         return inst
 
 
+class VideoSettingsDialog(Sheet):
+    def __init__(self, parent, inst, recommended: bool):
+        super().__init__(parent)
+        self.inst = inst
+        self.named_presets = self._supports_named_presets(inst.data.get("mc_version", ""))
+        self.changed = []
+        self.values = (performance.recommended_settings(inst.game_dir) if recommended
+                       else performance.read_game_settings(inst.game_dir))
+        defaults = performance.recommended_settings(inst.game_dir)
+        for key, value in defaults.items():
+            self.values.setdefault(key, value)
+
+        self.setWindowTitle(f"{inst.name} video settings")
+        v = QVBoxLayout(self)
+        v.setContentsMargins(24, 22, 24, 20)
+        heading = "Get optimizations" if recommended else "Set my own"
+        v.addWidget(_title(heading,
+                           "Choose your Minecraft video settings. Changes made in game are read from "
+                           "Minecraft's saved options the next time you open this sheet."))
+
+        form = QFormLayout()
+        form.setSpacing(10)
+        self.render_distance = self._number(2, 32, "renderDistance", 10)
+        self.simulation_distance = self._number(5, 32, "simulationDistance", 8)
+        self.fps_cap = self._number(10, 260, "maxFps", 260)
+        self.vsync = QCheckBox("Sync to monitor refresh rate")
+        self.vsync.setChecked(self._bool("enableVsync", False))
+        self.graphics = QComboBox()
+        choices = [("Fast", "fast"), ("Fancy", "fancy"), ("Fabulous!", "fabulous")]
+        if self.named_presets:
+            choices.append(("Custom", "custom"))
+        for label, value in choices:
+            self.graphics.addItem(label, value)
+        self.graphics.setCurrentIndex(self.graphics.findData(self._graphics_value()))
+        self.particles = QComboBox()
+        for label, value in (("Minimal", "2"), ("Decreased", "1"), ("All", "0")):
+            self.particles.addItem(label, value)
+        particle_index = self.particles.findData(str(self.values.get("particles", "1")))
+        self.particles.setCurrentIndex(particle_index if particle_index >= 0 else 1)
+        self.clouds = QComboBox()
+        for label, value in (("Off", '"false"'), ("Fast", '"fast"'), ("Fancy", '"fancy"')):
+            self.clouds.addItem(label, value)
+        cloud_index = self.clouds.findData(self._cloud_value())
+        self.clouds.setCurrentIndex(cloud_index if cloud_index >= 0 else 0)
+        self.shadows = QCheckBox("Show entity shadows")
+        self.shadows.setChecked(self._bool("entityShadows", False))
+        self.smooth_lighting = QCheckBox("Smooth lighting")
+        self.smooth_lighting.setChecked(self._bool("ao", False))
+
+        form.addRow("Render distance", self._with_unit(self.render_distance, "chunks"))
+        form.addRow("Simulation distance", self._with_unit(self.simulation_distance, "chunks"))
+        form.addRow("FPS limit", self._with_unit(self.fps_cap, "FPS · 260 = unlimited"))
+        form.addRow("VSync", self.vsync)
+        form.addRow("Graphics", self.graphics)
+        form.addRow("Particles", self.particles)
+        form.addRow("Clouds", self.clouds)
+        form.addRow("Entity shadows", self.shadows)
+        form.addRow("Smooth lighting", self.smooth_lighting)
+        v.addLayout(form)
+
+        self.note = QLabel("Applies the next time you launch this instance.", objectName="muted")
+        self.note.setWordWrap(True)
+        v.addWidget(self.note)
+        row, self.save_button = _buttons(self, "Save settings")
+        v.addLayout(row)
+        if str(inst.folder) in instances.RUNNING:
+            self.save_button.setEnabled(False)
+            self.note.setText("Close this Minecraft instance before changing its video settings.")
+        self.resize(520, 0)
+
+    @staticmethod
+    def _with_unit(widget, unit):
+        row = QHBoxLayout()
+        row.addWidget(widget)
+        row.addWidget(QLabel(unit, objectName="muted"))
+        row.addStretch()
+        holder = QWidget()
+        holder.setLayout(row)
+        return holder
+
+    def _number(self, low, high, key, default):
+        spin = QSpinBox()
+        spin.setRange(low, high)
+        try:
+            spin.setValue(int(self.values.get(key, default)))
+        except (TypeError, ValueError):
+            spin.setValue(default)
+        return spin
+
+    def _bool(self, key, default):
+        value = str(self.values.get(key, str(default).lower())).strip().strip('"').lower()
+        return value in ("true", "1", "on")
+
+    def _cloud_value(self):
+        value = str(self.values.get("renderClouds", '"false"')).strip().strip('"').lower()
+        return {"false": '"false"', "off": '"false"', "fast": '"fast"',
+                "true": '"fancy"', "fancy": '"fancy"'}.get(value, '"false"')
+
+    def _graphics_value(self):
+        if self.named_presets:
+            value = str(self.values.get("graphicsPreset", '"custom"')).strip().strip('"').lower()
+        else:
+            value = {"0": "fast", "1": "fancy", "2": "fabulous"}.get(
+                str(self.values.get("graphicsMode", "0")), "fast")
+        return value if value in ("fast", "fancy", "fabulous", "custom") else "fast"
+
+    @staticmethod
+    def _supports_named_presets(version):
+        try:
+            parts = tuple(int(part.split("-", 1)[0]) for part in version.split(".")[:3])
+        except ValueError:
+            parts = (0,)
+        return parts >= (1, 21, 11)
+
+    def accept(self):
+        if str(self.inst.folder) in instances.RUNNING:
+            self.note.setText("Close this Minecraft instance before changing its video settings.")
+            return
+        values = {
+            "renderDistance": str(self.render_distance.value()),
+            "simulationDistance": str(self.simulation_distance.value()),
+            "maxFps": str(self.fps_cap.value()),
+            "enableVsync": str(self.vsync.isChecked()).lower(),
+            "particles": self.particles.currentData(),
+            "renderClouds": self.clouds.currentData(),
+            "entityShadows": str(self.shadows.isChecked()).lower(),
+            "ao": str(self.smooth_lighting.isChecked()).lower(),
+        }
+        preset = self.graphics.currentData()
+        if self.named_presets:
+            values["graphicsPreset"] = f'"{preset}"'
+            values["graphicsMode"] = {"fast": "0", "fancy": "1", "fabulous": "2"}.get(
+                preset, self.values.get("graphicsMode", "0"))
+        else:
+            values["graphicsMode"] = {"fast": "0", "fancy": "1", "fabulous": "2"}[preset]
+        try:
+            changed = self.inst.save_video_settings(values)
+        except (OSError, RuntimeError) as e:
+            tell(self, "Couldn't save video settings", str(e), "error")
+            return
+        self.changed = changed
+        super().accept()
+
+
 class InstanceSettingsDialog(Sheet):
     def __init__(self, parent, inst):
         super().__init__(parent)
@@ -330,11 +475,23 @@ class InstanceSettingsDialog(Sheet):
                                "kept up to date, and fast settings", inst.performance)
         self.perf = perf_row.toggle
         form.addRow("Performance", perf_row)
-        optimize = QPushButton("Apply fast settings now")
-        optimize.setToolTip("Fast graphics, no clouds or shadows, smooth lighting off, "
-                            "V-Sync off, render distance 10. Takes effect next launch.")
-        optimize.clicked.connect(self.optimize)
-        form.addRow("", optimize)
+        video_buttons = QHBoxLayout()
+        recommended = QPushButton("Get optimizations")
+        recommended.setObjectName("accent")
+        recommended.setToolTip("Start with Light Client's recommended video settings, then adjust them.")
+        recommended.clicked.connect(lambda: self.video_settings(True))
+        own = QPushButton("Set my own")
+        own.setToolTip("Edit the current Minecraft video settings.")
+        own.clicked.connect(lambda: self.video_settings(False))
+        video_buttons.addWidget(recommended)
+        video_buttons.addWidget(own)
+        video_buttons.setSpacing(8)
+        form.addRow("Video settings", video_buttons)
+        if str(inst.folder) in instances.RUNNING:
+            recommended.setEnabled(False)
+            own.setEnabled(False)
+            recommended.setToolTip("Close this Minecraft instance before changing its video settings.")
+            own.setToolTip("Close this Minecraft instance before changing its video settings.")
         v.addLayout(form)
         v.addSpacing(8)
         row, _ = _buttons(self, "Save")
@@ -354,15 +511,12 @@ class InstanceSettingsDialog(Sheet):
         except RuntimeError:
             pass  # the dialog was closed first
 
-    def optimize(self):
-        try:
-            changed = self.inst.optimize_video()
-        except OSError as e:
-            tell(self, "Couldn't update settings", str(e), "error")
-            return
-        tell(self, "Video settings optimized",
-             f"Updated {len(changed)} settings for more FPS." if changed else "Video settings were already optimized.",
-             "success")
+    def video_settings(self, recommended: bool):
+        dialog = VideoSettingsDialog(self, self.inst, recommended)
+        if dialog.exec() == Sheet.Accepted:
+            tell(self, "Video settings saved",
+                 (f"Saved {len(dialog.changed)} settings. They apply the next time this instance starts."
+                  if dialog.changed else "These settings already match Minecraft."), "success")
 
     def pick(self, color):
         self.color = color

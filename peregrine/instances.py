@@ -144,7 +144,13 @@ class Instance:
 
     def optimize_video(self) -> list:
         """Write the fast game settings to options.txt now. Returns what changed."""
-        changed = performance.apply_fast_settings(self.game_dir)
+        return self.save_video_settings(performance.recommended_settings(self.game_dir))
+
+    def save_video_settings(self, values: dict) -> list:
+        """Save launcher video settings to Minecraft's options file."""
+        if str(self.folder) in RUNNING:
+            raise RuntimeError("Close this Minecraft instance before changing its video settings.")
+        changed = performance.write_game_settings(self.game_dir, values)
         self.update(perf_settings=performance.PRESET_VERSION)
         return changed
 

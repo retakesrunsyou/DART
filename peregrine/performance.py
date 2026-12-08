@@ -78,24 +78,43 @@ LOWER_ONLY = {"renderDistance": 10, "simulationDistance": 8}
 
 def apply_fast_settings(game_dir: Path, force: bool = False) -> list:
     """Write the fast settings into options.txt. Returns the keys changed."""
-    opts = game_dir / "options.txt"
-    lines = opts.read_text(errors="replace").splitlines() if opts.exists() else []
-    current = {}
-    for line in lines:
-        if ":" in line:
-            k, v = line.split(":", 1)
-            current[k] = v
-    changed = []
-    for key, value in FAST_SETTINGS.items():
-        if current.get(key) != value:
-            current[key] = value
-            changed.append(key)
+    current = read_game_settings(game_dir)
+    selected = dict(FAST_SETTINGS)
     for key, cap in LOWER_ONLY.items():
         have = current.get(key, "")
-        if not have.isdigit() or int(have) > cap:
-            current[key] = str(cap)
-            changed.append(key)
+        selected[key] = have if have.isdigit() and int(have) <= cap else str(cap)
+    return write_game_settings(game_dir, selected)
+
+
+def read_game_settings(game_dir: Path) -> dict:
+    """Read Minecraft's current options.txt values, preserving their serialized form."""
+    opts = game_dir / "options.txt"
+    current = {}
+    if opts.exists():
+        for line in opts.read_text(errors="replace").splitlines():
+            if ":" in line:
+                key, value = line.split(":", 1)
+                current[key] = value
+    return current
+
+
+def recommended_settings(game_dir: Path) -> dict:
+    """The current FPS preset, respecting render and simulation distances already below its caps."""
+    current = read_game_settings(game_dir)
+    selected = dict(FAST_SETTINGS)
+    for key, cap in LOWER_ONLY.items():
+        have = current.get(key, "")
+        selected[key] = have if have.isdigit() and int(have) <= cap else str(cap)
+    return selected
+
+
+def write_game_settings(game_dir: Path, values: dict) -> list:
+    """Merge selected values into options.txt atomically. Returns keys that changed."""
+    current = read_game_settings(game_dir)
+    changed = [key for key, value in values.items() if current.get(key) != str(value)]
+    current.update({key: str(value) for key, value in values.items()})
     game_dir.mkdir(parents=True, exist_ok=True)
+    opts = game_dir / "options.txt"
     tmp = opts.with_suffix(".tmp")
     tmp.write_text("\n".join(f"{k}:{v}" for k, v in current.items()) + "\n")
     tmp.replace(opts)
