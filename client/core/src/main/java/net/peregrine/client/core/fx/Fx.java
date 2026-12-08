@@ -187,19 +187,32 @@ public final class Fx {
 
     /** You hit something at this point (its middle). */
     public static void hit(double x, double y, double z, boolean crit) {
-        for (int i = 0; i < EFFECTS.size(); i++) {
-            if (EFFECTS.get(i).active()) {
-                EFFECTS.get(i).hit(FRAME, x, y, z, crit);
+        // the ground under what was hit, for sparks to land on: its feet when it's the one being fought
+        Frame f = FRAME;
+        boolean known = f.hasTarget && Math.abs(f.tx - x) < 1.5 && Math.abs(f.tz - z) < 1.5;
+        PARTS.nextFloor = known ? f.ty : y - 0.9;
+        try {
+            for (int i = 0; i < EFFECTS.size(); i++) {
+                if (EFFECTS.get(i).active()) {
+                    EFFECTS.get(i).hit(FRAME, x, y, z, crit);
+                }
             }
+        } finally {
+            PARTS.nextFloor = Double.NaN;
         }
     }
 
     /** Something you hit died: its feet and size. */
     public static void kill(double x, double y, double z, float width, float height) {
-        for (int i = 0; i < EFFECTS.size(); i++) {
-            if (EFFECTS.get(i).active()) {
-                EFFECTS.get(i).kill(FRAME, x, y, z, width, height);
+        PARTS.nextFloor = y;
+        try {
+            for (int i = 0; i < EFFECTS.size(); i++) {
+                if (EFFECTS.get(i).active()) {
+                    EFFECTS.get(i).kill(FRAME, x, y, z, width, height);
+                }
             }
+        } finally {
+            PARTS.nextFloor = Double.NaN;
         }
     }
 

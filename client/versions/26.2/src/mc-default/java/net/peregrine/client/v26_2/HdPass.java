@@ -119,7 +119,7 @@ public final class HdPass {
             return;
         }
         try {
-            RenderTarget t = Minecraft.getInstance().getMainRenderTarget();
+            RenderTarget t = Minecraft.getInstance().gameRenderer.mainRenderTarget();
             if (t == null || !(t.getColorTexture() instanceof GlTexture) || !(t.getDepthTexture() instanceof GlTexture)) {
                 return;
             }

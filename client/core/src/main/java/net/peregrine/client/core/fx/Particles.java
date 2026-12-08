@@ -22,6 +22,10 @@ final class Particles {
     final double[] vx = new double[MAX], vy = new double[MAX], vz = new double[MAX];
     final float[] age = new float[MAX], life = new float[MAX], size = new float[MAX], rot = new float[MAX];
     final int[] argb = new int[MAX], kind = new int[MAX];
+    /** The ground under each (sparks bounce and skid on it); NaN: none known. */
+    final double[] floor = new double[MAX];
+    /** The ground given to particles started from now on (NaN: none). */
+    double nextFloor = Double.NaN;
     final String[] tex = new String[MAX];
     int count;
 
@@ -43,6 +47,7 @@ final class Particles {
         kind[i] = k;
         tex[i] = t;
         rot[i] = Fx.rnd() * 6.283f;
+        floor[i] = nextFloor;
         return i;
     }
 
@@ -60,14 +65,27 @@ final class Particles {
             switch (kind[i]) {
                 case FALL:
                     vy[i] -= 9.0 * dt;
-                    vx[i] *= 1 - 1.5 * dt;
-                    vz[i] *= 1 - 1.5 * dt;
+                    vx[i] *= 1 - 1.1 * dt;
+                    vz[i] *= 1 - 1.1 * dt;
+                    // on the ground: a low bounce, then skidding along it, losing speed
+                    if (!Double.isNaN(floor[i]) && y[i] + vy[i] * dt < floor[i] + 0.02 && vy[i] < 0) {
+                        y[i] = floor[i] + 0.02;
+                        vy[i] = -vy[i] * 0.32;
+                        vx[i] *= 0.62;
+                        vz[i] *= 0.62;
+                        if (vy[i] < 0.4) {
+                            vy[i] = 0;
+                        }
+                    }
                     break;
-                case RISE:
+                case RISE: {
+                    // rising, swaying a little as it goes, like something carried on warm air
                     vy[i] += 0.6 * dt;
-                    vx[i] *= 1 - 1.2 * dt;
-                    vz[i] *= 1 - 1.2 * dt;
+                    double sway = Math.sin(age[i] * 3.1 + rot[i] * 5) * 0.9 * dt;
+                    vx[i] = vx[i] * (1 - 1.2 * dt) + Math.cos(rot[i]) * sway;
+                    vz[i] = vz[i] * (1 - 1.2 * dt) + Math.sin(rot[i]) * sway;
                     break;
+                }
                 case SPIN: {
                     // turn the sideways speed round the vertical
                     double c = Math.cos(4 * dt), s = Math.sin(4 * dt);
@@ -121,9 +139,22 @@ final class Particles {
         if (a <= 0.004f || d2 >= 256 * 256) {
             return;
         }
-        if (kind[i] == FALL) {   // sparks: streaks along their flight
+        if (kind[i] == FALL) {
+            // sparks: streaks along their flight, white hot at first, cooling to their color and dimming
             double sp = Math.sqrt(vx[i] * vx[i] + vy[i] * vy[i] + vz[i] * vz[i]);
-            Fx.streak(tex[i], x[i], y[i], z[i], vx[i], vy[i], vz[i], s, (float) Math.min(3, sp * 0.6), Fx.alpha(argb[i], a));
+            int c = Fx.mix(0xFFFFFF, argb[i], Math.min(1f, t * 3.5f));
+            float cool = 1f - 0.45f * t;
+            c = Math.round(((c >> 16) & 255) * cool) << 16 | Math.round(((c >> 8) & 255) * cool) << 8 | Math.round((c & 255) * cool);
+            int col = (Math.round((argb[i] >>> 24) * a) << 24) | c;
+            if (sp < 0.25) {   // come to rest: a fading point
+                Fx.sprite(tex[i], x[i], y[i], z[i], s * 0.8f, rot[i], col);
+            } else {
+                Fx.streak(tex[i], x[i], y[i], z[i], vx[i], vy[i], vz[i], s, (float) Math.min(3, sp * 0.6), col);
+            }
+        } else if (kind[i] == FLOAT) {
+            // floating motes twinkle softly
+            float tw = 0.78f + 0.22f * (float) Math.sin(age[i] * 9 + rot[i] * 7);
+            Fx.sprite(tex[i], x[i], y[i], z[i], s, rot[i] + t * 2, Fx.alpha(argb[i], a * tw));
         } else {
             Fx.sprite(tex[i], x[i], y[i], z[i], s, rot[i] + t * 2, Fx.alpha(argb[i], a));
         }
@@ -145,6 +176,7 @@ final class Particles {
             argb[i] = argb[last];
             kind[i] = kind[last];
             tex[i] = tex[last];
+            floor[i] = floor[last];
         }
         tex[last] = null;
     }
