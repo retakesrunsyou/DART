@@ -186,8 +186,21 @@ def summary(info=None) -> str:
     memory = f"{ram / 1024:.0f} GB RAM" if ram else "RAM unknown"
     cpu = f"{info.get('cpu_threads', 0)} CPU threads"
     gpus = info.get("gpus") or []
-    gpu = ", ".join(g.get("name", "GPU") for g in gpus[:2]) if gpus else "GPU unknown"
+    gpu = ", ".join(_display_gpu_name(g.get("name", "GPU")) for g in gpus[:2]) if gpus else "GPU unknown"
     return f"Detected {cpu} · {memory} · {gpu}"
+
+
+def _display_gpu_name(name):
+    """Drop PCI vendor boilerplate while keeping the useful graphics model name."""
+    name = str(name).strip()
+    lowered = name.lower()
+    match = re.search(r"\[([^\]]+)\]", name)
+    if match and any(vendor in lowered for vendor in ("intel", "amd", "radeon", "advanced micro devices")):
+        model = match.group(1).strip()
+        vendor = "Intel" if "intel" in lowered else "AMD"
+        return f"{vendor} {model}"
+    return re.sub(r"^(Intel Corporation|Advanced Micro Devices, Inc\. \[AMD/ATI\])\s*", "", name,
+                  flags=re.I)
 
 
 def java_major_for_minecraft(version):

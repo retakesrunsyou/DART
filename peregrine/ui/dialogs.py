@@ -3,7 +3,7 @@
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QFont, QGuiApplication
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSpinBox,
+    QCheckBox, QComboBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSlider,
     QVBoxLayout, QWidget,
 )
 
@@ -350,7 +350,7 @@ class VideoSettingsDialog(Sheet):
         form.addRow("Entity shadows", self.shadows)
         form.addRow("Smooth lighting", self.smooth_lighting)
         form.addRow("Memory for Minecraft", self.memory)
-        form.addRow("Java cleanup", self.jvm_gc)
+        form.addRow("Java garbage collector", self.jvm_gc)
         v.addLayout(form)
 
         self.note = QLabel("Applies the next time you launch this instance.", objectName="muted")
@@ -374,7 +374,7 @@ class VideoSettingsDialog(Sheet):
         elif recommended:
             self.save_button.setEnabled(False)
             self.note.setText("Checking graphics hardware to tune the recommendations…")
-        self.resize(520, 0)
+        self.resize(560, 0)
         self._hardware_task = workers.run(hardware.detect_system, done=self._hardware_detected,
                                           failed=self._hardware_failed)
 
@@ -405,7 +405,7 @@ class VideoSettingsDialog(Sheet):
         self.jvm_gc.clear()
         if recommended:
             name = "ZGC · low pauses" if selected == "zgc" else "G1 · balanced"
-            self.jvm_gc.addItem(f"Detected · {name}", selected)
+            self.jvm_gc.addItem(f"Recommended · {name}", selected)
         else:
             self.jvm_gc.addItem("Same as launcher Settings", "global")
         choices = [("Balanced (G1)", "g1")]
@@ -421,7 +421,8 @@ class VideoSettingsDialog(Sheet):
     def _hardware_detected(self, system):
         self.system = system
         self.profile = hardware.recommend(system, self.java_major)
-        self.machine.setText(hardware.summary(system))
+        profile_name = {"low": "Performance focused", "balanced": "Balanced", "high": "High performance"}
+        self.machine.setText(f"{hardware.summary(system)}\nSuggested profile: {profile_name[self.profile['tier']]}")
         if self.recommended and not self.edited:
             self._refreshing = True
             fresh = performance.recommended_settings(self.inst.game_dir, system, self.java_major)
@@ -454,21 +455,33 @@ class VideoSettingsDialog(Sheet):
     @staticmethod
     def _with_unit(widget, unit):
         row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(10)
+        widget.setMinimumWidth(180)
         row.addWidget(widget)
+        value = QLabel(str(widget.value()))
+        value.setMinimumWidth(30)
+        value.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        value.setStyleSheet(f"color: {Theme.accent}; font-weight: 700;")
+        widget.valueChanged.connect(lambda n: value.setText(str(n)))
+        row.addWidget(value)
         row.addWidget(QLabel(unit, objectName="muted"))
-        row.addStretch()
         holder = QWidget()
         holder.setLayout(row)
         return holder
 
     def _number(self, low, high, key, default):
-        spin = QSpinBox()
-        spin.setRange(low, high)
+        slider = QSlider(Qt.Horizontal)
+        slider.setRange(low, high)
+        slider.setSingleStep(1)
+        slider.setPageStep(max(1, (high - low) // 10))
+        slider.setTracking(True)
         try:
-            spin.setValue(int(self.values.get(key, default)))
+            slider.setValue(int(self.values.get(key, default)))
         except (TypeError, ValueError):
-            spin.setValue(default)
-        return spin
+            slider.setValue(default)
+        slider.setToolTip(f"{low}–{high}; use the arrow keys for single steps")
+        return slider
 
     def _bool(self, key, default):
         value = str(self.values.get(key, str(default).lower())).strip().strip('"').lower()
