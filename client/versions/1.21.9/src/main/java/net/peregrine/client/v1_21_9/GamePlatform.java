@@ -39,6 +39,11 @@ final class GamePlatform implements Platform {
     }
 
     @Override
+    public boolean isModLoaded(String id) {
+        return FabricLoader.getInstance().isModLoaded(id);
+    }
+
+    @Override
     public boolean inWorld() {
         return mc().level != null && player() != null;
     }

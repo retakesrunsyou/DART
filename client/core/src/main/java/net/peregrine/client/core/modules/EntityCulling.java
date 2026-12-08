@@ -5,7 +5,8 @@ import net.peregrine.client.core.Platform;
 import net.peregrine.client.core.fx.Occlusion;
 import net.peregrine.client.core.settings.BoolSetting;
 
-/** Skips drawing mobs, items and block entities hidden behind solid blocks (see Occlusion). */
+/** Skips drawing mobs, items and block entities hidden behind solid blocks (see Occlusion).
+ * Uses the standalone Entity Culling mod when it is installed, avoiding duplicate checks. */
 public final class EntityCulling extends Module {
 
     public final BoolSetting blocks = add(new BoolSetting("block_entities", "Chests, signs and banners too", true));
@@ -17,12 +18,12 @@ public final class EntityCulling extends Module {
 
     @Override
     public void tick(Platform p) {
-        apply();
+        apply(p);
     }
 
     @Override
     protected void onEnable() {
-        apply();
+        apply(platform());
     }
 
     @Override
@@ -30,9 +31,9 @@ public final class EntityCulling extends Module {
         Occlusion.on = false;
     }
 
-    private void apply() {
+    private void apply(Platform p) {
         Occlusion.blockEntities = blocks.value;
         Occlusion.players = players.value;
-        Occlusion.on = enabled();
+        Occlusion.on = enabled() && !p.isModLoaded("entityculling");
     }
 }

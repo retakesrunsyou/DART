@@ -16,6 +16,11 @@ public interface Platform {
     /** True while a world is loaded and the player exists. */
     boolean inWorld();
 
+    /** Whether a Fabric mod is loaded in this game instance. */
+    default boolean isModLoaded(String id) {
+        return false;
+    }
+
     int fps();
 
     double x();
