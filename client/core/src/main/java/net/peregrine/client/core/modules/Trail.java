@@ -52,8 +52,12 @@ public final class Trail extends FxModule {
         private final double[] at = new double[MAX];
         private int head, size;
         private final double[] bx = new double[MAX], by = new double[MAX], bz = new double[MAX];
-        private final float[] bw = new float[MAX], gw = new float[MAX];
-        private final int[] bc = new int[MAX], gc = new int[MAX];
+        private final float[] bw = new float[MAX];
+        private final int[] bc = new int[MAX];
+        // the same, smoothed (a point added between each pair, on a curve through its neighbours)
+        private final double[] sx = new double[MAX * 2], sy = new double[MAX * 2], sz = new double[MAX * 2];
+        private final float[] sw = new float[MAX * 2], gw = new float[MAX * 2];
+        private final int[] sc = new int[MAX * 2], gc = new int[MAX * 2];
         private double sparkDue, lastX, lastZ, lastY;
         public double seen;
 
@@ -116,13 +120,14 @@ public final class Trail extends FxModule {
             }
             boolean ribbon = styleIndex == 0 || styleIndex == 2;
             if (ribbon && n >= 3) {
-                Fx.ribbon(Fx.TRAIL, bx, by, bz, bw, bc, n);
+                int m = smooth(n);
+                Fx.ribbon(Fx.TRAIL, sx, sy, sz, sw, sc, m);
                 // a soft, wider glow under the bright core
-                for (int i = 0; i < n; i++) {
-                    gw[i] = bw[i] * 2.6f;
-                    gc[i] = Fx.alpha(bc[i], 0.3f);
+                for (int i = 0; i < m; i++) {
+                    gw[i] = sw[i] * 2.6f;
+                    gc[i] = Fx.alpha(sc[i], 0.3f);
                 }
-                Fx.ribbon(Fx.GLOW, bx, by, bz, gw, gc, n);
+                Fx.ribbon(Fx.GLOW, sx, sy, sz, gw, gc, m);
             }
             if (styleIndex >= 1 && move && f.time >= sparkDue) {
                 sparkDue = f.time + (styleIndex == 3 ? 0.03 : 0.025);
@@ -138,6 +143,39 @@ public final class Trail extends FxModule {
                             0xFF000000 | c, 0);
                 }
             }
+        }
+
+        /** The points, with one more between each pair on a Catmull-Rom curve, so the ribbon bends smoothly. */
+        private int smooth(int n) {
+            int m = 0;
+            for (int i = 0; i < n; i++) {
+                sx[m] = bx[i];
+                sy[m] = by[i];
+                sz[m] = bz[i];
+                sw[m] = bw[i];
+                sc[m] = bc[i];
+                m++;
+                if (i + 1 < n) {
+                    int a = Math.max(0, i - 1), b = i, c = i + 1, d = Math.min(n - 1, i + 2);
+                    sx[m] = cr(bx[a], bx[b], bx[c], bx[d]);
+                    sy[m] = cr(by[a], by[b], by[c], by[d]);
+                    sz[m] = cr(bz[a], bz[b], bz[c], bz[d]);
+                    sw[m] = (bw[b] + bw[c]) * 0.5f;
+                    sc[m] = mid(bc[b], bc[c]);
+                    m++;
+                }
+            }
+            return m;
+        }
+
+        /** Halfway along a Catmull-Rom curve from p1 to p2. */
+        private static double cr(double p0, double p1, double p2, double p3) {
+            return (-p0 + 9 * p1 + 9 * p2 - p3) / 16.0;
+        }
+
+        private static int mid(int a, int b) {
+            int aa = ((a >>> 24) + (b >>> 24)) / 2;
+            return aa << 24 | Fx.mix(a, b, 0.5f);
         }
 
         private static int col(ColorSetting color, int rgb, double offset) {

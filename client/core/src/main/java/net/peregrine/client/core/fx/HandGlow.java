@@ -121,7 +121,7 @@ public final class HandGlow {
             + "  } else if (style == 3) {\n"                            // neon: a hot white core along the edge
             + "    g = w * 1.1 + smoothstep(0.05, 0.4, t) * 0.9;\n"
             + "  } else {\n"                                            // soft
-            + "    g = w * 1.45 + t * 0.4;\n"
+            + "    g = w * 1.85 + t * 0.45;\n"
             + "  }\n"
             + "  g = 1.0 - exp(-g * 1.6);\n"                            // soft roll off, never harsh
             + "  float sweep = 0.5 + 0.5 * sin(uv.y * 4.0 - uv.x * 2.5 + time * 1.4);\n"
@@ -206,7 +206,7 @@ public final class HandGlow {
             GL20.glUniform1i(uMaskDepth, 0);
             GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 3);
             // 2 and 3: blurred across into B, then down into C (A keeps the sharp shape for the edge)
-            float radius = Math.max(2f, 14f * l.size * height / 1080f);
+            float radius = Math.max(2f, 18f * l.size * height / 1080f);
             attach(halfB);
             GL20.glUseProgram(blurProg);
             bind(0, halfA);
