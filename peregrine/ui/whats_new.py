@@ -7,6 +7,9 @@ from .theme import Theme
 
 # Newest first: (version, title, what it does). Keep in step with the game's What's new page.
 NOTES = [
+    ("6.2.0", "Hand glow", "Hand aura now lights the exact outline of both hands and whatever they hold, main hand and off hand. Pick Soft, Outline, Energy or Neon, two colors, the glow size, an inner light and the animation speed. Particles round the hand are still there if you want them."),
+    ("6.2.0", "Entity culling", "Mobs, dropped items, chests, signs and banners hidden behind walls aren't drawn anymore, for more frames in bases, caves and farms. Players are left alone unless you turn that on."),
+    ("6.2.0", "Livelier particles", "Hit sparks start white hot and cool to their color, bounce and skid when they land, embers and hearts sway as they rise, and trails bend smoothly."),
     ("6.1.0", "Previews", "Every effect and HUD item now has a small live preview on its settings page, so you can see a style or color before you go back in game."),
     ("6.1.0", "Moving skies", "Painted skies move now, each in its own way: nebula gas flows and breathes, embers rise through Crimson void, comets cross Deep space and light rays turn over the sunset."),
     ("6.1.0", "Four new skies", "Ringed planet, Eclipse, Thunderstorm and Alien twilight, each with something alive in it: a planet with its own moon, a turning corona, lightning, and two moons."),

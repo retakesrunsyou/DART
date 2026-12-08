@@ -8,6 +8,9 @@ final class LightPanel extends MenuPanel {
 
     /** What changed, newest first: {version, title, what it does}. */
     static final String[][] NEWS = {
+        {"6.2.0", "Hand glow", "A glow round both hands and what they hold"},
+        {"6.2.0", "Entity culling", "Nothing drawn behind walls, more frames"},
+        {"6.2.0", "Livelier particles", "Sparks cool and bounce, trails bend smoothly"},
         {"6.1.0", "Previews", "A live preview on every effect and HUD item"},
         {"6.1.0", "Moving skies", "Painted skies flow and move, each its own way"},
         {"6.1.0", "Four new skies", "Ringed planet, Eclipse, Thunderstorm, Alien twilight"},
