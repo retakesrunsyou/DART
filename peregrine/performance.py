@@ -20,7 +20,7 @@ import time
 import zipfile
 from pathlib import Path
 
-from . import modrinth, net
+from . import hardware, modrinth, net
 
 # One mod per job, no two doing the same thing; all client-side and fine on any server.
 MODS = [
@@ -33,6 +33,7 @@ MODS = [
     ("modernfix", "ModernFix", "the game starts and reloads resources much faster"),
     ("iris", "Iris Shaders", "shader packs, fast (with Sodium)"),
     ("entityculling", "Entity Culling", "skips mobs and chests hidden behind walls"),
+    ("immediatelyfast", "ImmediatelyFast", "batches entities, text, particles and HUD drawing"),
     ("scalablelux", "ScalableLux", "faster lighting while chunks load: smoother joining"),
     ("clumps", "Clumps", "groups XP orbs together, so piles of XP don't drag FPS down"),
 ]
@@ -41,7 +42,7 @@ SLUGS = [m[0] for m in MODS]
 # Bump when MODS changes: instances set up with an older list are moved to this one the
 # next time they're checked (mods dropped from the list are taken out; the player's own
 # copies are never touched, since only files we put there are tracked).
-SET_VERSION = 4
+SET_VERSION = 5
 # Mods that used to come with the extras and now come from here: their files move over
 # instead of being downloaded again.
 FROM_EXTRAS = ("iris",)
@@ -70,20 +71,11 @@ FAST_SETTINGS = {
     "menuBackgroundBlurriness": "0",
     "ao": "false",                     # smooth lighting off
 }
-# These are only lowered, never raised.
-LOWER_ONLY = {"renderDistance": 10, "simulationDistance": 8}
-
-
 # ------------------------------------------------------------------ settings
 
 def apply_fast_settings(game_dir: Path, force: bool = False) -> list:
     """Write the fast settings into options.txt. Returns the keys changed."""
-    current = read_game_settings(game_dir)
-    selected = dict(FAST_SETTINGS)
-    for key, cap in LOWER_ONLY.items():
-        have = current.get(key, "")
-        selected[key] = have if have.isdigit() and int(have) <= cap else str(cap)
-    return write_game_settings(game_dir, selected)
+    return write_game_settings(game_dir, recommended_settings(game_dir))
 
 
 def read_game_settings(game_dir: Path) -> dict:
@@ -98,11 +90,14 @@ def read_game_settings(game_dir: Path) -> dict:
     return current
 
 
-def recommended_settings(game_dir: Path) -> dict:
-    """The current FPS preset, respecting render and simulation distances already below its caps."""
+def recommended_settings(game_dir: Path, system=None, java_major=21) -> dict:
+    """The hardware-aware FPS preset, keeping render distances lower than its recommendations."""
+    profile = hardware.recommend(system, java_major)
     current = read_game_settings(game_dir)
     selected = dict(FAST_SETTINGS)
-    for key, cap in LOWER_ONLY.items():
+    selected["particles"] = profile["particles"]
+    for key, cap in (("renderDistance", profile["render_distance"]),
+                     ("simulationDistance", profile["simulation_distance"])):
         have = current.get(key, "")
         selected[key] = have if have.isdigit() and int(have) <= cap else str(cap)
     return selected
@@ -513,7 +508,8 @@ def sync_set(inst, slugs, prefix: str, on: bool, progress=None, force: bool = Fa
 
 
 # The mod ids of the mods in MODS, for spotting a copy left behind that we no longer track.
-OUR_IDS = {"sodium", "c2me", "lithium", "ferritecore", "modernfix", "iris", "entityculling", "scalablelux", "clumps"}
+OUR_IDS = {"sodium", "c2me", "lithium", "ferritecore", "modernfix", "iris", "entityculling",
+           "immediatelyfast", "scalablelux", "clumps"}
 
 
 def _park_stranded(mods: Path, tracked: set) -> list:

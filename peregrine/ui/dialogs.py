@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
-from .. import auth, fabric, game, instances, performance
+from .. import auth, config, fabric, game, hardware, instances, performance
 from . import workers
 from .sheet import Sheet, tell
 from .theme import Theme
@@ -278,11 +278,19 @@ class VideoSettingsDialog(Sheet):
     def __init__(self, parent, inst, recommended: bool):
         super().__init__(parent)
         self.inst = inst
+        self.recommended = recommended
+        self._refreshing = False
         self.named_presets = self._supports_named_presets(inst.data.get("mc_version", ""))
+        # Keep dialog construction immediate. GPU enumeration is slower on some
+        # Windows/macOS systems, so the full scan below runs on a worker thread.
+        self.system = hardware.detect_system(include_gpus=False)
+        self.java_major = hardware.java_major_for_minecraft(inst.data.get("mc_version", ""))
+        self.profile = hardware.recommend(self.system, self.java_major)
         self.changed = []
-        self.values = (performance.recommended_settings(inst.game_dir) if recommended
+        self.edited = False
+        self.values = (performance.recommended_settings(inst.game_dir, self.system, self.java_major) if recommended
                        else performance.read_game_settings(inst.game_dir))
-        defaults = performance.recommended_settings(inst.game_dir)
+        defaults = performance.recommended_settings(inst.game_dir, self.system, self.java_major)
         for key, value in defaults.items():
             self.values.setdefault(key, value)
 
@@ -293,6 +301,10 @@ class VideoSettingsDialog(Sheet):
         v.addWidget(_title(heading,
                            "Choose your Minecraft video settings. Changes made in game are read from "
                            "Minecraft's saved options the next time you open this sheet."))
+        machine_text = hardware.summary(self.system).replace("GPU unknown", "checking graphics hardware…")
+        self.machine = QLabel(machine_text, objectName="muted")
+        self.machine.setWordWrap(True)
+        v.addWidget(self.machine)
 
         form = QFormLayout()
         form.setSpacing(10)
@@ -322,6 +334,11 @@ class VideoSettingsDialog(Sheet):
         self.shadows.setChecked(self._bool("entityShadows", False))
         self.smooth_lighting = QCheckBox("Smooth lighting")
         self.smooth_lighting.setChecked(self._bool("ao", False))
+        self.memory = QComboBox()
+        start_memory = self.profile["memory_mb"] if recommended else int(inst.data.get("memory_mb") or 0)
+        self._fill_memory_options(start_memory, recommended)
+        self.jvm_gc = QComboBox()
+        self._fill_gc_options(recommended, self.profile["gc"] if recommended else inst.data.get("jvm_gc", "global"))
 
         form.addRow("Render distance", self._with_unit(self.render_distance, "chunks"))
         form.addRow("Simulation distance", self._with_unit(self.simulation_distance, "chunks"))
@@ -332,6 +349,8 @@ class VideoSettingsDialog(Sheet):
         form.addRow("Clouds", self.clouds)
         form.addRow("Entity shadows", self.shadows)
         form.addRow("Smooth lighting", self.smooth_lighting)
+        form.addRow("Memory for Minecraft", self.memory)
+        form.addRow("Java cleanup", self.jvm_gc)
         v.addLayout(form)
 
         self.note = QLabel("Applies the next time you launch this instance.", objectName="muted")
@@ -339,10 +358,98 @@ class VideoSettingsDialog(Sheet):
         v.addWidget(self.note)
         row, self.save_button = _buttons(self, "Save settings")
         v.addLayout(row)
+        for control, signal in ((self.render_distance, self.render_distance.valueChanged),
+                                (self.simulation_distance, self.simulation_distance.valueChanged),
+                                (self.fps_cap, self.fps_cap.valueChanged),
+                                (self.vsync, self.vsync.toggled), (self.graphics, self.graphics.currentIndexChanged),
+                                (self.particles, self.particles.currentIndexChanged),
+                                (self.clouds, self.clouds.currentIndexChanged), (self.shadows, self.shadows.toggled),
+                                (self.smooth_lighting, self.smooth_lighting.toggled),
+                                (self.memory, self.memory.currentIndexChanged),
+                                (self.jvm_gc, self.jvm_gc.currentIndexChanged)):
+            signal.connect(self._mark_edited)
         if str(inst.folder) in instances.RUNNING:
             self.save_button.setEnabled(False)
             self.note.setText("Close this Minecraft instance before changing its video settings.")
+        elif recommended:
+            self.save_button.setEnabled(False)
+            self.note.setText("Checking graphics hardware to tune the recommendations…")
         self.resize(520, 0)
+        self._hardware_task = workers.run(hardware.detect_system, done=self._hardware_detected,
+                                          failed=self._hardware_failed)
+
+    def _mark_edited(self, *_):
+        if not self._refreshing:
+            self.edited = True
+
+    def _fill_memory_options(self, selected, recommended):
+        self.memory.blockSignals(True)
+        self.memory.clear()
+        if recommended:
+            self.memory.addItem(f"Detected · {selected / 1024:g} GB", selected)
+        else:
+            global_memory = config.load().get("max_memory_mb", 5120)
+            self.memory.addItem(f"Same as Settings · {global_memory / 1024:g} GB", 0)
+        for mb in range(2048, 5633, 512):
+            if recommended and mb == selected:
+                continue
+            self.memory.addItem(f"{mb / 1024:g} GB", mb)
+        if selected and self.memory.findData(selected) < 0:
+            self.memory.addItem(f"Current · {selected / 1024:g} GB", selected)
+        index = self.memory.findData(selected)
+        self.memory.setCurrentIndex(index if index >= 0 else 0)
+        self.memory.blockSignals(False)
+
+    def _fill_gc_options(self, recommended, selected):
+        self.jvm_gc.blockSignals(True)
+        self.jvm_gc.clear()
+        if recommended:
+            name = "ZGC · low pauses" if selected == "zgc" else "G1 · balanced"
+            self.jvm_gc.addItem(f"Detected · {name}", selected)
+        else:
+            self.jvm_gc.addItem("Same as launcher Settings", "global")
+        choices = [("Balanced (G1)", "g1")]
+        if self.java_major >= 21:
+            choices.append(("Low pauses (ZGC)", "zgc"))
+        for label, value in choices:
+            if self.jvm_gc.findData(value) < 0:
+                self.jvm_gc.addItem(label, value)
+        index = self.jvm_gc.findData(selected)
+        self.jvm_gc.setCurrentIndex(index if index >= 0 else 0)
+        self.jvm_gc.blockSignals(False)
+
+    def _hardware_detected(self, system):
+        self.system = system
+        self.profile = hardware.recommend(system, self.java_major)
+        self.machine.setText(hardware.summary(system))
+        if self.recommended and not self.edited:
+            self._refreshing = True
+            fresh = performance.recommended_settings(self.inst.game_dir, system, self.java_major)
+            self.render_distance.setValue(int(fresh["renderDistance"]))
+            self.simulation_distance.setValue(int(fresh["simulationDistance"]))
+            self.fps_cap.setValue(int(fresh["maxFps"]))
+            self.particles.setCurrentIndex(max(0, self.particles.findData(fresh["particles"])))
+            self.clouds.setCurrentIndex(max(0, self.clouds.findData(fresh["renderClouds"])))
+            self.vsync.setChecked(str(fresh["enableVsync"]).strip('"').lower() == "true")
+            self.shadows.setChecked(str(fresh["entityShadows"]).strip('"').lower() == "true")
+            self.smooth_lighting.setChecked(str(fresh["ao"]).strip('"').lower() == "true")
+            self.memory.blockSignals(True)
+            self._fill_memory_options(self.profile["memory_mb"], True)
+            self.jvm_gc.blockSignals(True)
+            self._fill_gc_options(True, self.profile["gc"])
+            self.jvm_gc.blockSignals(False)
+            self.memory.blockSignals(False)
+            self.values = fresh
+            self._refreshing = False
+        if self.save_button.isEnabled() is False and str(self.inst.folder) not in instances.RUNNING:
+            self.save_button.setEnabled(True)
+            self.note.setText("Recommendations use local hardware details. Review them, then save for the next launch.")
+
+    def _hardware_failed(self, error):
+        self.machine.setText(hardware.summary(self.system))
+        if self.recommended and str(self.inst.folder) not in instances.RUNNING:
+            self.save_button.setEnabled(True)
+            self.note.setText("Graphics details weren't available. The recommendations use CPU and memory data.")
 
     @staticmethod
     def _with_unit(widget, unit):
@@ -410,7 +517,7 @@ class VideoSettingsDialog(Sheet):
         else:
             values["graphicsMode"] = {"fast": "0", "fancy": "1", "fabulous": "2"}[preset]
         try:
-            changed = self.inst.save_video_settings(values)
+            changed = self.inst.save_video_settings(values, self.memory.currentData(), self.jvm_gc.currentData())
         except (OSError, RuntimeError) as e:
             tell(self, "Couldn't save video settings", str(e), "error")
             return
@@ -514,6 +621,12 @@ class InstanceSettingsDialog(Sheet):
     def video_settings(self, recommended: bool):
         dialog = VideoSettingsDialog(self, self.inst, recommended)
         if dialog.exec() == Sheet.Accepted:
+            memory_index = self.memory.findData(self.inst.data.get("memory_mb") or 0)
+            if memory_index < 0:
+                self.memory.addItem(f"{self.inst.data['memory_mb'] / 1024:g} GB",
+                                    self.inst.data["memory_mb"])
+                memory_index = self.memory.count() - 1
+            self.memory.setCurrentIndex(memory_index)
             tell(self, "Video settings saved",
                  (f"Saved {len(dialog.changed)} settings. They apply the next time this instance starts."
                   if dialog.changed else "These settings already match Minecraft."), "success")

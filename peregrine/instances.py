@@ -146,12 +146,17 @@ class Instance:
         """Write the fast game settings to options.txt now. Returns what changed."""
         return self.save_video_settings(performance.recommended_settings(self.game_dir))
 
-    def save_video_settings(self, values: dict) -> list:
-        """Save launcher video settings to Minecraft's options file."""
+    def save_video_settings(self, values: dict, memory_mb=None, jvm_gc=None) -> list:
+        """Save launcher video and per-instance Java settings."""
         if str(self.folder) in RUNNING:
             raise RuntimeError("Close this Minecraft instance before changing its video settings.")
         changed = performance.write_game_settings(self.game_dir, values)
-        self.update(perf_settings=performance.PRESET_VERSION)
+        changes = {"perf_settings": performance.PRESET_VERSION}
+        if memory_mb is not None:
+            changes["memory_mb"] = int(memory_mb)
+        if jvm_gc is not None:
+            changes["jvm_gc"] = jvm_gc
+        self.update(**changes)
         return changed
 
     def enable_resource_pack(self, filename: str) -> None:
@@ -428,6 +433,8 @@ class Instance:
         cfg = config.load()
         if self.data.get("memory_mb"):
             cfg["max_memory_mb"] = self.data["memory_mb"]
+        if self.data.get("jvm_gc") in ("g1", "zgc"):
+            cfg["gc"] = self.data["jvm_gc"]
         try:
             self._sync_game_settings()  # before the fast settings, so the player's own choices count
         except (OSError, ValueError) as e:

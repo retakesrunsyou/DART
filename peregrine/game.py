@@ -13,7 +13,7 @@ import zipfile
 from pathlib import Path
 from typing import Optional
 
-from . import NAME, VERSION, net, paths
+from . import NAME, VERSION, hardware, net, paths
 
 MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
 # Mojang's list of Java runtimes (the old launchermeta address stopped working).
@@ -604,11 +604,14 @@ def jvm_tuning(cfg: dict, java_major: int) -> list:
     """Memory and garbage-collector settings that cut stutter in Minecraft."""
     from .config import MAX_MEMORY_MB, MIN_MEMORY_MB
     mx = max(MIN_MEMORY_MB, min(MAX_MEMORY_MB, int(cfg["max_memory_mb"])))
-    available = _available_linux_memory_mb()
+    system = hardware.detect_system(include_gpus=False)
+    available = system.get("ram_available_mb")
     # Leave physical RAM for the desktop, native allocations, and the graphics driver.
     preload = cfg.get("smooth_join", True) and (available is None or available >= mx + 2048)
     ms = mx if preload else min(int(cfg.get("min_memory_mb") or 1024), mx)
     gc = cfg.get("gc", "auto")
+    if gc == "auto":
+        gc = hardware.recommend(system, java_major)["gc"]
     common = [
         # A flag one Java version doesn't know must never stop the game from starting.
         "-XX:+IgnoreUnrecognizedVMOptions",
@@ -644,15 +647,8 @@ def jvm_tuning(cfg: dict, java_major: int) -> list:
 
 
 def _available_linux_memory_mb() -> int | None:
-    if sys.platform.startswith("linux"):
-        try:
-            with Path("/proc/meminfo").open() as meminfo:
-                for line in meminfo:
-                    if line.startswith("MemAvailable:"):
-                        return int(line.split()[1]) // 1024
-        except (OSError, ValueError):
-            pass
-    return None
+    """Compatibility name retained for callers: available physical memory on this OS."""
+    return hardware.detect_system(include_gpus=False).get("ram_available_mb")
 
 
 def _compiler_threads() -> int:
