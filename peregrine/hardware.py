@@ -254,3 +254,23 @@ def recommend(info=None, java_major=21):
     return {"tier": tier, "render_distance": render, "simulation_distance": simulation,
             "particles": particle, "memory_mb": heap, "gc": gc,
             "gpu_preference": gpu_preference}
+
+
+def supports_nvidium(info=None) -> bool:
+    """Nvidium needs a dedicated Turing-or-newer GeForce GPU with mesh shaders."""
+    info = info or detect_system()
+    for gpu in info.get("gpus") or []:
+        name = str(gpu.get("name", ""))
+        vendor = str(gpu.get("vendor", ""))
+        if not gpu.get("dedicated") or "nvidia" not in (name + " " + vendor).lower():
+            continue
+        # GTX 16xx and GeForce RTX 20xx onward are Turing or newer. Unknown
+        # NVIDIA model names stay on the common profile instead of guessing.
+        if re.search(r"\bGTX\s*16\d{2}\b|\bRTX\s*[2-9]\d{3}\b", name, re.I):
+            return True
+    return False
+
+
+def mod_profile(info=None) -> str:
+    """Stable profile key for deciding whether this instance needs GPU add-ons."""
+    return "nvidia-mesh" if supports_nvidium(info) else "standard"

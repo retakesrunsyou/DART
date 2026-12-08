@@ -44,15 +44,18 @@ Existing instances and client settings continue to use their Peregrine storage p
 - **Seasonal touches**: bats and a harvest moon in October, snow in December
 
 **Makes the game faster**
-- **Performance mode, on for every instance**: Sodium, C2ME, Lithium, FerriteCore, Iris,
-  Entity Culling, ScalableLux and Clumps (one mod for each job, none doing the same thing twice), picked for the instance's exact
-  Minecraft version, checked for updates daily, and swapped automatically when you change version
-- **Smooth joining**: the game gets all its memory up front (5 GB, never more than 5.5 GB: more makes Minecraft
-  slower, not faster) and more JIT compiler threads, and on 26.1 a short loading screen stays up after you join
+- **Performance mode**: Sodium, C2ME, Lithium, FerriteCore, ModernFix, Iris, Entity Culling,
+  ImmediatelyFast, ScalableLux and Clumps, each picked for the instance's exact Minecraft version and loader,
+  checked for updates daily, and swapped automatically when you change version. On supported NVIDIA GeForce
+  cards (GTX 16 series or RTX 20 series and newer), the launcher also selects Nvidium when a matching release exists.
+- **Hardware-aware setup**: reads CPU, memory and graphics locally, then recommends video settings, heap size and
+  Java garbage collection for that device. Recommendations stay editable per instance.
+- **Smooth joining**: the game gets a hardware-sized memory budget (never more than 5.5 GB, leaving room for the
+  operating system and integrated graphics) and more JIT compiler threads, and on 26.1 a short loading screen stays up after you join
   until the chunks around you are built, so the first minutes in a world don't stutter
 - **One accent colour**: the colour you pick in the launcher is the in-game menu's colour too
 - **Fast game settings** the first time you play: Fast graphics, no clouds or entity shadows,
-  smooth lighting and biome blend off, V-Sync off, render distance 10 (your later changes are kept)
+  smooth lighting and biome blend off, V-Sync off, and a render distance matched to the detected hardware (your later changes are kept)
 - **Stable FPS** in game: when FPS dips on a busy server, particles, entity distance and then
   render distance ease off a step at a time, and come back once it's smooth again
 - If a performance mod ever crashes the game, it's switched off for that instance automatically

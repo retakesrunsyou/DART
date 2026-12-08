@@ -22,7 +22,8 @@ from pathlib import Path
 
 from . import hardware, modrinth, net
 
-# One mod per job, no two doing the same thing; all client-side and fine on any server.
+# Client-side performance mods. Hardware-specific render backends are selected only
+# when detection confirms the required GPU; the common set remains loader/version checked.
 MODS = [
     ("sodium", "Sodium", "a much faster renderer: the biggest FPS gain"),
     ("c2me-fabric", "C2ME", "loads and builds chunks on every CPU core"),
@@ -34,15 +35,23 @@ MODS = [
     ("iris", "Iris Shaders", "shader packs, fast (with Sodium)"),
     ("entityculling", "Entity Culling", "skips mobs and chests hidden behind walls"),
     ("immediatelyfast", "ImmediatelyFast", "batches entities, text, particles and HUD drawing"),
+    ("nvidium", "Nvidium", "NVIDIA-only rendering backend for Sodium on supported GeForce GPUs"),
     ("scalablelux", "ScalableLux", "faster lighting while chunks load: smoother joining"),
     ("clumps", "Clumps", "groups XP orbs together, so piles of XP don't drag FPS down"),
 ]
 SLUGS = [m[0] for m in MODS]
+_DEVICE_OPTIONAL = {"nvidium"}
+BASE_SLUGS = [slug for slug in SLUGS if slug not in _DEVICE_OPTIONAL]
+
+
+def slugs_for_profile(profile: str) -> list:
+    """Mods selected for a known local hardware profile."""
+    return BASE_SLUGS + (["nvidium"] if profile == "nvidia-mesh" else [])
 
 # Bump when MODS changes: instances set up with an older list are moved to this one the
 # next time they're checked (mods dropped from the list are taken out; the player's own
 # copies are never touched, since only files we put there are tracked).
-SET_VERSION = 5
+SET_VERSION = 6
 # Mods that used to come with the extras and now come from here: their files move over
 # instead of being downloaded again.
 FROM_EXTRAS = ("iris",)
@@ -401,7 +410,16 @@ def sync(inst, progress=None, force: bool = False) -> dict:
         force = True
     on = inst.data.get("performance", True) and inst.data.get("loader") == "fabric"
     extras = set((inst.data.get("extra_files") or {}).values())  # the extras give way to these, not the reverse
-    return sync_set(inst, SLUGS, "perf", on, progress, force, ignore=extras)
+    if not on:
+        return sync_set(inst, BASE_SLUGS, "perf", on, progress, force, ignore=extras)
+    system = hardware.detect_system()
+    profile = hardware.mod_profile(system)
+    if inst.data.get("perf_hardware") != profile:
+        force = True
+    slugs = slugs_for_profile(profile)
+    result = sync_set(inst, slugs, "perf", on, progress, force, ignore=extras)
+    inst.update(perf_hardware=profile)
+    return result
 
 
 def shared_files(inst, prefix: str) -> set:
@@ -441,6 +459,14 @@ def sync_set(inst, slugs, prefix: str, on: bool, progress=None, force: bool = Fa
         tracked = {}
         off = sorted(set(data.get(f"{prefix}_off") or []) | {k for k in disabled if not k.startswith("dep:")})
         inst.update(**{f"{prefix}_off": off})
+    # Retire launcher-managed add-ons that no longer match this hardware profile.
+    # User-installed mods are never in `tracked`, so they remain untouched.
+    selected = set(slugs)
+    stale = {slug: name for slug, name in tracked.items()
+             if not slug.startswith("dep:") and slug not in selected}
+    _remove(mods, [name for name in stale.values() if name not in shared])
+    for slug in stale:
+        tracked.pop(slug, None)
     skip = data.get(f"{prefix}_skip") or {}
     if isinstance(skip, list):
         skip = {}
@@ -509,7 +535,7 @@ def sync_set(inst, slugs, prefix: str, on: bool, progress=None, force: bool = Fa
 
 # The mod ids of the mods in MODS, for spotting a copy left behind that we no longer track.
 OUR_IDS = {"sodium", "c2me", "lithium", "ferritecore", "modernfix", "iris", "entityculling",
-           "immediatelyfast", "scalablelux", "clumps"}
+           "immediatelyfast", "nvidium", "scalablelux", "clumps"}
 
 
 def _park_stranded(mods: Path, tracked: set) -> list:
