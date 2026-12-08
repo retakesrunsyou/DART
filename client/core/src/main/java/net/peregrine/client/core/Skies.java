@@ -406,10 +406,16 @@ public final class Skies {
             case 8: {   // a ringed planet hanging low, drifting very slowly, a little moon going round
                 double az = Math.toRadians(115) + Math.sin(secs * 0.01) * 0.03, el = Math.toRadians(24) + Math.sin(secs * 0.013) * 0.01;
                 double[] at = spin3(dir(az, el), ct, st);
-                billboard(quad(ids[SkyArt.FEATURE]), at, 0.85, Math.sin(secs * 0.02) * 0.03, argb(v, 0xFFFFFF));
                 double orbit = secs * 0.05;
                 double[] moonAt = spin3(dir(az + Math.cos(orbit) * 0.5, el + Math.sin(orbit) * 0.12), ct, st);
-                billboard(quad(tex("moon_0.png")), moonAt, 0.05, 0, argb(v * 0.95f, 0xD8D4CC));
+                boolean behind = Math.sin(orbit) > 0;   // the upper half of its path is the far side: the planet hides it
+                if (behind) {
+                    billboard(quad(tex("moon_0.png")), moonAt, 0.05, 0, argb(v * 0.95f, 0xD8D4CC));
+                }
+                billboard(quad(ids[SkyArt.FEATURE]), at, 0.85, Math.sin(secs * 0.02) * 0.03, argb(v, 0xFFFFFF));
+                if (!behind) {
+                    billboard(quad(tex("moon_0.png")), moonAt, 0.05, 0, argb(v * 0.95f, 0xD8D4CC));
+                }
                 meteors(vis, ms, false);
                 break;
             }
