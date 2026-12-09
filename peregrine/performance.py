@@ -35,18 +35,11 @@ MODS = [
     ("iris", "Iris Shaders", "shader packs, fast (with Sodium)"),
     ("entityculling", "Entity Culling", "skips mobs and chests hidden behind walls"),
     ("immediatelyfast", "ImmediatelyFast", "batches entities, text, particles and HUD drawing"),
-    ("nvidium", "Nvidium", "NVIDIA-only rendering backend for Sodium on supported GeForce GPUs"),
     ("scalablelux", "ScalableLux", "faster lighting while chunks load: smoother joining"),
     ("clumps", "Clumps", "groups XP orbs together, so piles of XP don't drag FPS down"),
 ]
 SLUGS = [m[0] for m in MODS]
-_DEVICE_OPTIONAL = {"nvidium"}
-BASE_SLUGS = [slug for slug in SLUGS if slug not in _DEVICE_OPTIONAL]
-
-
-def slugs_for_profile(profile: str) -> list:
-    """Mods selected for a known local hardware profile."""
-    return BASE_SLUGS + (["nvidium"] if profile == "nvidia-mesh" else [])
+BASE_SLUGS = list(SLUGS)
 
 # Bump when MODS changes: instances set up with an older list are moved to this one the
 # next time they're checked (mods dropped from the list are taken out; the player's own
@@ -57,6 +50,7 @@ SET_VERSION = 6
 FROM_EXTRAS = ("iris",)
 
 CHECK_EVERY = 24 * 3600  # look for newer versions of the mods once a day
+DISCOVERY_EVERY = 7 * 24 * 3600
 
 # Fast settings. Keys a Minecraft version doesn't know are ignored by it, so one
 # list covers 1.21 to 26.x (graphicsMode before 1.21.11, the preset after).
@@ -110,6 +104,103 @@ def recommended_settings(game_dir: Path, system=None, java_major=21) -> dict:
         have = current.get(key, "")
         selected[key] = have if have.isdigit() and int(have) <= cap else str(cap)
     return selected
+
+
+_AUTO_FEATURE_SEARCH = {
+    "gpu": ("NVIDIA GeForce mesh shader optimization",
+            ("nvidia", "geforce", "mesh shader", "gpu-driven", "gpu driven")),
+    "particles": ("particle optimization",
+                  ("particle",)),
+    "memory": ("Minecraft memory optimization",
+               ("memory", "ram", "allocation", "memory leak")),
+    "cpu": ("Minecraft chunk world generation tick optimization",
+            ("chunk", "world generation", "game logic", "tick")),
+    "rendering": ("Minecraft renderer FPS optimization",
+                  ("rendering", "renderer", "frame rate", "fps", "culling", "block entity")),
+}
+
+
+def discover_optimizations(mc_version: str, loader: str, system: dict, progress=None) -> list:
+    """Find hardware-relevant, client-safe performance mods directly from Modrinth.
+
+    Discovery uses Modrinth's optimization category and exact game/loader filters,
+    then requires a current release and client-side environment metadata. Hardware
+    matching uses project titles/descriptions and local capability tags; it does not
+    maintain a second list of project IDs.
+    """
+    tags = hardware.mod_hardware_tags(system)
+    tier = hardware.recommend(system)["tier"]
+    targets = []
+    if "nvidia_mesh_shaders" in tags:
+        targets.append("gpu")
+    if "integrated_graphics" in tags or tier == "low":
+        targets.extend(("particles", "rendering"))
+    if "limited_memory" in tags:
+        targets.append("memory")
+    if "limited_cpu" in tags:
+        targets.append("cpu")
+    if not targets:
+        targets.append("rendering")
+
+    static = set(BASE_SLUGS)
+    chosen = []
+    used = set()
+    vendors = {tag for tag in ("nvidia_gpu", "amd_gpu", "intel_gpu") if tag in tags}
+    for feature in dict.fromkeys(targets):
+        query, terms = _AUTO_FEATURE_SEARCH[feature]
+        hits = modrinth.search(query=query, game_version=mc_version, loader=loader,
+                               category="optimization", sort="relevance", limit=100,
+                               environment=("client_only", "client_only_server_optional"),
+                               open_source=True)
+        ranked = []
+        for hit in hits:
+            slug = str(hit.get("slug") or "")
+            title = str(hit.get("title") or "")
+            description = str(hit.get("description") or "")
+            text = f"{title} {description}".lower()
+            if not slug or slug in static or slug in used:
+                continue
+            if hit.get("project_type") != "mod" or not hit.get("license"):
+                continue
+            if hit.get("client_side") not in ("required", "optional"):
+                continue
+            if hit.get("server_side") not in ("unsupported", "optional"):
+                continue
+            if "archived" in (hit.get("categories") or []):
+                continue
+            if any(token in text for token in ("nvidia", "geforce", "mesh shader")):
+                if "nvidia_mesh_shaders" not in tags:
+                    continue
+            if "intel" in text and "intel_gpu" not in vendors:
+                continue
+            if "amd" in text and "amd_gpu" not in vendors:
+                continue
+            if not any(term in text for term in terms):
+                continue
+            downloads = int(hit.get("downloads") or 0)
+            follows = int(hit.get("follows") or 0)
+            if downloads < 50_000 and follows < 100:
+                continue
+            relevance = sum(2 for term in terms if term in text)
+            popularity = min(downloads, 100_000_000) / 100_000_000 + min(follows, 20_000) / 20_000
+            ranked.append((relevance + popularity, hit))
+        for _, hit in sorted(ranked, key=lambda pair: pair[0], reverse=True):
+            slug = hit["slug"]
+            try:
+                version = modrinth.best_version(slug, mc_version, loader, release_only=True)
+            except Exception:
+                continue
+            if not version:
+                continue
+            candidate = {"slug": slug, "title": hit["title"],
+                         "description": hit.get("description", ""), "feature": feature,
+                         "version": version.get("version_number", "")}
+            chosen.append(candidate)
+            used.add(slug)
+            if progress:
+                progress(len(chosen), max(1, len(targets)), f"Found {candidate['title']} for {feature}")
+            break
+    return chosen
 
 
 def write_game_settings(game_dir: Path, values: dict) -> list:
@@ -239,7 +330,7 @@ def _matches(have: str, rule) -> bool:
     return True
 
 
-def conflicts(mods: Path, mc: str, ours: set, ignore=()) -> dict:
+def conflicts(mods: Path, mc: str, ours: set, ignore=(), protected=()) -> dict:
     """Mods of ours that the game would refuse to start with: they need another
     Minecraft or library version, or another mod says it breaks with them.
     Returns {filename: reason}."""
@@ -271,7 +362,12 @@ def conflicts(mods: Path, mc: str, ours: set, ignore=()) -> dict:
                     # Both are ours (Sodium saying this Iris doesn't work with it): the mod
                     # named in "breaks" is the one that's behind, so that's the one that goes.
                     # Taking out the other would also strand whatever needs it (Iris needs Sodium).
-                    bad[theirs] = f"{m.get('id')} {versions.get(m.get('id'), '')} doesn't work with it yet"
+                    if name in protected and theirs not in protected:
+                        bad[theirs] = f"{m.get('id')} {versions.get(m.get('id'), '')} doesn't work with it"
+                    elif theirs in protected and name not in protected:
+                        bad[name] = f"doesn't work with {dep} {versions[dep]}"
+                    else:
+                        bad[theirs] = f"{m.get('id')} {versions.get(m.get('id'), '')} doesn't work with it yet"
                 elif name in ours:
                     bad[name] = f"doesn't work with {dep} {versions[dep]}"
                 elif name not in ignore:  # someone else's mod says it breaks with one of ours: ours goes
@@ -378,17 +474,21 @@ def migrate(inst) -> bool:
     mods = inst.game_dir / "mods"
     tracked = dict(data.get("perf_files") or {})
     extra = dict(data.get("extra_files") or {})
-    # Libraries are fetched again as needed by the mods that stay.
-    gone = {k: v for k, v in tracked.items() if k.startswith("dep:") or k not in SLUGS}
+    # Libraries are fetched again as needed. Discovered project slugs aren't in a
+    # fixed list, so keep all tracked projects through migration; sync_set reconciles
+    # them against the current search result afterwards.
+    auto_slugs = {m.get("slug") for m in data.get("perf_auto") or [] if isinstance(m, dict)}
+    gone = {k: v for k, v in tracked.items() if k.startswith("dep:")}
     keep_files = set(extra.values())
     for slug in FROM_EXTRAS:
         if slug in extra:
             tracked[slug] = extra.pop(slug)
     tracked = {k: v for k, v in tracked.items() if k not in gone}
     _remove(mods, [n for n in gone.values() if n not in keep_files and n not in tracked.values()])
+    managed = set(SLUGS) | auto_slugs
     skip = data.get("perf_skip") or {}
-    skip = {s: v for s, v in skip.items() if s in SLUGS} if isinstance(skip, dict) else {}
-    off = [s for s in data.get("perf_off") or [] if s in SLUGS]
+    skip = {s: v for s, v in skip.items() if s in managed} if isinstance(skip, dict) else {}
+    off = [s for s in data.get("perf_off") or [] if s in managed]
     extra_skip = data.get("extra_skip") or {}
     extra_off = list(data.get("extra_off") or [])
     for slug in FROM_EXTRAS:
@@ -413,12 +513,40 @@ def sync(inst, progress=None, force: bool = False) -> dict:
     if not on:
         return sync_set(inst, BASE_SLUGS, "perf", on, progress, force, ignore=extras)
     system = hardware.detect_system()
-    profile = hardware.mod_profile(system)
-    if inst.data.get("perf_hardware") != profile:
+    tags = sorted(hardware.mod_hardware_tags(system))
+    device = {
+        "cpu_threads": system.get("cpu_threads"),
+        "ram_total_mb": system.get("ram_total_mb"),
+        "gpus": sorted(({
+            "name": gpu.get("name", ""), "vendor": gpu.get("vendor", ""),
+            "vram_mb": gpu.get("vram_mb"), "dedicated": bool(gpu.get("dedicated")),
+        } for gpu in system.get("gpus") or []), key=lambda gpu: (gpu["vendor"], gpu["name"])),
+    }
+    device_key = json.dumps({"tags": tags, "device": device}, sort_keys=True)
+    mc = inst.data["mc_version"]
+    saved = inst.data.get("perf_auto") or []
+    same_profile = (inst.data.get("perf_auto_device") == device_key and
+                    inst.data.get("perf_auto_mc") == mc)
+    search_due = (force or not same_profile or
+                  time.time() - float(inst.data.get("perf_auto_checked") or 0) >= DISCOVERY_EVERY)
+    if search_due:
+        try:
+            auto = discover_optimizations(mc, "fabric", system, progress)
+            inst.update(perf_auto=auto, perf_auto_tags=tags, perf_auto_device=device_key, perf_auto_mc=mc,
+                        perf_auto_checked=time.time())
+        except Exception as e:  # discovery must never prevent a stable performance set from starting
+            print(f"[peregrine] couldn't discover hardware-specific mods: {e}")
+            auto = saved if same_profile else []
+    else:
+        auto = saved
+    selected = {m.get("slug") for m in auto if isinstance(m, dict) and m.get("slug")}
+    slugs = list(BASE_SLUGS) + sorted(selected - set(BASE_SLUGS))
+    if {m.get("slug") for m in saved if isinstance(m, dict)} != selected:
         force = True
-    slugs = slugs_for_profile(profile)
-    result = sync_set(inst, slugs, "perf", on, progress, force, ignore=extras)
-    inst.update(perf_hardware=profile)
+    allowed_off = set(slugs)
+    inst.update(perf_off=[slug for slug in (inst.data.get("perf_off") or []) if slug in allowed_off])
+    protected = set(BASE_SLUGS)
+    result = sync_set(inst, slugs, "perf", on, progress, force, ignore=extras, protect=protected)
     return result
 
 
@@ -428,7 +556,8 @@ def shared_files(inst, prefix: str) -> set:
     return set((inst.data.get(f"{other}_files") or {}).values()) if other else set()
 
 
-def sync_set(inst, slugs, prefix: str, on: bool, progress=None, force: bool = False, ignore=()) -> dict:
+def sync_set(inst, slugs, prefix: str, on: bool, progress=None, force: bool = False,
+             ignore=(), protect=()) -> dict:
     """Keeps one set of mods we look after (performance mods, the bundled extras) in
     step with the instance's version. Their files are tracked under <prefix>_files."""
     data = inst.data
@@ -511,7 +640,8 @@ def sync_set(inst, slugs, prefix: str, on: bool, progress=None, force: bool = Fa
     # (or of Minecraft). Take out ours until the game would start; the next daily
     # check tries them again, so a fixed release comes back by itself.
     for _ in range(len(tracked) + 1):
-        bad = conflicts(mods, mc, set(tracked.values()), ignore) or unmet(mods, list(tracked.values()))
+        protected = {tracked[slug] for slug in protect if slug in tracked}
+        bad = conflicts(mods, mc, set(tracked.values()), ignore, protected) or unmet(mods, list(tracked.values()))
         if not bad:
             break
         for key, fn in list(tracked.items()):
@@ -535,7 +665,7 @@ def sync_set(inst, slugs, prefix: str, on: bool, progress=None, force: bool = Fa
 
 # The mod ids of the mods in MODS, for spotting a copy left behind that we no longer track.
 OUR_IDS = {"sodium", "c2me", "lithium", "ferritecore", "modernfix", "iris", "entityculling",
-           "immediatelyfast", "nvidium", "scalablelux", "clumps"}
+           "immediatelyfast", "scalablelux", "clumps"}
 
 
 def _park_stranded(mods: Path, tracked: set) -> list:
@@ -599,4 +729,7 @@ def after_crash(inst, prefix: str = "perf", names=None) -> list:
     for slug in blamed:
         skip[slug] = inst.data["mc_version"]  # tried again on the next Minecraft version
     inst.update(**{f"{prefix}_files": tracked, f"{prefix}_skip": skip})
-    return [dict((s, n) for s, n, _ in (names or MODS)).get(s, s) for s in blamed]
+    labels = {s: n for s, n, _ in (names or MODS)}
+    labels.update({m.get("slug"): m.get("title", m.get("slug"))
+                   for m in inst.data.get("perf_auto") or [] if isinstance(m, dict)})
+    return [labels.get(s, s) for s in blamed]

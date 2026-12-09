@@ -10,14 +10,14 @@ API = "https://api.modrinth.com/v2"
 # The performance mods themselves are listed in performance.py.
 
 
-def best_version(project: str, game_version: str, loader: str):
+def best_version(project: str, game_version: str, loader: str, release_only: bool = False):
     """The newest release of a project for this game version and loader, or None."""
     versions = net.get_json(f"{API}/project/{project}/version", params={
         "loaders": json.dumps([loader]),
         "game_versions": json.dumps([game_version]),
     })
     releases = [v for v in versions if v.get("version_type") == "release"]
-    return (releases or versions or [None])[0]
+    return (releases or ([] if release_only else versions) or [None])[0]
 
 
 def install(projects: list, game_version: str, loader: str, mods_dir: Path,
@@ -54,7 +54,7 @@ def install(projects: list, game_version: str, loader: str, mods_dir: Path,
 
 def search(query: str = "", project_type: str = "mod", game_version: str = None,
            loader: str = "fabric", offset: int = 0, limit: int = 20, category: str = None,
-           sort: str = None) -> list:
+           sort: str = None, environment=None, open_source: bool = False) -> list:
     """Search Modrinth. Returns hits with title, description, author, downloads, icon_url.
     category: one of Modrinth's categories (e.g. "optimization", "simplistic", "16x").
     sort: relevance, downloads, follows, newest or updated."""
@@ -65,6 +65,10 @@ def search(query: str = "", project_type: str = "mod", game_version: str = None,
         facets.append([f"categories:{category}"])
     if game_version:
         facets.append([f"versions:{game_version}"])
+    if environment:
+        facets.append([f"environment:{value}" for value in environment])
+    if open_source:
+        facets.append(["open_source:true"])
     data = net.get_json(f"{API}/search", params={
         "query": query, "facets": json.dumps(facets), "limit": limit, "offset": offset,
         "index": sort or ("relevance" if query else "downloads"),

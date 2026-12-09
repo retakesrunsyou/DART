@@ -46,8 +46,10 @@ Existing instances and client settings continue to use their Peregrine storage p
 **Makes the game faster**
 - **Performance mode**: Sodium, C2ME, Lithium, FerriteCore, ModernFix, Iris, Entity Culling,
   ImmediatelyFast, ScalableLux and Clumps, each picked for the instance's exact Minecraft version and loader,
-  checked for updates daily, and swapped automatically when you change version. On supported NVIDIA GeForce
-  cards (GTX 16 series or RTX 20 series and newer), the launcher also selects Nvidium when a matching release exists.
+  checked for updates daily, and swapped automatically when you change version. The launcher also searches
+  Modrinth for additional open-source, client-compatible optimizations that match the instance version and
+  loader, then matches their published feature descriptions to the detected CPU, memory and graphics hardware.
+  It keeps stable releases only and checks required mod metadata for conflicts before use.
 - **Hardware-aware setup**: reads CPU, memory and graphics locally, then recommends video settings, heap size and
   Java garbage collection for that device. Recommendations stay editable per instance.
 - **Smooth joining**: the game gets a hardware-sized memory budget (never more than 5.5 GB, leaving room for the

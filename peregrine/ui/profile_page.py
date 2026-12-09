@@ -271,8 +271,9 @@ class LibraryPage(QWidget):
         on = data.get("performance", True) and loader == "fabric"
         tracked = data.get("perf_files") or {}
         off = set(data.get("perf_off") or [])
-        hardware_profile = data.get("perf_hardware") or ("nvidia-mesh" if "nvidium" in tracked else "standard")
-        selected_slugs = performance.slugs_for_profile(hardware_profile)
+        discovered = [m for m in data.get("perf_auto") or [] if isinstance(m, dict) and m.get("slug")]
+        discovered_by_slug = {m["slug"]: m for m in discovered}
+        selected_slugs = list(performance.BASE_SLUGS) + [s for s in discovered_by_slug if s not in performance.BASE_SLUGS]
         active = sum(1 for s in selected_slugs if s in tracked and s not in off)
         if not on:
             perf, color = "Off", Theme.p["muted"]
@@ -311,12 +312,22 @@ class LibraryPage(QWidget):
         mods = inst.game_dir / "mods"
         mc = data.get("mc_version", "")
         for slug, name, about in performance.MODS:
-            if slug not in selected_slugs:
-                continue
             fn = tracked.get(slug)
             installed = bool(fn) and ((mods / fn).exists() or (mods / (fn + ".disabled")).exists())
             enabled = on and slug not in off and not (installed and (mods / (fn + ".disabled")).exists())
             row = ModRow(slug, name, about, _version_of(fn, mc) if fn else "", enabled, installed)
+            row.toggled.connect(self.set_mod)
+            self.list.addWidget(row)
+        for slug in selected_slugs:
+            info = discovered_by_slug.get(slug)
+            if not info:
+                continue
+            fn = tracked.get(slug)
+            installed = bool(fn) and ((mods / fn).exists() or (mods / (fn + ".disabled")).exists())
+            enabled = on and slug not in off and not (installed and (mods / (fn + ".disabled")).exists())
+            row = ModRow(slug, info.get("title") or slug,
+                         info.get("description") or f"Automatically selected for {info.get('feature', 'this device')}",
+                         _version_of(fn, mc) if fn else "", enabled, installed)
             row.toggled.connect(self.set_mod)
             self.list.addWidget(row)
         self.list.addStretch(1)

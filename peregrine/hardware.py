@@ -256,21 +256,32 @@ def recommend(info=None, java_major=21):
             "gpu_preference": gpu_preference}
 
 
-def supports_nvidium(info=None) -> bool:
-    """Nvidium needs a dedicated Turing-or-newer GeForce GPU with mesh shaders."""
+def mod_hardware_tags(info=None) -> set:
+    """Capabilities used to match discovered mods to this device."""
     info = info or detect_system()
-    for gpu in info.get("gpus") or []:
+    tags = set()
+    ram = info.get("ram_total_mb") or 8192
+    threads = info.get("cpu_threads") or 4
+    gpus = info.get("gpus") or []
+    if ram <= 8192:
+        tags.add("limited_memory")
+    if threads <= 4:
+        tags.add("limited_cpu")
+    if gpus and not any(gpu.get("dedicated") for gpu in gpus):
+        tags.add("integrated_graphics")
+    for gpu in gpus:
         name = str(gpu.get("name", ""))
         vendor = str(gpu.get("vendor", ""))
-        if not gpu.get("dedicated") or "nvidia" not in (name + " " + vendor).lower():
+        identity = (name + " " + vendor).lower()
+        for token, tag in (("nvidia", "nvidia_gpu"), ("geforce", "nvidia_gpu"),
+                           ("amd", "amd_gpu"), ("radeon", "amd_gpu"),
+                           ("intel", "intel_gpu")):
+            if token in identity:
+                tags.add(tag)
+        if not gpu.get("dedicated") or "nvidia" not in identity:
             continue
-        # GTX 16xx and GeForce RTX 20xx onward are Turing or newer. Unknown
-        # NVIDIA model names stay on the common profile instead of guessing.
+        # GTX 16xx and GeForce RTX 20xx onward have the mesh shader capability
+        # used by a subset of NVIDIA-only rendering optimizations.
         if re.search(r"\bGTX\s*16\d{2}\b|\bRTX\s*[2-9]\d{3}\b", name, re.I):
-            return True
-    return False
-
-
-def mod_profile(info=None) -> str:
-    """Stable profile key for deciding whether this instance needs GPU add-ons."""
-    return "nvidia-mesh" if supports_nvidium(info) else "standard"
+            tags.add("nvidia_mesh_shaders")
+    return tags
