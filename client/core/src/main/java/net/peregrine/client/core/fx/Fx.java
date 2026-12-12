@@ -63,7 +63,11 @@ public final class Fx {
                 return true;
             }
         }
-        return PARTS.count > 0 || (SharedFx.showOthers && !SharedFx.REMOTE.isEmpty()) || !"".equals(SharedFx.mine());
+        return PARTS.count > 0 || otherPlayersWanted();
+    }
+
+    public static boolean otherPlayersWanted() {
+        return SharedFx.showOthers && !SharedFx.REMOTE.isEmpty();
     }
 
     // ------------------------------------------------------------------ what the adapter tells us
@@ -177,7 +181,6 @@ public final class Fx {
         }
         try {
             SharedFx.draw(f);
-            SharedFx.tick(f);
         } catch (RuntimeException ex) {
             // others' effects never take ours down
         }

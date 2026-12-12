@@ -87,13 +87,12 @@ public final class JumpCircles extends FxModule {
                     break;
                 case 3:
                     Fx.flat(Fx.SHOCK, x[i], y[i], z[i], r * 1.3f, turn, Fx.rgba(c, a));
-                    Fx.band(Fx.BEAM, x[i], y[i], y[i] + 0.35 * (1 - t), z[i], r * 1.1f, 32, 0, Fx.rgba(c, a * 0.7f), Fx.rgba(c, 0));
+                    Fx.band(Fx.BEAM, x[i], y[i], y[i] + 0.25 * (1 - t), z[i], r * 1.08f, 20, 0, Fx.rgba(c, a * 0.42f), Fx.rgba(c, 0));
                     break;
                 case 4: {
                     // the ring turns as it opens; the mark in the middle stays square to it, fading first
                     float ring = -(float) (t * 1.2 + i);
                     Fx.flat(Fx.LOGO_RING, x[i], y[i], z[i], r, ring, Fx.rgba(c, a));
-                    Fx.flat(Fx.GLOW, x[i], y[i] - 0.004, z[i], r * 1.05f, 0, Fx.rgba(c, a * 0.22f));
                     float la = a * Math.max(0, 1 - t * 1.4f);
                     Fx.flat(Fx.LOGO, x[i], y[i] + 0.004, z[i], r * 0.7f, (float) Math.PI, Fx.rgba(Fx.mix(c, 0xFFFFFF, 0.55f), la));
                     break;

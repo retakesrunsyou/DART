@@ -38,7 +38,12 @@ public final class SkyArt {
         return sky >= 8;
     }
     /** Paint version: bump when the art changes, so saved copies are painted again. */
-    static final int VERSION = 5;
+    static final int VERSION = 6;
+
+    public static boolean hasPart(int sky, int part) {
+        return part >= 0 && part < 6 || part == BAND && CLOUDS[sky]
+                || part >= WISP0 && part < FEATURE && WISPS[sky] || part == FEATURE && feature(sky);
+    }
 
     /** Faces in the order +x, -x, +y, -y, +z, -z: centre, right and up of each. */
     static final double[][][] FACES = {
@@ -140,21 +145,15 @@ public final class SkyArt {
             // not important
         }
         java.util.List<Integer> parts = new java.util.ArrayList<Integer>();
-        for (int f = 0; f < 6; f++) {
-            parts.add(f);
-        }
-        if (CLOUDS[sky]) {
-            parts.add(BAND);
-        }
-        if (WISPS[sky]) {
-            for (int f = 0; f < 6; f++) {
-                parts.add(WISP0 + f);
+        for (int f = 0; f <= FEATURE; f++) {
+            if (hasPart(sky, f) && !Files.isRegularFile(dir.resolve(fileName(sky, f)))) {
+                parts.add(f);
             }
         }
-        if (feature(sky)) {
-            parts.add(FEATURE);
+        if (parts.isEmpty()) {
+            return;
         }
-        int threads = Math.max(1, Math.min(3, Runtime.getRuntime().availableProcessors() - 1));
+        int threads = Runtime.getRuntime().availableProcessors() >= 6 ? 2 : 1;
         java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(threads, r -> {
             Thread t = new Thread(r, "DART Client sky painter");
             t.setDaemon(true);
@@ -260,14 +259,14 @@ public final class SkyArt {
     /** The sky's colour in a direction, in linear light (0..1+). */
     static void sample(int sky, double x, double y, double z, float[] out) {
         switch (sky) {
-            case 0: nebula(x, y, z, out, 0x0B1030, 0x1B6F9C, 0xB0397A, 0xF2B26B, 11); break;
-            case 1: nebula(x, y, z, out, 0x10050A, 0x8C1B1B, 0xD8572A, 0xFFD08A, 23); break;
+            case 0: nebula(x, y, z, out, NEBULA, 11); break;
+            case 1: nebula(x, y, z, out, CRIMSON, 23); break;
             case 2: galaxy(x, y, z, out); break;
             case 3: deepSpace(x, y, z, out); break;
             case 4: sunset(x, y, z, out, false); break;
             case 5: sunset(x, y, z, out, true); break;
             case 6: moonlit(x, y, z, out); break;
-            case 7: nebula(x, y, z, out, 0x02101A, 0x0E7E8C, 0x2E5BD6, 0xA8FFF0, 37); break;
+            case 7: nebula(x, y, z, out, CYAN, 37); break;
             case 8: planetSky(x, y, z, out); break;
             case 9: eclipseSky(x, y, z, out); break;
             case 10: stormSky(x, y, z, out); break;
@@ -275,44 +274,47 @@ public final class SkyArt {
         }
     }
 
-    /** Gas clouds lit from inside: dark space, wisps of two colours along a band, bright cores, dust lanes, stars. */
+    private static final float[][] NEBULA = {lin(0x060B15), lin(0x42728D), lin(0x82516A), lin(0xCEA984)};
+    private static final float[][] CRIMSON = {lin(0x0D070B), lin(0x6A2D32), lin(0xA35439), lin(0xC08D6A)};
+    private static final float[][] CYAN = {lin(0x051017), lin(0x2E6570), lin(0x37638B), lin(0x80B5AE)};
+
     /** 1 while painting the gas layer: only the bright wisps and cores, no dark base or stars. */
     private static final ThreadLocal<int[]> LAYER = ThreadLocal.withInitial(() -> new int[1]);
 
-    private static void nebula(double x, double y, double z, float[] out, int base, int c1, int c2, int core, int s) {
+    private static void nebula(double x, double y, double z, float[] out, float[][] palette, int s) {
         boolean layer = LAYER.get()[0] == 1;
         // domain warp: the gas curls and stretches like the real thing
-        double wx = fbm(x * 1.3 + s, y * 1.3, z * 1.3, 4), wy = fbm(x * 1.3, y * 1.3 + s * 2, z * 1.3, 4);
-        double wz = fbm(x * 1.3, y * 1.3, z * 1.3 + s * 3, 4);
+        double wx = fbm(x * 1.3 + s, y * 1.3, z * 1.3, 3), wy = fbm(x * 1.3, y * 1.3 + s * 2, z * 1.3, 3);
+        double wz = fbm(x * 1.3, y * 1.3, z * 1.3 + s * 3, 3);
         double px = x * 1.8 + wx * 1.1, py = y * 1.8 + wy * 1.1, pz = z * 1.8 + wz * 1.1;
         // the nebula lies along a broad band across the sky; away from it space is nearly black
         double bx = 0.35, by = 0.8, bz = -0.45;
         double off = (x * bx + y * by + z * bz) / Math.sqrt(bx * bx + by * by + bz * bz);
-        double band = Math.exp(-sq((off + fbm(x * 2 + 1, y * 2, z * 2, 3) * 0.25) / 0.42));
-        double body = smooth(0.25, 0.85, fbm(px, py, pz, 6) * 0.5 + 0.5);
-        // wisps: thin bright threads where the noise crosses zero
-        double rid = 1 - Math.abs(fbm(px * 2.3 + 3, py * 2.3, pz * 2.3 - 1, 5));
-        double wisp = Math.pow(rid, 7);
+        double band = Math.exp(-sq((off + fbm(x * 2 + 1, y * 2, z * 2, 3) * 0.25) / 0.37));
+        double body = smooth(0.30, 0.78, fbm(px, py, pz, 5) * 0.5 + 0.5);
+        // Keep the finest filaments near the lit knots instead of tracing every fold.
+        double rid = 1 - Math.abs(fbm(px * 2.1 + 3, py * 2.1, pz * 2.1 - 1, 4));
+        double wisp = sq(sq(rid)) * sq(rid) * smooth(0.18, 0.60, body);
         double mix = smooth(0.3, 0.7, fbm(px * 0.8 - 4, py * 0.8, pz * 0.8 + 6, 3) * 0.5 + 0.5);
-        double dust = smooth(0.52, 0.72, fbm(px * 3.4 - 7, py * 3.4, pz * 3.4 + 3, 5) * 0.5 + 0.5);
-        double keep = 1 - 0.75 * dust;
-        double gas = (body * 0.55 + wisp * (layer ? 0.9 : 0.45)) * band * band * keep;
-        double hot = Math.pow(body * wisp, 2.5) * band * band * band * keep;
-        float[] b = lin(base), k1 = lin(c1), k2 = lin(c2), kc = lin(core);
+        double dust = smooth(0.47, 0.70, fbm(px * 3.0 - 7, py * 3.0, pz * 3.0 + 3, 4) * 0.5 + 0.5);
+        double keep = (1 - 0.72 * dust) * (0.55 + 0.45 * smooth(-0.18, 0.42, y));
+        double gas = (body * 0.76 + wisp * 0.38) * band * band * keep;
+        double hot = sq(body * wisp) * band * band * band * keep;
+        float[] b = palette[0], k1 = palette[1], k2 = palette[2], kc = palette[3];
         if (layer) {
             // the flowing layer: just the threads of light and the hot cores
             double thread = wisp * band * band * keep;
             for (int i = 0; i < 3; i++) {
                 double tint = lerp(k1[i], k2[i], mix);
-                out[i] = (float) (tint * thread * 0.9 + kc[i] * hot * 1.6);
+                out[i] = (float) (tint * thread * 0.35 + kc[i] * hot * 0.50);
             }
             return;
         }
         for (int i = 0; i < 3; i++) {
             double tint = lerp(k1[i], k2[i], mix);
-            out[i] = (float) (b[i] * (0.25 + 0.5 * band) + tint * gas * 0.85 + kc[i] * hot * 1.4);
+            out[i] = (float) (b[i] * (0.5 + 0.30 * band) + tint * gas + kc[i] * hot * 0.85);
         }
-        stars(x, y, z, out, 0.7 + band * 0.6, s);
+        stars(x, y, z, out, 0.67 - band * 0.27, s);
     }
 
     /** The bright heart of a galaxy low over one horizon, with its band rising across the sky. */

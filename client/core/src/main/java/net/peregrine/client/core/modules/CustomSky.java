@@ -6,6 +6,10 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import net.peregrine.client.core.Module;
 import net.peregrine.client.core.Platform;
@@ -26,18 +30,33 @@ import net.peregrine.client.core.settings.SliderSetting;
 public final class CustomSky extends Module {
 
     public final ChoiceSetting sky = add(new ChoiceSetting("sky", "Sky", 0, Skies.NAMES));
+    public final ChoiceSetting detail = add(new ChoiceSetting("detail", "Texture detail", 1, "Low", "Balanced", "High"));
     public final SliderSetting brightness = add(new SliderSetting("brightness", "Brightness", 30f, 150f, 5f, 100f, "%.0f%%"));
     public final SliderSetting speed = add(new SliderSetting("speed", "Animation speed", 10f, 300f, 5f, 50f, "%.0f%%"));
     public final BoolSetting turning = add(new BoolSetting("turning", "Rotate with time", false));
     public final BoolSetting moon = add(new BoolSetting("moon", "Realistic moon", true));
     public final BoolSetting sun = add(new BoolSetting("sun", "Realistic sun by day", true));
-    public final BoolSetting clouds = add(new BoolSetting("clouds", "Night clouds", true));
+    public final BoolSetting clouds = add(new BoolSetting("clouds", "Sky clouds", true));
     public final BoolSetting daytime = add(new BoolSetting("daytime", "Show during day", false));
 
     private final Map<String, String> loaded = new HashMap<String, String>();
     private int preloaded;
     private int previewArt = -1;
     private String previewImage, previewFeatureImage;
+    private Platform platform;
+    private int shownArt = -1, shownSize;
+    private int nextPart;
+    private String[] paintedTextures;
+    private Future<Path> paintJob;
+    private Path paintedDirectory;
+    private boolean paintFailed;
+    private static final int[] FACE_SIZES = {768, 1024, 1536};
+    private static final ExecutorService SKY_PAINTER = Executors.newSingleThreadExecutor(job -> {
+        Thread worker = new Thread(job, "DART sky preparation");
+        worker.setDaemon(true);
+        worker.setPriority(Thread.MIN_PRIORITY);
+        return worker;
+    });
 
     private static final java.util.Set<Path> REQUESTED_PREVIEWS = new java.util.HashSet<Path>();
     private static final java.util.concurrent.ExecutorService PREVIEW_PAINTER =
@@ -74,29 +93,90 @@ public final class CustomSky extends Module {
         Skies.turning = turning.value;
         Skies.moonPhase = (int) Math.floorMod(p.worldDay() - 1, 8L);
         Skies.day = p.worldDay();
-        Skies.loader = name -> load(p, name);
-        Skies.sky = sky.index;
-        // switched to another painted sky (or away from one): let the old one's pictures go
-        int art = Skies.painted();
-        if (art != shownArt) {
-            release(p, shownArt);
+        if (platform != p || Skies.loader == null) {
+            platform = p;
+            Skies.loader = name -> load(p, name);
+        }
+        int art = sky.index - Skies.OWN.length;
+        int faceSize = FACE_SIZES[detail.index];
+        if (art != shownArt || art >= 0 && faceSize != shownSize) {
+            releasePainted(p);
             shownArt = art;
+            shownSize = faceSize;
+        }
+        if (art < 0) {
+            Skies.sky = sky.index;
+            return;
+        }
+        if (preparePainted(p, art, faceSize)) {
+            Skies.paintedParts = paintedTextures;
+            Skies.sky = sky.index;
         }
     }
 
-    private int shownArt = -1;
-
-    /** Frees a painted sky's pictures (they're big): they're loaded again from disk if it's picked again. */
-    private void release(Platform p, int art) {
-        if (art < 0) {
-            return;
+    /** Keeps Minecraft's own sky visible until every part is ready. Uploads one texture per tick. */
+    private boolean preparePainted(Platform p, int art, int faceSize) {
+        if (paintFailed) {
+            return false;
         }
-        for (int f = 0; f <= SkyArt.FEATURE; f++) {
-            String id = loaded.remove("painted:" + art + ":" + f);
-            if (id != null) {
-                p.unloadImage(id);
+        if (paintJob == null) {
+            paintedTextures = new String[SkyArt.FEATURE + 1];
+            Path folder = p.configFile().resolveSibling("peregrine-sky").resolve("faces-" + faceSize);
+            paintJob = SKY_PAINTER.submit(() -> {
+                SkyArt.paint(art, folder, faceSize);
+                return folder;
+            });
+            return false;
+        }
+        if (paintedDirectory == null) {
+            if (!paintJob.isDone()) {
+                return false;
+            }
+            try {
+                paintedDirectory = paintJob.get();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                paintFailed = true;
+                return false;
+            } catch (ExecutionException e) {
+                System.err.println("[DART Client] Couldn't paint the sky: " + e.getCause());
+                paintFailed = true;
+                return false;
             }
         }
+        while (nextPart <= SkyArt.FEATURE && !SkyArt.hasPart(art, nextPart)) {
+            nextPart++;
+        }
+        if (nextPart > SkyArt.FEATURE) {
+            return true;
+        }
+        String id = p.loadImage(paintedDirectory.resolve(SkyArt.fileName(art, nextPart)));
+        if (id == null) {
+            paintFailed = true;
+            return false;
+        }
+        paintedTextures[nextPart++] = id;
+        return false;
+    }
+
+    private void releasePainted(Platform p) {
+        Skies.sky = -1;
+        Skies.paintedParts = null;
+        if (paintJob != null) {
+            paintJob.cancel(false);
+        }
+        if (paintedTextures != null && p != null) {
+            for (String id : paintedTextures) {
+                if (id != null) {
+                    p.unloadImage(id);
+                }
+            }
+        }
+        paintJob = null;
+        paintedTextures = null;
+        paintedDirectory = null;
+        nextPart = 0;
+        paintFailed = false;
     }
 
     @Override
@@ -106,58 +186,14 @@ public final class CustomSky extends Module {
 
     @Override
     protected void onDisable() {
-        Skies.sky = -1;
-        Platform p = net.peregrine.client.core.Peregrine.get().platform();
-        if (p != null) {
-            release(p, shownArt);
-        }
+        releasePainted(platform);
         shownArt = -1;
-    }
-
-    /** Painted skies being painted in the background, and ones that failed. */
-    private static final java.util.Set<Integer> painting = java.util.Collections.synchronizedSet(new java.util.HashSet<Integer>());
-    private static final java.util.Set<Integer> failed = java.util.Collections.synchronizedSet(new java.util.HashSet<Integer>());
-    private static final int FACE = 1536;
-
-    /** A face of a painted sky: loaded once it's on disk, otherwise painted in the background first (null until then). */
-    private String painted(final Platform p, String name) {
-        String[] part = name.split(":");
-        final int art = Integer.parseInt(part[1]);
-        int face = Integer.parseInt(part[2]);
-        final Path dir = p.configFile().resolveSibling("peregrine-sky");
-        Path f = dir.resolve(SkyArt.fileName(art, face));
-        if (Files.exists(f) && !painting.contains(art)) {
-            String id = p.loadImage(f);
-            if (id != null) {
-                loaded.put(name, id);
-            }
-            return id;
-        }
-        if (!failed.contains(art) && painting.add(art)) {
-            Thread t = new Thread(() -> {   // paints a few faces at once on its own helpers
-                try {
-                    SkyArt.paint(art, dir, FACE);
-                } catch (Throwable e) {
-                    failed.add(art);
-                    System.err.println("[DART Client] couldn't paint the sky: " + e);
-                } finally {
-                    painting.remove(art);
-                }
-            }, "DART Client sky painter");
-            t.setDaemon(true);
-            t.setPriority(Thread.MIN_PRIORITY);
-            t.start();
-        }
-        return null;
     }
 
     /** A sky picture as a texture, loaded from DART Client's own files (never a resource pack's). */
     private String load(Platform p, String name) {
         if (loaded.containsKey(name)) {
             return loaded.get(name);
-        }
-        if (name.startsWith("painted:")) {
-            return painted(p, name);
         }
         String id = null;
         try (InputStream in = CustomSky.class.getResourceAsStream("/assets/peregrine-client/textures/sky/" + name)) {

@@ -1,5 +1,10 @@
 package net.peregrine.client.core.fx;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
 /**
  * DART Client's own glowing particles (hit sparks, kill bursts, souls, motes). A fixed pool of
  * plain arrays, moved and drawn once a frame: no objects are made while you play, and when the
@@ -27,7 +32,15 @@ final class Particles {
     /** The ground given to particles started from now on (NaN: none). */
     double nextFloor = Double.NaN;
     final String[] tex = new String[MAX];
+    private final Bucket[] material = new Bucket[MAX];
+    private final int[] links = new int[MAX];
+    private final Map<String, Bucket> materials = new HashMap<>();
+    private final List<Bucket> visibleMaterials = new ArrayList<>();
     int count;
+
+    private static final class Bucket {
+        int first = -1, last;
+    }
 
     int add(String t, double px, double py, double pz, double dx, double dy, double dz, float lf, float sz, int c, int k) {
         if (count >= MAX) {
@@ -46,15 +59,18 @@ final class Particles {
         argb[i] = c;
         kind[i] = k;
         tex[i] = t;
+        material[i] = materials.computeIfAbsent(t, ignored -> new Bucket());
         rot[i] = Fx.rnd() * 6.283f;
         floor[i] = nextFloor;
         return i;
     }
 
-    private final String[] texs = new String[16];
-
     void step(Fx.Frame f) {
+        if (count == 0) {
+            return;
+        }
         float dt = f.dt;
+        double spinCos = Math.cos(4 * dt), spinSin = Math.sin(4 * dt);
         int i = 0;
         while (i < count) {
             age[i] += dt;
@@ -88,8 +104,7 @@ final class Particles {
                 }
                 case SPIN: {
                     // turn the sideways speed round the vertical
-                    double c = Math.cos(4 * dt), s = Math.sin(4 * dt);
-                    double nx = vx[i] * c - vz[i] * s, nz = vx[i] * s + vz[i] * c;
+                    double nx = vx[i] * spinCos - vz[i] * spinSin, nz = vx[i] * spinSin + vz[i] * spinCos;
                     vx[i] = nx;
                     vz[i] = nz;
                     break;
@@ -103,28 +118,26 @@ final class Particles {
             x[i] += vx[i] * dt;
             y[i] += vy[i] * dt;
             z[i] += vz[i] * dt;
+            // Link particles by texture as they are updated. Their additive draws can share a batch.
+            Bucket bucket = material[i];
+            if (bucket.first < 0) {
+                bucket.first = i;
+                visibleMaterials.add(bucket);
+            } else {
+                links[bucket.last] = i;
+            }
+            links[i] = -1;
+            bucket.last = i;
             i++;
         }
-        // drawn a picture at a time, so each kind of particle is one batch for the game to draw
-        int nt = 0;
-        for (int k = 0; k < count; k++) {
-            int j = 0;
-            while (j < nt && !texs[j].equals(tex[k])) {
-                j++;
+        for (int j = 0; j < visibleMaterials.size(); j++) {
+            Bucket bucket = visibleMaterials.get(j);
+            for (int k = bucket.first; k >= 0; k = links[k]) {
+                draw(f, k);
             }
-            if (j == nt && nt < texs.length) {
-                texs[nt++] = tex[k];
-            }
+            bucket.first = -1;
         }
-        for (int j = 0; j < nt; j++) {
-            String t0 = texs[j];
-            for (int k = 0; k < count; k++) {
-                if (tex[k].equals(t0)) {
-                    draw(f, k);
-                }
-            }
-            texs[j] = null;
-        }
+        visibleMaterials.clear();
     }
 
     private void draw(Fx.Frame f, int i) {
@@ -176,8 +189,10 @@ final class Particles {
             argb[i] = argb[last];
             kind[i] = kind[last];
             tex[i] = tex[last];
+            material[i] = material[last];
             floor[i] = floor[last];
         }
         tex[last] = null;
+        material[last] = null;
     }
 }

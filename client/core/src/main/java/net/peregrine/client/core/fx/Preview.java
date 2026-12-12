@@ -25,9 +25,8 @@ public final class Preview {
         int gy = floor(y, h);
         // the glow behind the figure
         int lightW = Math.min(w - 4, h * 2);
-        d.texture(Fx.GLOW, x + (w - lightW) / 2, y + 2, lightW, h - 4, 0, 0, 1, 1, Fx.rgba(tint, 0.16f));
+        d.texture(Fx.GLOW, x + (w - lightW) / 2, y + 2, lightW, h - 4, 0, 0, 1, 1, Fx.rgba(tint, 0.08f));
         d.rect(x + 10, gy, w - 20, 1, 0x22FFFFFF);
-        d.rect(x + w / 2, gy - 2, 1, 5, 0x42FFFFFF);
         d.roundOutline(x, y, w, h, 4, 0xFF343434);
     }
 

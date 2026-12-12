@@ -19,8 +19,8 @@ public final class Trail extends FxModule {
     public static final String[] STYLES = {"Ribbon", "Sparkles", "Ribbon and sparkles", "Embers"};
     public final ChoiceSetting style = add(new ChoiceSetting("style", "Style", 0, STYLES));
     public final ColorSetting color = add(new ColorSetting("color", "Color", 0xFF66D9FF, false));
-    public final SliderSetting length = add(new SliderSetting("length", "Length", 0.3f, 3f, 0.1f, 1.2f, "%.1f s"));
-    public final SliderSetting width = add(new SliderSetting("width", "Width", 0.1f, 1f, 0.05f, 0.35f, "%.2f"));
+    public final SliderSetting length = add(new SliderSetting("length", "Length", 0.3f, 3f, 0.1f, 0.9f, "%.1f s"));
+    public final SliderSetting width = add(new SliderSetting("width", "Width", 0.1f, 1f, 0.05f, 0.3f, "%.2f"));
     public final ChoiceSetting height = add(new ChoiceSetting("height", "Height", 1, "Feet", "Waist", "Chest"));
 
     private final Track mine = new Track();
@@ -56,13 +56,14 @@ public final class Trail extends FxModule {
         private final int[] bc = new int[MAX];
         // the same, smoothed (a point added between each pair, on a curve through its neighbours)
         private final double[] sx = new double[MAX * 2], sy = new double[MAX * 2], sz = new double[MAX * 2];
-        private final float[] sw = new float[MAX * 2], gw = new float[MAX * 2];
-        private final int[] sc = new int[MAX * 2], gc = new int[MAX * 2];
+        private final float[] sw = new float[MAX * 2];
+        private final int[] sc = new int[MAX * 2];
         private double sparkDue, lastX, lastZ, lastY;
         public double seen;
 
         public void clear() {
             size = 0;
+            sparkDue = 0;
         }
 
         /**
@@ -79,8 +80,12 @@ public final class Trail extends FxModule {
             lastY = y;
             lastZ = z;
             int last = (head - 1 + MAX) % MAX;
-            double moved = size == 0 ? 1 : sq(x - px[last]) + sq(y - py[last]) + sq(z - pz[last]);
-            if (moved > 0.0025) {
+            double moved = size == 0 ? 0 : sq(x - px[last]) + sq(y - py[last]) + sq(z - pz[last]);
+            if (moved > 64 || f.time < at[last]) {
+                clear();
+            }
+            // Sample movement at a fixed rate. The live tip still follows the player each frame.
+            if (size == 0 || moved > 0.0025 && f.time - at[last] >= 1.0 / 30.0) {
                 px[head] = x;
                 py[head] = y;
                 pz[head] = z;
@@ -122,15 +127,9 @@ public final class Trail extends FxModule {
             if (ribbon && n >= 3) {
                 int m = smooth(n);
                 Fx.ribbon(Fx.TRAIL, sx, sy, sz, sw, sc, m);
-                // a soft, wider glow under the bright core
-                for (int i = 0; i < m; i++) {
-                    gw[i] = sw[i] * 2.6f;
-                    gc[i] = Fx.alpha(sc[i], 0.3f);
-                }
-                Fx.ribbon(Fx.GLOW, sx, sy, sz, gw, gc, m);
             }
             if (styleIndex >= 1 && move && f.time >= sparkDue) {
-                sparkDue = f.time + (styleIndex == 3 ? 0.03 : 0.025);
+                sparkDue = f.time + (styleIndex == 3 ? 0.065 : 0.075);
                 float r = w * 0.6f;
                 int c = col(color, rgb, Fx.rnd());
                 if (styleIndex == 3) {
@@ -200,7 +199,7 @@ public final class Trail extends FxModule {
         float gy = Preview.floor(by, h), cx = bx + w / 2f;
         float rx = w * 0.3f, ry = h * 0.12f, ph = h * 0.5f;
         float lift = height.index == 0 ? 0.04f : height.index == 1 ? 0.5f : 0.72f;
-        int n = 40;
+        int n = 28;
         float span = length.value * 1.6f;
         float px = 0, py = 0;
         for (int i = n; i >= 0; i--) {
@@ -215,8 +214,6 @@ public final class Trail extends FxModule {
                     if (len > 0.1f) {
                         Preview.sprite(d, Fx.TRAIL, (px + x1) / 2, (py + y1) / 2, len + 1, wd, (float) Math.atan2(dy, dx),
                                 Fx.rgba(color.value(k * 0.5), al));
-                        Preview.sprite(d, Fx.GLOW, (px + x1) / 2, (py + y1) / 2, len + wd, wd * 2.6f, (float) Math.atan2(dy, dx),
-                                Fx.rgba(color.value(k * 0.5), al * 0.3f));
                     }
                 }
                 if (style.index >= 1 && i % 5 == 0) {

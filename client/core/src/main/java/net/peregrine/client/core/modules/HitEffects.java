@@ -16,8 +16,8 @@ public final class HitEffects extends FxModule {
     public final ChoiceSetting style = add(new ChoiceSetting("style", "Style", 0, "Sparks", "Stars", "Hearts", "Pixels", "Slash"));
     public final ColorSetting color = add(new ColorSetting("color", "Color", 0xFFFFD27A, false));
     public final ColorSetting critColor = add(new ColorSetting("crit_color", "Critical hit color", 0xFFFF5A5A, false));
-    public final SliderSetting amount = add(new SliderSetting("amount", "Amount", 2f, 30f, 1f, 10f, "%.0f"));
-    public final SliderSetting size = add(new SliderSetting("size", "Size", 0.5f, 2f, 0.1f, 1f, "%.1fx"));
+    public final SliderSetting amount = add(new SliderSetting("amount", "Amount", 2f, 30f, 1f, 7f, "%.0f"));
+    public final SliderSetting size = add(new SliderSetting("size", "Size", 0.5f, 2f, 0.1f, 0.8f, "%.1fx"));
     public final BoolSetting numbers = add(new BoolSetting("numbers", "Damage numbers", true));
 
     private static final int MAX = 16;
@@ -37,13 +37,12 @@ public final class HitEffects extends FxModule {
 
     @Override
     public void hit(Fx.Frame f, double x, double y, double z, boolean crit) {
-        int n = Math.round(amount.value * (crit ? 1.8f : 1f));
-        float k = size.value * (crit ? 1.3f : 1f);
+        int n = Math.round(amount.value * (crit ? 1.4f : 1f));
+        float k = size.value * (crit ? 1.15f : 1f);
         int base = crit ? critColor.value(0) : color.value(0);
         if (style.index == 4) {
             // a quick slash of light across the target (each at its own angle), and a few sparks
-            Fx.spawn(Fx.SLASH, x, y, z, 0, 0, 0, 0.22f, 1.6f * k, 0xFF000000 | base, 0);
-            Fx.spawn(Fx.GLOW, x, y, z, 0, 0, 0, 0.18f, 0.9f * k, 0xFF000000 | base, 0);
+            Fx.spawn(Fx.SLASH, x, y, z, 0, 0, 0, 0.16f, 1.25f * k, Fx.rgba(base, 0.88f), 0);
             n = Math.max(2, n / 3);
         }
         String tex = style.index == 1 ? Fx.STAR : style.index == 2 ? Fx.HEART : style.index == 3 ? Fx.PIXEL : Fx.SPARK;
@@ -52,19 +51,18 @@ public final class HitEffects extends FxModule {
             double sp = (style.index == 2 ? 1.0 : 2.4) * (0.5 + Fx.rnd()) * k;
             int c = 0xFF000000 | (color.chroma && !crit ? color.value(Fx.rnd()) : Fx.mix(base, 0xFFFFFF, Fx.rnd() * 0.35f));
             Fx.spawn(tex, x, y, z, Math.cos(a) * sp, up * sp * (style.index == 2 ? 0.8 : 1), Math.sin(a) * sp,
-                    0.4f + Fx.rnd() * 0.35f, (style.index == 2 ? 0.3f : style.index == 3 ? 0.16f : 0.26f) * k * (0.7f + Fx.rnd() * 0.6f), c,
+                    0.28f + Fx.rnd() * 0.30f, (style.index == 2 ? 0.27f : style.index == 3 ? 0.14f : 0.21f) * k * (0.7f + Fx.rnd() * 0.6f), c,
                     style.index == 2 ? 2 : 1);
         }
-        // an impact ring bursting out from the hit, facing you
-        rx[ring] = x;
-        ry[ring] = y;
-        rz[ring] = z;
-        rBorn[ring] = f.time;
-        rCol[ring] = base;
-        rBig[ring] = k;
-        ring = (ring + 1) % RINGS;
-        // a soft flash at the centre
-        Fx.spawn(Fx.GLOW, x, y, z, 0, 0, 0, 0.2f, 1.1f * k, Fx.rgba(base, 0.9f), 0);
+        if (crit && style.index != 4) {
+            rx[ring] = x;
+            ry[ring] = y;
+            rz[ring] = z;
+            rBorn[ring] = f.time;
+            rCol[ring] = base;
+            rBig[ring] = k;
+            ring = (ring + 1) % RINGS;
+        }
     }
 
     @Override
@@ -91,13 +89,13 @@ public final class HitEffects extends FxModule {
             if (rBorn[i] == 0) {
                 continue;
             }
-            float t = (float) ((f.time - rBorn[i]) / 0.28);
+            float t = (float) ((f.time - rBorn[i]) / 0.22);
             if (t < 0 || t >= 1) {
                 rBorn[i] = 0;
                 continue;
             }
             float ease = 1 - (1 - t) * (1 - t);
-            Fx.sprite(Fx.RING, rx[i], ry[i], rz[i], (0.35f + 1.3f * ease) * rBig[i], 0, Fx.rgba(rCol[i], (1 - t) * 0.9f));
+            Fx.sprite(Fx.RING, rx[i], ry[i], rz[i], (0.32f + 0.85f * ease) * rBig[i], 0, Fx.rgba(rCol[i], (1 - t) * 0.7f));
         }
         if (!numbers.value) {
             return;
@@ -140,13 +138,19 @@ public final class HitEffects extends FxModule {
         Preview.figure(d, p, cx + jolt, gy, ph, 200f, t);
         float hx = cx, hy = gy - ph * 0.6f, u = ph / 1.8f;
         // impact ring
-        if (k < 0.3f) {
-            float q = k / 0.3f, e = 1 - (1 - q) * (1 - q);
-            Preview.sprite(d, Fx.RING, hx, hy, (0.35f + 1.3f * e) * u, (0.35f + 1.3f * e) * u, 0, Fx.rgba(base, (1 - q) * 0.9f));
-            Preview.sprite(d, Fx.GLOW, hx, hy, 1.1f * u * size.value, 1.1f * u * size.value, 0, Fx.rgba(base, (1 - q) * 0.7f));
+        if (style.index == 4 && k < 0.16f) {
+            float s = u * size.value * 1.25f;
+            Preview.sprite(d, Fx.SLASH, hx, hy, s, s, -0.6f, Fx.rgba(base, (1 - k / 0.16f) * 0.88f));
+        } else if (crit && k < 0.22f) {
+            float q = k / 0.22f, e = 1 - (1 - q) * (1 - q);
+            float s = (0.32f + 0.85f * e) * u * size.value * 1.15f;
+            Preview.sprite(d, Fx.RING, hx, hy, s, s, 0, Fx.rgba(base, (1 - q) * 0.7f));
         }
         // sparks
-        int n = Math.round(amount.value * (crit ? 1.8f : 1f));
+        int n = Math.round(amount.value * (crit ? 1.4f : 1f));
+        if (style.index == 4) {
+            n = Math.max(2, n / 3);
+        }
         String tex = style.index == 1 ? Fx.STAR : style.index == 2 ? Fx.HEART : style.index == 3 ? Fx.PIXEL : Fx.SPARK;
         if (k < 0.7f) {
             for (int i = 0; i < n; i++) {

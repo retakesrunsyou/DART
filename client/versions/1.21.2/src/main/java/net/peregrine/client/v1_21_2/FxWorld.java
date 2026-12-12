@@ -134,21 +134,23 @@ public final class FxWorld {
         }
         // other players nearby, for their halos and trails (DART Client players who share them)
         f.others = 0;
-        for (Player o : mc.level.players()) {
-            if (o == p || f.others >= f.oId.length) {
-                continue;
+        if (Fx.otherPlayersWanted()) {
+            for (Player o : mc.level.players()) {
+                if (o == p || f.others >= f.oId.length) {
+                    continue;
+                }
+                double ddx = o.getX() - p.getX(), ddz = o.getZ() - p.getZ();
+                if (ddx * ddx + ddz * ddz > 64 * 64) {
+                    continue;
+                }
+                int i = f.others++;
+                f.oId[i] = o.getUUID().toString().replace("-", "");
+                f.ox[i] = lerp(o.xo, o.getX(), k);
+                f.oy[i] = lerp(o.yo, o.getY(), k);
+                f.oz[i] = lerp(o.zo, o.getZ(), k);
+                f.oh[i] = o.getBbHeight();
+                f.oHidden[i] = o.isInvisible() || o.isSpectator() || !o.isAlive();
             }
-            double ddx = o.getX() - p.getX(), ddz = o.getZ() - p.getZ();
-            if (ddx * ddx + ddz * ddz > 64 * 64) {
-                continue;
-            }
-            int i = f.others++;
-            f.oId[i] = o.getUUID().toString().replace("-", "");
-            f.ox[i] = lerp(o.xo, o.getX(), k);
-            f.oy[i] = lerp(o.yo, o.getY(), k);
-            f.oz[i] = lerp(o.zo, o.getZ(), k);
-            f.oh[i] = o.getBbHeight();
-            f.oHidden[i] = o.isInvisible() || o.isSpectator() || !o.isAlive();
         }
         Out o = Fx.build();
         return o.verts > 0;

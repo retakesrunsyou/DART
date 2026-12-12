@@ -39,10 +39,10 @@ public final class EffectPresets extends Module {
 
     //                         name       main        second      halo trail jump hit kill aura target amb
     private static final Look[] LOOKS = {
-        new Look("Angel", 0xFFFFE6A8, 0xFFFFFFFF, 0, 1, 4, 1, 1, 3, 1, 3),
-        new Look("Inferno", 0xFFFF7A2E, 0xFFFFD06A, 2, 3, 3, 0, 3, 0, 2, 1),
-        new Look("Frost", 0xFF8FE3FF, 0xFFE6FBFF, 2, 2, 2, 3, 0, 2, 0, 2),
-        new Look("Void", 0xFFA45CFF, 0xFFFF6AD5, 3, 0, 1, 4, 2, 1, 3, 3),
+        new Look("Angel", 0xFFE9CFAA, 0xFFFFF0D8, 0, -1, 0, 0, -1, -1, -1, -1),
+        new Look("Inferno", 0xFFCC653B, 0xFFF5BB78, -1, 3, -1, 0, 0, -1, -1, -1),
+        new Look("Frost", 0xFF85B5CE, 0xFFE0F0F2, -1, 0, 0, 3, -1, -1, 0, -1),
+        new Look("Void", 0xFF8876AE, 0xFFD4A4BE, -1, 0, -1, 4, 2, -1, 0, -1),
     };
 
     public final ChoiceSetting look = add(new ChoiceSetting("look", "Look", 0, names()));
@@ -70,7 +70,9 @@ public final class EffectPresets extends Module {
 
     @Override
     protected void onDisable() {
-        allOff();
+        if (applied >= 0) {
+            turnOff(LOOKS[applied]);
+        }
         applied = -1;
     }
 
@@ -84,12 +86,20 @@ public final class EffectPresets extends Module {
 
     private static final String[] EFFECTS = {"halo", "trail", "jump_circles", "hit_effects", "kill_effects", "hand_aura", "target_ring", "ambience"};
 
+    private static int[] styles(Look l) {
+        return new int[] {l.halo, l.trail, l.jump, l.hit, l.kill, l.aura, l.target, l.ambience};
+    }
+
     private void use(Look l) {
         Peregrine pg = Peregrine.get();
-        int[] styles = {l.halo, l.trail, l.jump, l.hit, l.kill, l.aura, l.target, l.ambience};
+        int[] styles = styles(l);
         for (int i = 0; i < EFFECTS.length; i++) {
             Module m = pg.module(EFFECTS[i]);
             if (m == null) {
+                continue;
+            }
+            if (styles[i] < 0) {
+                m.setEnabled(false);
                 continue;
             }
             for (net.peregrine.client.core.settings.Setting s : m.settings()) {
@@ -110,11 +120,12 @@ public final class EffectPresets extends Module {
         pg.markDirty();
     }
 
-    private void allOff() {
+    private void turnOff(Look l) {
         Peregrine pg = Peregrine.get();
-        for (String id : EFFECTS) {
-            Module m = pg.module(id);
-            if (m != null && m.enabled()) {
+        int[] styles = styles(l);
+        for (int i = 0; i < EFFECTS.length; i++) {
+            Module m = pg.module(EFFECTS[i]);
+            if (styles[i] >= 0 && m != null && m.enabled()) {
                 m.setEnabled(false);
             }
         }
@@ -126,64 +137,50 @@ public final class EffectPresets extends Module {
         return true;
     }
 
-    /** The chosen look (each in turn while this is off): you with its halo, trail and jump ring, and sparks round you. */
+    /** Shows the movement and contact effects in the selected look. */
     @Override
     public void preview(Draw d, Platform p, int bx, int by, int w, int h, float t) {
-        float cycle = 3.2f;
-        float in = (t % cycle) / cycle;
-        Look l;
-        float fade;
-        if (enabled()) {
-            l = LOOKS[look.index];
-            fade = 1f;
-        } else {
-            l = LOOKS[(int) Math.floor(t / cycle) % LOOKS.length];
-            fade = Math.min(1f, Math.min(in * 6f, (1 - in) * 6f));
-        }
+        Look l = LOOKS[look.index];
         Preview.backdrop(d, bx, by, w, h, l.main);
-        float gy = Preview.floor(by, h), cx = bx + w * 0.42f, ph = h * 0.6f, u = ph / 1.8f;
-        // the look's light pooled on the floor round you
-        Preview.sprite(d, Fx.GLOW, cx, gy, Math.min(w * 0.7f, 2.4f * u), 0.6f * u, 0, Fx.rgba(l.main, 0.35f * fade));
-        // a hop, with a ring on take off and on landing
-        float hop = in * 2 % 1f;
-        float lift = (float) Math.max(0, Math.sin(hop * Math.PI)) * 0.18f * u;
-        for (int j = 0; j < 2; j++) {
-            float age = ((hop + j * 0.5f) % 1f);
-            float r = (0.3f + age * 0.9f) * u;
-            Preview.ring(d, Fx.RING, cx, gy, Math.min(r, w * 0.38f), 0.28f, Fx.rgba(l.main, (1 - age) * 0.85f * fade));
+        float gy = Preview.floor(by, h), cx = bx + w * 0.47f, ph = h * 0.6f, u = ph / 1.8f;
+        float phase = (t % 2.4f) / 2.4f;
+        float hop = Math.min(1, phase * 3);
+        float lift = l.jump < 0 ? 0 : (float) Math.sin(hop * Math.PI) * 0.16f * u;
+        if (l.jump >= 0 && hop < 1) {
+            float r = (0.28f + hop * 0.83f) * u;
+            Preview.ring(d, Fx.RING, cx, gy, r, 0.28f, Fx.rgba(l.main, (1 - hop) * 0.72f));
         }
-        // the trail behind
-        for (int i = 0; i < 10; i++) {
-            float f = i / 10f;
-            float tx = cx - 0.35f * u - f * 0.9f * u, ty = gy - 0.5f * u + (float) Math.sin(t * 3 + f * 4) * 0.05f * u;
-            if (tx < bx + 6) {
-                break;
+        if (l.trail >= 0) {
+            for (int i = 7; i >= 0; i--) {
+                float k = i / 8f;
+                float tailX = cx - u * (0.25f + k);
+                float tailY = gy - lift - u * (0.6f - 0.2f * k) + (float) Math.sin(t * 2 + k * 4) * 0.06f * u;
+                if (tailX > bx + 7) {
+                    boolean ember = l.trail == 3;
+                    Preview.sprite(d, ember ? Fx.GLOW : Fx.TRAIL, tailX, tailY, (ember ? 0.12f : 0.18f) * u,
+                            (0.05f + (1 - k) * 0.08f) * u, ember ? 0 : -0.12f,
+                            Fx.rgba(l.main, (1 - k) * 0.72f));
+                }
             }
-            Preview.sprite(d, Fx.GLOW, tx, ty, 0.34f * u * (1 - f), 0.34f * u * (1 - f), 0, Fx.rgba(l.main, (1 - f) * 0.95f * fade));
         }
-        Preview.figure(d, p, cx, gy - lift, ph, 30f * (float) Math.sin(t * 0.5), t);
-        // the halo
-        float top = gy - lift - ph;
-        Preview.sprite(d, Fx.GLOW, cx, top - 0.12f * u, 0.9f * u, 0.4f * u, 0, Fx.rgba(l.main, 0.5f * fade));
-        Preview.ring(d, Fx.RING, cx, top - 0.12f * u, 0.3f * u, 0.3f, Fx.rgba(l.main, fade));
-        Preview.ring(d, Fx.RING, cx, top - 0.12f * u, 0.3f * u, 0.3f, Fx.rgba(l.second, 0.6f * fade));
-        // sparks drifting up round you
-        for (int i = 0; i < 9; i++) {
-            float life = (t * 0.4f + Preview.r(i)) % 1f;
-            float sx = cx + (Preview.r(i + 20) - 0.5f) * 1.6f * u, sy = gy - life * ph * 1.1f;
-            if (sy < by + 4) {
-                continue;
+        Preview.figure(d, p, cx, gy - lift, ph, -22 + 10f * (float) Math.sin(t * 0.7), t);
+        if (l.halo >= 0) {
+            Preview.ring(d, Fx.RING, cx, gy - lift - ph - 0.13f * u, 0.32f * u, 0.32f, Fx.rgba(l.main, 0.9f));
+        }
+        float impact = (phase - 0.47f) * 5f;
+        if (impact >= 0 && impact < 1) {
+            float x = Math.min(bx + w - 14, cx + 0.73f * u), y = gy - 0.90f * u;
+            if (l.hit == 4) {
+                float s = 0.95f * u;
+                Preview.sprite(d, Fx.SLASH, x, y, s, s, -0.55f, Fx.rgba(l.second, 1 - impact));
+            } else {
+                for (int i = 0; i < 5; i++) {
+                    float a = 0.6f + i * 1.16f, r = impact * 0.48f * u;
+                    Preview.sprite(d, l.hit == 3 ? Fx.PIXEL : Fx.SPARK,
+                            x + (float) Math.cos(a) * r, y + (float) Math.sin(a) * r,
+                            0.17f * u, 0.07f * u, a, Fx.rgba(l.second, (1 - impact) * 0.85f));
+                }
             }
-            Preview.sprite(d, Fx.STAR, sx, sy, 0.12f * u, 0.12f * u, t + i, Fx.rgba(i % 2 == 0 ? l.main : l.second,
-                    (float) Math.sin(life * Math.PI) * 0.9f * fade));
-        }
-        // the look's name and colors on the right
-        int tx = bx + Math.round(w * 0.66f);
-        int ty = by + h / 2 - 8;
-        if (tx + d.width(l.name) < bx + w - 4) {
-            d.text(l.name, tx, ty, Fx.rgba(0xFFFFFF, fade), true);
-            d.rect(tx, ty + 12, 14, 4, (l.main & 0xFFFFFF) | (Math.round(255 * fade) << 24));
-            d.rect(tx + 16, ty + 12, 14, 4, (l.second & 0xFFFFFF) | (Math.round(255 * fade) << 24));
         }
     }
 }

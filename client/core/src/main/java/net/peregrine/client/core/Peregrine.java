@@ -599,6 +599,7 @@ public final class Peregrine {
         }
         if (platform.inWorld()) {
             rememberServer();
+            net.peregrine.client.core.fx.SharedFx.tick();
             for (Module m : modules) {
                 if (m.enabled() && platform.supports(m.id)) {
                     m.tick(platform);

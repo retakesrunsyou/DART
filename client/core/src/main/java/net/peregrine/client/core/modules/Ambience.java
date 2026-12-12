@@ -14,13 +14,13 @@ public final class Ambience extends FxModule {
 
     public final ChoiceSetting style = add(new ChoiceSetting("style", "Style", 0, "Fireflies", "Embers", "Snow", "Stardust"));
     public final ColorSetting color = add(new ColorSetting("color", "Color", 0xFFC8FF6A, false));
-    public final SliderSetting amount = add(new SliderSetting("amount", "Amount", 10f, 150f, 5f, 50f, "%.0f"));
+    public final SliderSetting amount = add(new SliderSetting("amount", "Amount", 10f, 150f, 5f, 25f, "%.0f"));
     public final SliderSetting radius = add(new SliderSetting("radius", "Spread", 4f, 16f, 1f, 8f, "%.0f blocks"));
 
     private static final int MAX = 150;
     private final double[] x = new double[MAX], y = new double[MAX], z = new double[MAX];
     private final float[] phase = new float[MAX];
-    private boolean placed;
+    private int placed;
     private int lastStyle = -1;
 
     public Ambience() {
@@ -45,13 +45,14 @@ public final class Ambience extends FxModule {
     @Override
     public void draw(Fx.Frame f) {
         int n = Math.min(MAX, Math.round(amount.value));
-        if (!placed || lastStyle != style.index) {
-            for (int i = 0; i < MAX; i++) {
-                place(f, i, true);
-            }
-            placed = true;
+        if (lastStyle != style.index) {
+            placed = 0;
             lastStyle = style.index;
         }
+        for (int i = placed; i < n; i++) {
+            place(f, i, true);
+        }
+        placed = n;
         float r = radius.value;
         double t = f.time;
         float dt = f.dt;
@@ -115,7 +116,7 @@ public final class Ambience extends FxModule {
 
     @Override
     protected void onEnable() {
-        placed = false;
+        placed = 0;
     }
 
     @Override

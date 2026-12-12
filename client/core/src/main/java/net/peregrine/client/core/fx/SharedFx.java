@@ -55,16 +55,22 @@ public final class SharedFx {
 
     private static String sent;
     private static String pending;
-    private static double changedAt;
+    private static long changedAt;
+    private static long nextCheck;
 
-    /** Called every frame: when your code has settled on something new for a few seconds, it's shared. */
-    static void tick(Fx.Frame f) {
+    /** A setting is shared once it has settled for a few seconds. */
+    public static void tick() {
+        long time = System.nanoTime();
+        if (nextCheck != 0 && time - nextCheck < 0) {
+            return;
+        }
+        nextCheck = time + 500_000_000L;
         String now = mine();
         if (!now.equals(pending)) {
             pending = now;
-            changedAt = f.time;
+            changedAt = time;
         }
-        if (!now.equals(sent) && f.time - changedAt > 4) {
+        if (!now.equals(sent) && time - changedAt > 4_000_000_000L) {
             sent = now;
             net.peregrine.client.core.modules.Cosmetics.announceEffects();
         }
