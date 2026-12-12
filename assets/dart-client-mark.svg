@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="DART Client">
-  <rect width="256" height="256" rx="58" fill="#15161a"/>
-  <path d="M48 49h89c48 0 79 31 79 79s-31 79-79 79H48V49zm46 39v80h39c24 0 38-15 38-40s-14-40-38-40H94z" fill="#f6f7f8"/>
-  <path d="M147 128l63-28-20 34 26 13-61 14 17-20-25-13z" fill="#8de3d2"/>
+  <rect width="256" height="256" rx="48" fill="#111316"/>
+  <path d="M38 38h81c52 0 85 35 85 90s-33 90-85 90H38V38zm46 42v96h32c27 0 42-17 42-48s-15-48-42-48H84z" fill="#f3f5f6"/>
+  <path d="M155 112h75l-23 22h32l-69 34 18-28h-33z" fill="#79dfca"/>
 </svg>
