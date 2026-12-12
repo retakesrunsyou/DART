@@ -1,6 +1,6 @@
 package net.peregrine.client.core;
 
-/** DART Client's colors, matching the launcher's Dusk theme. 0xAARRGGBB. */
+/** DART Client's Graphite colors. 0xAARRGGBB. */
 public final class Theme {
 
     public static final int AMBER = 0xFFE8A33D;
@@ -16,9 +16,9 @@ public final class Theme {
     public static final int FIELD = 0xB00C0C0C;        // text box background
     public static final int BORDER = 0xFF343434;
     public static final int HAIRLINE = 0x24FFFFFF;     // subtle dividers inside the window
-    public static final int TEXT = 0xFFF2F2F2;
-    public static final int MUTED = 0xFFA0A0A0;
-    public static final int FAINT = 0xFF6E6E6E;
+    public static final int TEXT = 0xFFF2F1EE;
+    public static final int MUTED = 0xFFB3B1AE;
+    public static final int FAINT = 0xFF8D8B88;
     public static final int GOOD = 0xFF7BC47F;
     public static final int OK = 0xFFD9C25A;
     public static final int BAD = 0xFFE07A7A;

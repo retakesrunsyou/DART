@@ -2,11 +2,11 @@ package net.peregrine.client.core;
 
 /** The surfaces and controls shared by the in-game menu and its pages. */
 final class MenuStyle {
-    static final int WINDOW = 0xFA171717;
-    static final int FIELD = 0xFF101217;
-    static final int BORDER = 0xFF383838;
-    static final int ROW = 0xFF212121;
-    static final int ROW_HOVER = 0xFF2B2B2B;
+    static final int WINDOW = 0xFC191919;
+    static final int FIELD = 0xFF131313;
+    static final int BORDER = 0xFF393939;
+    static final int ROW = 0xFF232323;
+    static final int ROW_HOVER = 0xFF303030;
 
     private MenuStyle() {
     }
@@ -22,9 +22,9 @@ final class MenuStyle {
 
     static void button(Draw d, int x, int y, int w, int h, boolean primary, float hover, int accent, boolean pressed) {
         if (primary) {
-            flat(d, x, y, w, h, accent, Theme.mix(accent, 0xFFFFFFFF, 0.14f), accent, hover, pressed);
+            flat(d, x, y, w, h, accent, Theme.mix(accent, 0xFFABAAA7, 0.24f), accent, hover, pressed);
         } else {
-            flat(d, x, y, w, h, 0xF01E1E1E, 0xF02C2C2C, 0x26FFFFFF, hover, pressed);
+            flat(d, x, y, w, h, ROW, ROW_HOVER, BORDER, hover, pressed);
         }
     }
 
@@ -48,10 +48,24 @@ final class MenuStyle {
     }
 
     static void toggle(Draw d, int x, int y, int w, int h, float on, int accent, boolean hover) {
-        int track = Theme.mix(hover ? 0xFF4C5564 : 0xFF3A414D, accent, on);
-        d.roundRect(x, y, w, h, 3, track);
+        int track = Theme.mix(hover ? 0xFF535353 : 0xFF3A3A3A, accent, on);
+        d.roundRect(x, y, w, h, h / 2, track);
         int knob = h - 4;
         int kx = x + 2 + Math.round(on * (w - h));
-        d.roundRect(kx, y + 2, knob, knob, 2, Theme.mix(0xFFF1F2F5, Theme.onColor(accent), on));
+        d.roundRect(kx, y + 2, knob, knob, knob / 2, Theme.mix(0xFFD2D0CD, Theme.onColor(accent), on));
+    }
+
+    static void slider(Draw d, int x, int y, int w, float fraction, int accent, boolean focused) {
+        int fill = Math.round(Math.max(0f, Math.min(1f, fraction)) * w);
+        d.roundRect(x, y - 1, w, 3, 1, BORDER);
+        if (fill > 0) {
+            d.roundRect(x, y - 1, fill, 3, 1, accent);
+        }
+        int cx = x + fill;
+        if (focused) {
+            d.roundOutline(cx - 6, y - 6, 13, 13, 6, Theme.withAlpha(accent, 0x80));
+        }
+        d.roundRect(cx - 4, y - 4, 9, 9, 4, 0xFF131313);
+        d.roundRect(cx - 3, y - 3, 7, 7, 3, Theme.TEXT);
     }
 }

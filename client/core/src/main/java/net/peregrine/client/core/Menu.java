@@ -1604,10 +1604,13 @@ public final class Menu {
 
         if (preview) {
             // a small live look at what this does, with its settings as they are now
-            try {
-                m.preview(d, p, x, y, w - 4, PREVIEW_H, (System.currentTimeMillis() % 1_000_000L) / 1000f);
-            } catch (RuntimeException ex) {
-                // a preview going wrong never takes the menu with it
+            if (y + PREVIEW_H > top && y < top + viewH) {
+                try {
+                    float previewTime = pc.animations() ? (now % 1_000_000L) / 1000f : 0f;
+                    m.preview(d, p, x, y, w - 4, PREVIEW_H, previewTime);
+                } catch (RuntimeException ex) {
+                    // Keep settings accessible if their preview can't draw.
+                }
             }
             y += PREVIEW_H + 8;
         }
@@ -1662,18 +1665,12 @@ public final class Menu {
                 String val = sl.text();
                 int vw = Math.max(42, Math.max(d.width(val),
                         Math.max(d.width(sl.textAt(sl.min)), d.width(sl.textAt(sl.max)))) + 8);
-                d.roundRect(right - vw, y + 4, vw, 15, 3, Theme.FIELD);
+                MenuStyle.panel(d, right - vw, y + 4, vw, 15, MenuStyle.FIELD);
                 d.text(val, right - (vw + d.width(val)) / 2, y + 7, Theme.TEXT, false);
                 int tw = Math.max(40, Math.min(110, w - 16 - w / 2 - vw));
                 int tx = right - vw - 8 - tw;
                 boolean active = draggingSlider == sl;
-                int fill = Math.round(sl.fraction() * tw);
-                d.roundRect(tx, y + 10, tw, 3, 1, 0xFF42444C);
-                if (fill > 0) d.roundRect(tx, y + 10, fill, 3, 1, a);
-                int cx = tx + fill;
-                if (active || rh) d.roundRect(cx - 6, y + 5, 13, 13, 6, Theme.withAlpha(a, 0x35));
-                d.roundRect(cx - 4, y + 7, 9, 9, 4, 0xFF101116);
-                d.roundRect(cx - 3, y + 8, 7, 7, 3, 0xFFF8F9FB);
+                MenuStyle.slider(d, tx, y + 11, tw, sl.fraction(), a, active || rh);
                 hit(id, tx - 3, y + 2, tw + 6, SET_H - 4, st);
                 sliderTrack.put(sl, new int[] {tx, tw});
             } else if (st instanceof TextSetting) {
@@ -1793,16 +1790,16 @@ public final class Menu {
             } else if (st instanceof ChoiceSetting || st instanceof ActionSetting) {
                 boolean action = st instanceof ActionSetting;
                 String val = action ? ((ActionSetting) st).button() : ((ChoiceSetting) st).text();
-                int pw2 = d.width(val) + (action ? 14 : 22);
+                int pw2 = Math.min(Math.max(52, w / 2 - 6), Math.max(58, d.width(val) + (action ? 14 : 22)));
                 int bx = right - pw2;
                 boolean ph2 = inView && in(mx, my, bx, y + 3, pw2, 16) && dropdown == null;
                 boolean open = !action && dropdown == st;
                 d.roundRect(bx, y + 3, pw2, 16, action ? Theme.withAlpha(a, ph2 ? 0xFF : 0x2A)
-                        : ph2 || open ? Theme.ROW_HOVER : Theme.FIELD);
+                        : ph2 || open ? MenuStyle.ROW_HOVER : MenuStyle.FIELD);
                 d.roundOutline(bx, y + 3, pw2, 16, action ? Theme.withAlpha(a, 0xA0)
                         : ph2 || open ? Theme.withAlpha(a, 0xC0) : Theme.HAIRLINE);
                 int tc = action ? (ph2 ? 0xFF15171C : Theme.withAlpha(a, 0xFF)) : Theme.TEXT;
-                d.text(val, bx + 7, y + 7, tc, false);
+                d.text(d.trim(val, pw2 - (action ? 14 : 22)), bx + 7, y + 7, tc, false);
                 if (!action) {  // a small arrow: opens the list of options
                     arrowDown(d, bx + pw2 - 11, y + 9, ph2 || open ? a : Theme.FAINT);
                 }
@@ -2251,6 +2248,7 @@ public final class Menu {
     private ChoiceSetting dropdown;
     private int ddAnchorX, ddAnchorY, ddAnchorW, ddAnchorH;
     private int ddHover = -1, ddScroll;
+    private int ddMouseX, ddMouseY;
     private long ddOpenedAt;
     /** Where the open list was drawn: x, y, w, row height, first shown option, rows shown. */
     private final int[] ddBox = new int[6];
@@ -2267,6 +2265,7 @@ public final class Menu {
         ddAnchorW = h.w;
         ddAnchorH = h.h;
         ddHover = cs.index;
+        ddMouseX = ddMouseY = Integer.MIN_VALUE;
         ddScroll = 0;
         ddOpenedAt = System.currentTimeMillis();
     }
@@ -2293,7 +2292,7 @@ public final class Menu {
         // keep the chosen option in view when the list scrolls
         int maxScroll = cs.options.length - shown;
         ddScroll = Math.max(0, Math.min(maxScroll, ddScroll));
-        float t = Math.min(1f, (System.currentTimeMillis() - ddOpenedAt) / 110f);
+        float t = pc.animations() ? Math.min(1f, (System.currentTimeMillis() - ddOpenedAt) / 110f) : 1f;
         int drop = Math.round((1f - t) * 4);
         y += below == y ? -drop : drop;
         ddBox[0] = x;
@@ -2306,9 +2305,11 @@ public final class Menu {
         f.roundRect(x, y, w, h, 3, MenuStyle.WINDOW);
         f.roundOutline(x, y, w, h, 3, MenuStyle.BORDER);
         int hoverRow = in(mx, my, x, y + 2, w, shown * DD_ROW) ? (my - y - 2) / DD_ROW + ddScroll : -1;
-        if (hoverRow >= 0) {
+        if (hoverRow >= 0 && (mx != ddMouseX || my != ddMouseY)) {
             ddHover = hoverRow;
         }
+        ddMouseX = mx;
+        ddMouseY = my;
         for (int r = 0; r < shown; r++) {
             int i = r + ddScroll;
             int ry = y + 2 + r * DD_ROW;
@@ -2318,14 +2319,8 @@ public final class Menu {
             } else if (chosen) {
                 f.roundRect(x + 2, ry, w - 4, DD_ROW, 4, Theme.withAlpha(a, 0x28));
             }
-            if (chosen) {   // a tick
-                int cx = x + 7, cy = ry + 8;
-                for (int j = 0; j < 3; j++) {
-                    f.rect(cx + j, cy - 1 + j, 1, 2, a);
-                }
-                for (int j = 0; j < 5; j++) {
-                    f.rect(cx + 3 + j, cy + 1 - j, 1, 2, a);
-                }
+            if (chosen) {
+                MenuIcons.draw(f, "check", x + 6, ry + (DD_ROW - 9) / 2, a);
             }
             f.text(f.trim(cs.options[i], w - 26), x + 20, ry + 4, chosen ? Theme.TEXT : hover ? Theme.TEXT : Theme.MUTED, false);
         }

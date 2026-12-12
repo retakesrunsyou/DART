@@ -8,9 +8,8 @@ from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPainterPath, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
 THEMES = {
-    # Light: neutral greys with hairline borders and a white accent (the default; the client uses the same).
-    "light": dict(bg="#121212", surface="#1a1a1a", raised="#242424", border="#2f2f2f",
-                  text="#f4f4f4", muted="#a6a6a6", faint="#737373", danger="#ff6b6b"),
+    "light": dict(bg="#121212", surface="#191919", raised="#242424", border="#363636",
+                  text="#f2f1ee", muted="#b3b1ae", faint="#8d8b88", danger="#ee8a86"),
     # Dusk: slate blue-grey, like the sky a falcon hunts in.
     "dusk": dict(bg="#171a21", surface="#1f232c", raised="#272c37", border="#323846",
                  text="#edeef2", muted="#959bab", faint="#646b7b", danger="#e5676b"),
@@ -19,7 +18,7 @@ THEMES = {
     "day": dict(bg="#eef0f4", surface="#ffffff", raised="#f4f5f8", border="#d8dce4",
                   text="#1a1d24", muted="#5d6474", faint="#9298a6", danger="#c9454a"),
 }
-THEME_NAMES = {"light": "Light", "dusk": "Dusk", "midnight": "Midnight", "day": "Day"}
+THEME_NAMES = {"light": "Graphite", "dusk": "Dusk", "midnight": "Midnight", "day": "Day"}
 
 ACCENTS = {
     "White": "#ffffff", "Pink": "#ff5fa8", "Amber": "#e8a33d", "Sky": "#5aa9e6", "Moss": "#7bc47f",
@@ -32,6 +31,7 @@ class Theme:
     """The current palette. Widgets read colors from here."""
     name = "light"
     accent = "#ffffff"
+    animations = True
     p = THEMES["light"]
 
     @classmethod
@@ -47,7 +47,7 @@ _FONT_LOADED = False
 
 
 def load_fonts(app) -> None:
-    """Make Lexend the launcher's font. Falls back to the system font if the files are missing."""
+    """Load IBM Plex Sans with the system font as a fallback."""
     global _FONT_LOADED
     if _FONT_LOADED:
         return
@@ -58,16 +58,16 @@ def load_fonts(app) -> None:
     base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent.parent)) / "assets" / "fonts"
     family = None
     for weight in ("Regular", "Medium", "SemiBold", "Bold"):
-        fid = QFontDatabase.addApplicationFont(str(base / f"Lexend-{weight}.ttf"))
+        fid = QFontDatabase.addApplicationFont(str(base / f"IBMPlexSans-{weight}.ttf"))
         if fid >= 0 and family is None:
             fams = QFontDatabase.applicationFontFamilies(fid)
             family = fams[0] if fams else None
     if not family:
-        print("[DART Client] Lexend isn't there; using the system font")
+        print("[DART Client] IBM Plex Sans isn't there; using the system font")
         return
     f = QFont(family)
     f.setPointSizeF(max(9.5, app.font().pointSizeF()))
-    f.setHintingPreference(QFont.PreferNoHinting)   # Lexend reads best unhinted
+    f.setHintingPreference(QFont.PreferVerticalHinting)
     f.setStyleStrategy(QFont.PreferAntialias)
     app.setFont(f)
 
@@ -112,6 +112,11 @@ def check_icon() -> str:
     return (base / name).as_posix()
 
 
+def combo_arrow(dark: bool) -> str:
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2])) / "assets"
+    return (base / ("chevron-light.svg" if dark else "chevron-dark.svg")).as_posix()
+
+
 def stylesheet() -> str:
     p, a = Theme.p, Theme.accent
     on_a = on_color(a)
@@ -152,7 +157,7 @@ def stylesheet() -> str:
     #card, #row {{ background: {p['surface']}; border: 1px solid {p['border']}; border-radius: 6px; }}
     #emptyIcon {{ background: {p['raised']}; border-radius: 6px; }}
 
-    QPushButton {{ background: {btn}; border: 1px solid {ring}; border-radius: 4px;
+    QPushButton {{ background: {btn}; border: 1px solid {p['border']}; border-radius: 5px;
                    padding: 7px 14px; color: {p['text']}; font-weight: 600; }}
     QPushButton:hover {{ background: {btn_hover}; }}
     QPushButton:pressed {{ background: {btn_off}; }}
@@ -173,16 +178,25 @@ def stylesheet() -> str:
     QPushButton#tab:checked {{ color: {p['text']}; border-bottom-color: {a}; }}
 
     QLineEdit, QComboBox, QSpinBox, QPlainTextEdit {{
-        background: {p['bg'] if dark else p['surface']}; border: 1px solid {p['border']}; border-radius: 4px;
-        padding: 7px 11px; selection-background-color: {rgba(a, 0.45)}; }}
-    QLineEdit:focus, QComboBox:focus, QSpinBox:focus {{ border-color: {a}; }}
+        background: {p['bg'] if dark else p['surface']}; border: 1px solid {p['border']}; border-radius: 5px;
+        padding: 5px 9px; selection-background-color: {rgba(a, 0.35)}; }}
+    QLineEdit, QComboBox, QSpinBox {{ min-height: 20px; }}
     QLineEdit:hover, QComboBox:hover, QSpinBox:hover {{ border-color: {p['faint']}; }}
-    QComboBox::drop-down {{ border: none; width: 26px; }}
-    QComboBox QAbstractItemView {{ outline: none; padding: 4px; }}
-    QComboBox QAbstractItemView::item {{ min-height: 28px; padding: 0 10px; border-radius: 4px; }}
-    QComboBox QAbstractItemView::item:hover {{ background: {p['raised']}; }}
-    QComboBox QAbstractItemView {{ background: {p['surface']}; border: 1px solid {p['border']};
-                                   selection-background-color: {tint(a, 0.2)}; }}
+    QLineEdit:focus, QComboBox:focus, QComboBox:on, QSpinBox:focus {{ border-color: {a}; }}
+    QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled {{ color: {p['faint']}; }}
+    QSpinBox#videoValue {{ min-height: 0; padding: 0 3px; }}
+    QComboBox {{ padding-right: 32px; }}
+    QComboBox::drop-down {{ subcontrol-origin: padding; subcontrol-position: top right;
+                           border: none; width: 29px; }}
+    QComboBox::down-arrow {{ image: url("{combo_arrow(dark)}"); width: 12px; height: 12px; }}
+    QComboBox QAbstractItemView {{ outline: none; padding: 4px; background: {p['surface']};
+                                   border: 1px solid {p['faint']}; selection-color: {p['text']};
+                                   selection-background-color: {p['raised']}; }}
+    QComboBox QAbstractItemView::item {{ min-height: 29px; padding: 0 10px; }}
+    QListWidget {{ background: {p['bg']}; border: 1px solid {p['border']}; border-radius: 5px; padding: 2px;
+                  outline: none; selection-background-color: {p['raised']}; selection-color: {p['text']}; }}
+    QListWidget::item {{ min-height: 29px; padding: 1px 8px; }}
+    QListWidget::item:hover {{ background: {p['surface']}; }}
     QPushButton#choiceCard {{ background: {p['surface']}; border: 1px solid {p['border']}; border-radius: 6px; text-align: left; }}
     QPushButton#choiceCard:hover {{ border-color: {rgba(a, 0.6)}; }}
     QPushButton#choiceCard:checked {{ background: {p['raised']}; border: 1px solid {a}; }}
@@ -204,10 +218,14 @@ def stylesheet() -> str:
     QCheckBox::indicator {{ width: 18px; height: 18px; border-radius: 4px;
                             border: 1px solid {p['faint']}; background: {p['bg']}; }}
     QCheckBox::indicator:checked {{ background: {a}; border-color: {a}; image: url({check_icon()}); }}
+    QSlider:horizontal {{ min-height: 26px; }}
     QSlider::groove:horizontal {{ height: 4px; background: {p['border']}; border-radius: 2px; }}
     QSlider::sub-page:horizontal {{ background: {a}; border-radius: 2px; }}
-    QSlider::handle:horizontal {{ background: {p['text']}; width: 14px; height: 14px;
-                                  margin: -5px 0; border-radius: 7px; border: none; }}
+    QSlider::handle:horizontal {{ background: {p['text']}; width: 12px; height: 12px;
+                                  margin: -5px 0; border-radius: 7px; border: 1px solid {p['bg']}; }}
+    QSlider::handle:horizontal:hover {{ background: {a}; border-color: {p['faint']}; }}
+    QSlider::handle:horizontal:focus {{ border-color: {p['faint']}; }}
+    QSlider::sub-page:horizontal:disabled, QSlider::handle:horizontal:disabled {{ background: {p['faint']}; }}
     QProgressBar {{ background: {p['raised']}; border: none; border-radius: 2px; }}
     QProgressBar::chunk {{ background: {a}; border-radius: 2px; }}
     #console {{ background: {p['bg']}; border: none; border-top: 1px solid {p['border']};
@@ -251,12 +269,15 @@ def stylesheet() -> str:
     #sectionLabel {{ font-size: 13px; font-weight: 600; color: {p['muted']}; }}
     #glassCard {{ background: {glass_pill}; border: 1px solid {glass_edge}; border-radius: 6px; }}
     #glassCard:hover {{ border-color: {rgba('#ffffff', 0.15) if dark else p['faint']}; background: {glass_hover}; }}
+    #glassCard:focus {{ border-color: {a}; }}
     """
 
 
 # ------------------------------------------------------------------ icons
 
 _PATHS = {
+    "arrange": '<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="14" y="4" width="6" height="16" rx="1"/>'
+               '<rect x="4" y="14" width="7" height="6" rx="1"/>',
     "home": '<path d="M4 11 12 4l8 7v8.5a.5.5 0 0 1-.5.5H15v-6H9v6H4.5a.5.5 0 0 1-.5-.5z"/>',
     "settings": '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7.5"/>'
                 '<path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8'

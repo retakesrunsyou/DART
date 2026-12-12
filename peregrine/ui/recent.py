@@ -1,11 +1,15 @@
 """Recent: the server you played last, big, with its live player count and a Play
 button that takes you straight back in. Other recent servers sit underneath."""
 
+import math
 from pathlib import Path
 
-from PySide6.QtCore import QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QImage, QLinearGradient, QPainter, QPainterPath, QPixmap
-from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QFont, QImage, QImageReader, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtWidgets import (
+    QAbstractItemView, QFrame, QGridLayout, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
+    QSizePolicy, QVBoxLayout, QWidget,
+)
 
 from .. import config, instances, paths, servers
 from . import workers
@@ -14,6 +18,7 @@ from .modern import (
     pixmap_from_png, rounded_pixmap, section_label,
 )
 from .pages import last_played
+from .sheet import Sheet
 from .theme import Theme, icon_pixmap
 
 PING_EVERY_MS = 60_000
@@ -39,13 +44,132 @@ def newest_screenshot(inst):
     return max(shots, key=lambda p: p.stat().st_mtime) if shots else None
 
 
-def soft_blur(img: QImage, width: int) -> QImage:
-    """A cheap, smooth blur: shrink a lot, then grow back."""
-    if img.isNull():
-        return img
-    small = img.scaledToWidth(max(24, width // 18), Qt.SmoothTransformation)
-    small = small.scaledToWidth(max(48, width // 9), Qt.SmoothTransformation)
-    return small.scaledToWidth(width, Qt.SmoothTransformation)
+class _HomeArtwork(QFrame):
+    def __init__(self):
+        super().__init__()
+        self.backdrop = QImage()
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
+        bounds = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        outline = QPainterPath()
+        outline.addRoundedRect(bounds, 7, 7)
+        p.setClipPath(outline)
+        surface = QColor(Theme.p["surface"])
+        p.fillRect(bounds, surface)
+        if not self.backdrop.isNull() and not bounds.isEmpty():
+            image = self.backdrop
+            scale = max(bounds.width() / image.width(), bounds.height() / image.height())
+            width, height = image.width() * scale, image.height() * scale
+            p.setOpacity(0.62 if Theme.name != "day" else 0.5)
+            p.drawImage(QRectF(bounds.center().x() - width / 2, bounds.center().y() - height / 2,
+                               width, height), image)
+            p.setOpacity(1)
+            shade = QLinearGradient(bounds.topLeft(), bounds.topRight())
+            for stop, alpha in ((0.0, 1.0), (0.46, 0.94), (1.0, 0.25)):
+                color = QColor(surface)
+                color.setAlphaF(alpha)
+                shade.setColorAt(stop, color)
+            p.fillRect(bounds, shade)
+        elif bounds.width() >= 420:
+            self._draw_terrain(p, bounds)
+        p.setClipping(False)
+        p.setPen(QPen(QColor(Theme.p["border"]), 1))
+        p.drawPath(outline)
+        p.end()
+
+    @staticmethod
+    def _draw_terrain(p, bounds):
+        """A small isometric landscape used until the instance has a screenshot."""
+        spacing = min(bounds.width() * 0.023, bounds.height() * 0.095)
+        origin = QPointF(bounds.left() + bounds.width() * 0.76, bounds.center().y() + 12)
+        mesh = QPainterPath()
+        points = []
+        for row in range(11):
+            line = []
+            for column in range(11):
+                x, z = column - 5, row - 5
+                ridge = 2.4 * math.exp(-((x + 1.1) ** 2 + (z - 0.8) ** 2) / 11)
+                ridge += 1.2 * math.exp(-((x - 3.1) ** 2 + (z + 2.6) ** 2) / 6)
+                height = round(ridge * 2) / 2
+                line.append(origin + QPointF((x - z) * spacing, (x + z) * spacing * 0.40 - height * spacing * 0.65))
+            points.append(line)
+        for row, line in enumerate(points):
+            mesh.moveTo(line[0])
+            for column, point in enumerate(line):
+                mesh.lineTo(point)
+                if row > 0:
+                    mesh.lineTo(points[row - 1][column])
+                    mesh.moveTo(point)
+        ink = QColor(Theme.p["text"])
+        ink.setAlpha(30 if Theme.name != "day" else 39)
+        p.setPen(QPen(ink, 1))
+        p.drawPath(mesh)
+
+
+class _HomeLayoutEditor(Sheet):
+    def __init__(self, parent, orders, labels):
+        super().__init__(parent)
+        self.setWindowTitle("Arrange Home")
+        self.resize(450, 0)
+        content = QVBoxLayout(self)
+        content.setContentsMargins(20, 20, 20, 18)
+        content.setSpacing(10)
+        content.addWidget(QLabel("Arrange Home", objectName="sheetTitle"))
+        content.addWidget(QLabel("Drag a section or use the move buttons."))
+        self.lists = {}
+        for key, title in (("page", "Page sections"), ("hero", "Play card")):
+            content.addWidget(section_label(title))
+            items = QListWidget()
+            items.setAccessibleName(title)
+            items.setDragDropMode(QAbstractItemView.InternalMove)
+            items.setDefaultDropAction(Qt.MoveAction)
+            self.lists[key] = items
+            self._fill(key, orders[key], labels)
+            items.setFixedHeight(32 * items.count() + 4)
+            content.addWidget(items)
+            controls = QHBoxLayout()
+            for step, label in ((-1, "Move up"), (1, "Move down")):
+                button = PillButton(label, kind="ghost")
+                button.clicked.connect(lambda _, view=items, delta=step: self._move(view, delta))
+                controls.addWidget(button)
+            controls.addStretch()
+            content.addLayout(controls)
+        actions = QHBoxLayout()
+        reset = PillButton("Reset layout", "refresh", "ghost")
+        reset.clicked.connect(lambda: self._reset(labels))
+        done = PillButton("Save layout", "check")
+        done.clicked.connect(self.accept)
+        actions.addWidget(reset)
+        actions.addStretch()
+        actions.addWidget(done)
+        content.addLayout(actions)
+
+    def _fill(self, key, order, labels):
+        view = self.lists[key]
+        view.clear()
+        for name in order:
+            item = QListWidgetItem(labels[key][name])
+            item.setData(Qt.UserRole, name)
+            view.addItem(item)
+        view.setCurrentRow(0)
+
+    def _reset(self, labels):
+        for key in self.lists:
+            self._fill(key, labels[key], labels)
+
+    @staticmethod
+    def _move(view, step):
+        row = view.currentRow()
+        target = row + step
+        if row >= 0 and 0 <= target < view.count():
+            view.insertItem(target, view.takeItem(row))
+            view.setCurrentRow(target)
+
+    def orders(self):
+        return {key: [view.item(i).data(Qt.UserRole) for i in range(view.count())]
+                for key, view in self.lists.items()}
 
 
 class ServerCard(QFrame):
@@ -56,6 +180,8 @@ class ServerCard(QFrame):
         super().__init__(objectName="glassCard")
         self.entry = entry
         self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.setAccessibleName(servers.display_name(entry))
         self.setFixedHeight(68)
         self.setMinimumWidth(170)
         self.setMaximumWidth(280)
@@ -69,8 +195,13 @@ class ServerCard(QFrame):
         col = QVBoxLayout()
         col.setSpacing(1)
         name = QLabel(servers.display_name(entry), objectName="pillTitle")
+        name.setTextFormat(Qt.PlainText)
+        name.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        name.setToolTip(name.text())
         col.addWidget(name)
         self.sub = QLabel(entry["address"], objectName="pillSub")
+        self.sub.setTextFormat(Qt.PlainText)
+        self.sub.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         col.addWidget(self.sub)
         h.addLayout(col, 1)
 
@@ -86,9 +217,16 @@ class ServerCard(QFrame):
             pass
 
     def mouseReleaseEvent(self, e):
-        if e.button() == Qt.LeftButton:
+        if e.button() == Qt.LeftButton and self.rect().contains(e.position().toPoint()):
             self.clicked.emit(self.entry)
         super().mouseReleaseEvent(e)
+
+    def keyPressEvent(self, e):
+        if e.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
+            self.clicked.emit(self.entry)
+            e.accept()
+        else:
+            super().keyPressEvent(e)
 
 
 def server_icon(png: bytes, size: int) -> QPixmap:
@@ -105,12 +243,16 @@ class RecentPage(QWidget):
     browse = Signal()
     new_instance = Signal()
 
+    SECTION_LABELS = {
+        "page": {"play": "Play card", "recent": "Recent servers"},
+        "hero": {"title": "Title", "details": "Server details", "stats": "Activity", "actions": "Play buttons"},
+    }
+
     def __init__(self):
         super().__init__(objectName="page")
         self.entries = []
         self.entry = None
         self.status = {}          # address -> status dict (or None when unreachable)
-        self.backdrop = None      # blurred screenshot
         self._backdrop_src = None
         self.busy = set()
 
@@ -121,44 +263,59 @@ class RecentPage(QWidget):
         heading.addWidget(big_title("Home"), 1)
         mods = PillButton("Mods & packs", "s_layers", "ghost")
         mods.clicked.connect(self.browse.emit)
+        arrange = PillButton("Arrange", "arrange", "ghost")
+        arrange.setAccessibleName("Arrange Home")
+        arrange.clicked.connect(self._arrange)
         heading.addWidget(mods)
+        heading.addWidget(arrange)
         page.addLayout(heading)
 
-        self.hero = QFrame(objectName="homeHero")
-        v = QVBoxLayout(self.hero)
-        v.setContentsMargins(24, 22, 24, 24)
-        v.setSpacing(0)
-        page.addWidget(self.hero)
+        self.page_sections = QVBoxLayout()
+        self.page_sections.setSpacing(20)
+        page.addLayout(self.page_sections)
+        self.hero = _HomeArtwork()
+        self.hero_sections = QVBoxLayout(self.hero)
+        self.hero_sections.setContentsMargins(24, 22, 24, 24)
+        self.hero_sections.setSpacing(14)
 
+        title = QWidget()
+        title_layout = QVBoxLayout(title)
+        title_layout.setContentsMargins(0, 0, 0, 0)
+        title_layout.setSpacing(5)
         self.chip = Chip("Recent")
-        v.addWidget(self.chip)
-        v.addSpacing(10)
+        title_layout.addWidget(self.chip)
         self.title = big_title("", hero=True)
+        self.title.setTextFormat(Qt.PlainText)
         self.title.setWordWrap(True)
-        self.title.setMaximumWidth(900)
-        v.addWidget(self.title)
-        v.addSpacing(6)
+        self.title.setMaximumWidth(680)
+        title_layout.addWidget(self.title)
 
+        self.details = QWidget()
+        details_layout = QVBoxLayout(self.details)
+        details_layout.setContentsMargins(0, 0, 0, 0)
+        details_layout.setSpacing(6)
         meta = QHBoxLayout()
         meta.setSpacing(10)
         self.icon = QLabel()
         self.icon.setFixedSize(30, 30)
         meta.addWidget(self.icon)
         self.meta = QLabel("", objectName="muted")
+        self.meta.setTextFormat(Qt.PlainText)
         self.meta.setWordWrap(True)
-        meta.addWidget(self.meta)
-        meta.addStretch()
-        v.addLayout(meta)
-        v.addSpacing(14)
+        self.meta.setMaximumWidth(520)
+        meta.addWidget(self.meta, 1)
+        details_layout.addLayout(meta)
 
         self.text = QLabel("", objectName="heroText")
+        self.text.setTextFormat(Qt.PlainText)
         self.text.setWordWrap(True)
         self.text.setMaximumWidth(560)
-        self.text.setFont(heavy_font(16, QFont.Normal))
-        v.addWidget(self.text)
-        v.addSpacing(20)
+        self.text.setFont(heavy_font(14, QFont.Normal))
+        details_layout.addWidget(self.text)
 
-        stats = QHBoxLayout()
+        self.activity = QWidget()
+        stats = QHBoxLayout(self.activity)
+        stats.setContentsMargins(0, 0, 0, 0)
         stats.setSpacing(24)
         players = QVBoxLayout()
         players.setSpacing(0)
@@ -180,10 +337,9 @@ class RecentPage(QWidget):
         self.last_box.setLayout(last)
         stats.addWidget(self.last_box)
         stats.addStretch()
-        v.addLayout(stats)
-        v.addSpacing(18)
-
-        buttons = QHBoxLayout()
+        actions = QWidget()
+        buttons = QHBoxLayout(actions)
+        buttons.setContentsMargins(0, 0, 0, 0)
         buttons.setSpacing(8)
         self.play_btn = PillButton("Play", "s_play", "primary", big=True)
         self.play_btn.clicked.connect(self._play)
@@ -192,18 +348,49 @@ class RecentPage(QWidget):
         self.second_btn.clicked.connect(self._second)
         buttons.addWidget(self.second_btn)
         buttons.addStretch()
-        v.addLayout(buttons)
 
+        self.more_section = QWidget()
+        recent_layout = QVBoxLayout(self.more_section)
+        recent_layout.setContentsMargins(0, 0, 0, 0)
+        recent_layout.setSpacing(8)
         self.more_label = section_label("Recent servers")
-        page.addWidget(self.more_label)
+        recent_layout.addWidget(self.more_label)
         self.more = QGridLayout()
         self.more.setSpacing(8)
-        page.addLayout(self.more)
+        self.more.setAlignment(Qt.AlignTop | Qt.AlignLeft)
+        recent_layout.addLayout(self.more)
+        self.section_widgets = {
+            "page": {"play": self.hero, "recent": self.more_section},
+            "hero": {"title": title, "details": self.details, "stats": self.activity, "actions": actions},
+        }
+        self._apply_order(config.load().get("home_layout"))
         page.addStretch(1)
 
         self.timer = QTimer(self)
         self.timer.setInterval(PING_EVERY_MS)
         self.timer.timeout.connect(self.ping_all)
+
+    def _apply_order(self, saved):
+        self.home_order = {}
+        saved = saved if isinstance(saved, dict) else {}
+        for key, layout in (("page", self.page_sections), ("hero", self.hero_sections)):
+            widgets = self.section_widgets[key]
+            incoming = saved.get(key)
+            incoming = incoming if isinstance(incoming, list) else []
+            order = list(dict.fromkeys([name for name in incoming if isinstance(name, str) and name in widgets]
+                                       + list(widgets)))
+            self.home_order[key] = order
+            for widget in widgets.values():
+                layout.removeWidget(widget)
+            for name in order:
+                layout.addWidget(widgets[name])
+
+    def _arrange(self):
+        editor = _HomeLayoutEditor(self, self.home_order, self.SECTION_LABELS)
+        if editor.exec() == Sheet.Accepted:
+            order = editor.orders()
+            config.save(dict(config.load(), home_layout=order))
+            self._apply_order(order)
 
     # ------------------------------------------------------------ data
 
@@ -270,6 +457,7 @@ class RecentPage(QWidget):
         if entry is None:
             self._show_empty(insts)
         else:
+            self.activity.show()
             self.chip.show()
             self.chip.set_text("Featured server" if entry.get("featured") else "Recent server")
             self.title.setText(entry["name"] if entry.get("featured") else servers.display_name(entry))
@@ -301,6 +489,7 @@ class RecentPage(QWidget):
         self.icon.hide()
         self.players_box.hide()
         if insts:
+            self.activity.show()
             last = max(insts, key=lambda i: i.data.get("last_played") or 0)
             self.title.setText(last.name)
             self.meta.setText(last.subtitle())
@@ -314,11 +503,12 @@ class RecentPage(QWidget):
             self.second_btn.show()
             self._set_backdrop(last)
         else:
+            self.activity.hide()
             self.title.setText("Create your first instance")
             self.meta.setText("")
             self.text.setText("Choose a Minecraft version to install Fabric and the in-game client.")
             self.last_box.hide()
-            self.play_btn.setText("NEW INSTANCE")
+            self.play_btn.setText("New instance")
             self.play_btn.icon_name = "s_plus"
             self.second_btn.hide()
             self._set_backdrop(None)
@@ -355,7 +545,7 @@ class RecentPage(QWidget):
         from .pages import clear
         clear(self.more)
         others = [e for e in self.entries if e is not self.entry][:4]
-        self.more_label.setVisible(bool(others))
+        self.more_section.setVisible(bool(others))
         for i, e in enumerate(others):
             card = ServerCard(e)
             card.clicked.connect(lambda entry: self.show_entry(entry))
@@ -367,13 +557,15 @@ class RecentPage(QWidget):
         if shot == self._backdrop_src:
             return
         self._backdrop_src = shot
-        self.backdrop = None
+        self.hero.backdrop = QImage()
         if shot is not None:
-            img = QImage(str(shot))
-            if not img.isNull():
-                # the featured server's own picture stays sharp; screenshots are softened
-                self.backdrop = img.scaledToWidth(1600, Qt.SmoothTransformation) if picture else soft_blur(img, 1280)
-        self.update()
+            reader = QImageReader(str(shot))
+            reader.setAutoTransform(True)
+            size = reader.size()
+            if size.isValid() and (size.width() > 1600 or size.height() > 1000):
+                reader.setScaledSize(size.scaled(1600, 1000, Qt.KeepAspectRatio))
+            self.hero.backdrop = reader.read()
+        self.hero.update()
 
     def current_inst(self):
         if self.entry:
@@ -395,32 +587,6 @@ class RecentPage(QWidget):
         inst = self.current_inst()
         if inst is not None:
             self.open_content.emit(inst)
-
-    # ------------------------------------------------------- painting
-
-    def paintEvent(self, e):
-        p = QPainter(self)
-        p.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
-        bounds = QRectF(self.hero.geometry())
-        outline = QPainterPath()
-        outline.addRoundedRect(bounds, 9, 9)
-        p.setClipPath(outline)
-        surface = QColor(Theme.p["surface"])
-        p.fillRect(bounds, surface)
-        if self.backdrop is not None and not bounds.isEmpty():
-            image = self.backdrop
-            scale = max(bounds.width() / image.width(), bounds.height() / image.height())
-            width, height = image.width() * scale, image.height() * scale
-            p.setOpacity(0.52 if Theme.name != "day" else 0.3)
-            p.drawImage(QRectF(bounds.right() - width, bounds.center().y() - height / 2, width, height), image)
-            p.setOpacity(1)
-            shade = QLinearGradient(bounds.topLeft(), bounds.topRight())
-            for stop, alpha in ((0.0, 1.0), (0.43, 0.92), (1.0, 0.12)):
-                color = QColor(surface)
-                color.setAlphaF(alpha)
-                shade.setColorAt(stop, color)
-            p.fillRect(bounds, shade)
-        p.end()
 
     def showEvent(self, e):
         self.timer.start()

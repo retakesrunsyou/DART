@@ -3,8 +3,8 @@
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QFont, QGuiApplication
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSlider,
-    QVBoxLayout, QWidget,
+    QAbstractSpinBox, QCheckBox, QComboBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea,
+    QSlider, QSpinBox, QVBoxLayout, QWidget,
 )
 
 from .. import auth, config, fabric, game, hardware, instances, performance
@@ -297,17 +297,18 @@ class VideoSettingsDialog(Sheet):
         self.setWindowTitle(f"{inst.name} video settings")
         v = QVBoxLayout(self)
         v.setContentsMargins(24, 22, 24, 20)
-        heading = "Get optimizations" if recommended else "Set my own"
+        heading = "Recommended video settings" if recommended else "Video settings"
         v.addWidget(_title(heading,
-                           "Choose your Minecraft video settings. Changes made in game are read from "
-                           "Minecraft's saved options the next time you open this sheet."))
+                           "Applies on the next launch. Changes you make in Minecraft appear here."))
         machine_text = hardware.summary(self.system).replace("GPU unknown", "checking graphics hardware…")
         self.machine = QLabel(machine_text, objectName="muted")
         self.machine.setWordWrap(True)
         v.addWidget(self.machine)
 
         form = QFormLayout()
-        form.setSpacing(10)
+        form.setVerticalSpacing(6)
+        form.setHorizontalSpacing(14)
+        form.setContentsMargins(0, 2, 6, 2)
         self.render_distance = self._number(2, 32, "renderDistance", 10)
         self.simulation_distance = self._number(5, 32, "simulationDistance", 8)
         self.fps_cap = self._number(10, 260, "maxFps", 260)
@@ -353,9 +354,11 @@ class VideoSettingsDialog(Sheet):
         self.jvm_gc = QComboBox()
         self._fill_gc_options(recommended, self.profile["gc"] if recommended else inst.data.get("jvm_gc", "global"))
 
-        form.addRow("Render distance", self._with_unit(self.render_distance, "chunks"))
-        form.addRow("Simulation distance", self._with_unit(self.simulation_distance, "chunks"))
-        form.addRow("FPS limit", self._with_unit(self.fps_cap, "FPS · 260 = unlimited"))
+        form.addRow("Render distance", self._number_row(self.render_distance, "Render distance", "chunks"))
+        form.addRow("Simulation distance", self._number_row(self.simulation_distance, "Simulation distance", "chunks"))
+        fps_row = self._number_row(self.fps_cap, "FPS limit", "FPS")
+        fps_row.setToolTip("260 is Minecraft's unlimited setting")
+        form.addRow("FPS limit", fps_row)
         form.addRow("VSync", self.vsync)
         form.addRow("Graphics", self.graphics)
         if self.graphics_api is not None:
@@ -366,10 +369,20 @@ class VideoSettingsDialog(Sheet):
         form.addRow("Smooth lighting", self.smooth_lighting)
         form.addRow("Memory for Minecraft", self.memory)
         form.addRow("Java garbage collector", self.jvm_gc)
-        v.addLayout(form)
+        form_body = QWidget()
+        form_body.setLayout(form)
+        controls = QScrollArea()
+        controls.setWidgetResizable(True)
+        controls.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        controls.setMinimumHeight(145)
+        controls.setWidget(form_body)
+        controls.viewport().setAutoFillBackground(False)
+        form_body.setAutoFillBackground(False)
+        v.addWidget(controls, 1)
 
-        self.note = QLabel("Applies the next time you launch this instance.", objectName="muted")
+        self.note = QLabel(" ", objectName="muted")
         self.note.setWordWrap(True)
+        self.note.setVisible(recommended)
         v.addWidget(self.note)
         row, self.save_button = _buttons(self, "Save settings")
         v.addLayout(row)
@@ -386,6 +399,7 @@ class VideoSettingsDialog(Sheet):
         if str(inst.folder) in instances.RUNNING:
             self.save_button.setEnabled(False)
             self.note.setText("Close this Minecraft instance before changing its video settings.")
+            self.note.show()
         elif recommended:
             self.save_button.setEnabled(False)
             self.note.setText("Checking graphics hardware to tune the recommendations…")
@@ -468,19 +482,29 @@ class VideoSettingsDialog(Sheet):
             self.note.setText("Graphics details weren't available. The recommendations use CPU and memory data.")
 
     @staticmethod
-    def _with_unit(widget, unit):
+    def _number_row(slider, label, unit):
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(10)
-        widget.setMinimumWidth(180)
-        row.addWidget(widget)
-        value = QLabel(str(widget.value()))
-        value.setMinimumWidth(30)
-        value.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        value.setStyleSheet(f"color: {Theme.accent}; font-weight: 700;")
-        widget.valueChanged.connect(lambda n: value.setText(str(n)))
+        row.setSpacing(8)
+        slider.setAccessibleName(label)
+        slider.setMinimumWidth(105)
+        slider.setFixedHeight(26)
+        row.addWidget(slider, 1)
+        value = QSpinBox(objectName="videoValue")
+        value.setAccessibleName(f"{label} in {unit}")
+        value.setRange(slider.minimum(), slider.maximum())
+        value.setButtonSymbols(QAbstractSpinBox.NoButtons)
+        value.setKeyboardTracking(False)
+        value.setAlignment(Qt.AlignCenter)
+        value.setFixedWidth(51)
+        value.setFixedHeight(26)
+        value.setValue(slider.value())
+        slider.valueChanged.connect(value.setValue)
+        value.valueChanged.connect(slider.setValue)
         row.addWidget(value)
-        row.addWidget(QLabel(unit, objectName="muted"))
+        unit_label = QLabel(unit, objectName="muted")
+        unit_label.setFixedWidth(unit_label.fontMetrics().horizontalAdvance("chunks") + 12)
+        row.addWidget(unit_label)
         holder = QWidget()
         holder.setLayout(row)
         return holder
@@ -526,6 +550,7 @@ class VideoSettingsDialog(Sheet):
     def accept(self):
         if str(self.inst.folder) in instances.RUNNING:
             self.note.setText("Close this Minecraft instance before changing its video settings.")
+            self.note.show()
             return
         values = {
             "renderDistance": str(self.render_distance.value()),

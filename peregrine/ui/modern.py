@@ -9,12 +9,11 @@ from PySide6.QtWidgets import (QBoxLayout,
     QAbstractButton, QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QToolButton, QVBoxLayout, QWidget,
 )
 
-from .. import config
 from .theme import Theme, icon_pixmap, on_color
 
 
 def animations_on() -> bool:
-    return bool(config.load().get("animations", True))
+    return Theme.animations
 
 
 def _mix(a: QColor, b: QColor, t: float) -> QColor:
@@ -52,48 +51,6 @@ class PillButton(QPushButton):
         self._anim.setEasingCurve(QEasingCurve.OutCubic)
         self._anim.valueChanged.connect(self._set_hover)
         self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
-        # press: the pill dips a little and a ripple spreads from where it was clicked
-        self._press = 0.0
-        self._ripple = None  # (x, y, t 0..1)
-        self._press_anim = QVariantAnimation(self)
-        self._press_anim.valueChanged.connect(self._set_press)
-        self._ripple_anim = QVariantAnimation(self, duration=520, startValue=0.0, endValue=1.0,
-                                              easingCurve=QEasingCurve.OutCubic)
-        self._ripple_anim.valueChanged.connect(self._set_ripple)
-
-    def _set_press(self, v):
-        self._press = float(v)
-        self.update()
-
-    def _set_ripple(self, v):
-        if self._ripple is not None:
-            self._ripple = (self._ripple[0], self._ripple[1], float(v))
-            self.update()
-
-    def _press_to(self, to, ms):
-        if not animations_on():
-            self._set_press(to)
-            return
-        self._press_anim.stop()
-        self._press_anim.setDuration(ms)
-        self._press_anim.setEasingCurve(QEasingCurve.OutCubic if to else QEasingCurve.OutBack)
-        self._press_anim.setStartValue(self._press)
-        self._press_anim.setEndValue(to)
-        self._press_anim.start()
-
-    def mousePressEvent(self, e):
-        if e.button() == Qt.LeftButton and self.isEnabled():
-            self._press_to(1.0, 70)
-            if animations_on():
-                self._ripple = (0.0, 0.0, 0.0)   # the click flash
-                self._ripple_anim.stop()
-                self._ripple_anim.setDuration(240)
-                self._ripple_anim.start()
-        super().mousePressEvent(e)
-
-    def mouseReleaseEvent(self, e):
-        self._press_to(0.0, 260)
-        super().mouseReleaseEvent(e)
 
     def _set_hover(self, v):
         self._hover = float(v)
@@ -132,8 +89,8 @@ class PillButton(QPushButton):
         p.setRenderHint(QPainter.Antialiasing)
         p.setRenderHint(QPainter.TextAntialiasing)
         enabled = self.isEnabled()
-        press = max(self._press, 1.0 if self.isDown() and not animations_on() else 0.0)
-        hover = (self._hover if enabled else 0.0) * (1 - press)
+        pressed = self.isDown() and enabled
+        hover = self._hover if enabled and not pressed else 0.0
         accent = QColor(Theme.p["danger"]) if self.kind == "danger" else QColor(Theme.accent)
         if self.kind in ("primary", "danger"):
             base = QColor(accent)
@@ -151,20 +108,22 @@ class PillButton(QPushButton):
             edge = QColor(255, 255, 255, 18) if dark() else QColor(0, 0, 0, 20)
             hov = base
         fill = _mix(base, hov, hover)
-        if press > 0:
-            fill = _mix(fill, fill.darker(112), press)
-        if self.hasFocus() and enabled:
-            edge = QColor(Theme.accent)
+        if pressed:
+            fill = fill.darker(115)
         r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
-        rad = 6 if self.big else 4
+        rad = 5
         p.setPen(QPen(edge, 1))
         p.setBrush(fill)
         p.drawRoundedRect(r, rad, rad)
-        # inner content, centred
+        if self.hasFocus() and enabled:
+            p.setBrush(Qt.NoBrush)
+            p.setPen(QPen(QColor(on_color(fill.name())), 1, Qt.DashLine))
+            p.drawRoundedRect(r.adjusted(2, 2, -2, -2), 3, 3)
         fm = self.fontMetrics()
-        tw = fm.horizontalAdvance(self.text())
         size = int(min(r.height() - 14, 22 if self.big else 17)) if self.icon_name else 0
         gap = 9 if size else 0
+        label = fm.elidedText(self.text(), Qt.ElideRight, max(0, int(r.width()) - size - gap - 14))
+        tw = fm.horizontalAdvance(label)
         x = r.left() + (r.width() - (size + gap + tw)) / 2
         if size:
             pm = icon_pixmap(self.icon_name, text_color.name(), size)
@@ -172,7 +131,7 @@ class PillButton(QPushButton):
             x += size + gap
         p.setFont(self.font())
         p.setPen(text_color)
-        p.drawText(QRectF(x, r.top(), tw + 2, r.height()), Qt.AlignVCenter | Qt.AlignLeft, self.text())
+        p.drawText(QRectF(x, r.top(), tw + 2, r.height()), Qt.AlignVCenter | Qt.AlignLeft, label)
         p.end()
 
 

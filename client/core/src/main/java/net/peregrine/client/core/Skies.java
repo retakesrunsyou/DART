@@ -1068,6 +1068,28 @@ public final class Skies {
     // one third of a turn of the swirling disk, looping. Frames are cross-faded for smooth motion.
 
     static final int BH_FRAMES = 12, BH_COLS = 4, BH_ROWS = 3;
+    private static final float BH_PAD_U = 0.5f / 2560f, BH_PAD_V = 0.5f / 1920f;
+
+    public static void previewBlackHole(Draw d, int x, int y, int w, int h, float seconds) {
+        int size = Math.min(w - 4, h - 4);
+        if (size <= 0) {
+            return;
+        }
+        float position = (seconds * 1.25f) % BH_FRAMES;
+        int first = (int) position;
+        int left = x + (w - size) / 2, top = y + (h - size) / 2;
+        previewBlackHoleFrame(d, left, top, size, first, 255);
+        int nextAlpha = Math.round((position - first) * 255);
+        if (nextAlpha > 0) {
+            previewBlackHoleFrame(d, left, top, size, (first + 1) % BH_FRAMES, nextAlpha);
+        }
+    }
+
+    private static void previewBlackHoleFrame(Draw d, int x, int y, int size, int frame, int alpha) {
+        float u = (frame % BH_COLS) / (float) BH_COLS, v = (frame / BH_COLS) / (float) BH_ROWS;
+        d.texture(T + "blackhole.png", x, y, size, size, u + BH_PAD_U, v + BH_PAD_V,
+                u + 1f / BH_COLS - BH_PAD_U, v + 1f / BH_ROWS - BH_PAD_V, Theme.withAlpha(0xFFFFFF, alpha));
+    }
 
     private static void blackHole(float vis, double t) {
         double[] c = dir(Math.toRadians(200), Math.toRadians(30));
@@ -1086,8 +1108,8 @@ public final class Skies {
     private static void frame(double[] c, double size, double rot, int f, float a) {
         Quad q = quad(tex("blackhole.png"));
         billboard(q, c, size, rot, argb(a, 0xFFFFFF));
-        float u0 = (f % BH_COLS) / (float) BH_COLS, v0 = (f / BH_COLS) / (float) BH_ROWS;
-        float du = 1f / BH_COLS, dv = 1f / BH_ROWS;
+        float u0 = (f % BH_COLS) / (float) BH_COLS + BH_PAD_U, v0 = (f / BH_COLS) / (float) BH_ROWS + BH_PAD_V;
+        float du = 1f / BH_COLS - 2 * BH_PAD_U, dv = 1f / BH_ROWS - 2 * BH_PAD_V;
         for (int i = 0; i < 4; i++) {
             q.uv[i * 2] = u0 + q.uv[i * 2] * du;
             q.uv[i * 2 + 1] = v0 + q.uv[i * 2 + 1] * dv;

@@ -316,9 +316,10 @@ class MainWindow(QMainWindow):
         cfg = config.load()
         from .sky import holiday_accent, season
         Theme.set(cfg["theme"], holiday_accent(cfg))
+        Theme.animations = bool(cfg.get("animations", True))
         QApplication.instance().setStyleSheet(stylesheet())
         self.sky.season = season() if cfg.get("seasonal", False) else ""
-        self.sky.set_enabled(bool(cfg.get("animations", True)))
+        self.sky.set_enabled(Theme.animations)
         self.logo.setPixmap(logo_pixmap(32))
         self.banner.setStyleSheet(f"#banner {{ background: {tint(Theme.accent, 0.12)}; }}")
         self.console_btn.setIcon(icon("console", None, 18))

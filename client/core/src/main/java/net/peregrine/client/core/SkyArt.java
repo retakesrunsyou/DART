@@ -58,6 +58,66 @@ public final class SkyArt {
         return "painted_" + VERSION + "_" + sky + "_" + face + ".png";
     }
 
+    public static String previewName(int sky) {
+        return "preview_" + VERSION + "_" + sky + ".png";
+    }
+
+    public static String previewFeatureName(int sky) {
+        return "preview_feature_" + VERSION + "_" + sky + ".png";
+    }
+
+    /** Paint a small panorama from the same sky and cloud colours used in the world. */
+    public static void paintPreview(int sky, Path file) throws IOException {
+        final int width = 576, height = 144;
+        byte[] rgb = new byte[width * height * 3];
+        float[] color = new float[3];
+        float[] cloud = new float[4];
+        double[] cx = new double[width], cz = new double[width];
+        for (int i = 0; i < width; i++) {
+            double longitude = (i + 0.5) * (2 * Math.PI / width);
+            cx[i] = Math.cos(longitude);
+            cz[i] = Math.sin(longitude);
+        }
+        for (int j = 0; j < height; j++) {
+            double latitude = Math.toRadians(63 - (j + 0.5) * 69 / height);
+            double y = Math.sin(latitude), r = Math.cos(latitude);
+            boolean paintClouds = CLOUDS[sky] && latitude >= CLOUD_LOW && latitude <= CLOUD_TOP;
+            for (int i = 0; i < width; i++) {
+                double x = cx[i] * r, z = cz[i] * r;
+                sample(sky, x, y, z, color);
+                if (paintClouds) {
+                    java.util.Arrays.fill(cloud, 0f);
+                    clouds(sky, x, y, z, cloud);
+                    float opacity = Math.min(1f, Math.max(0f, cloud[3]));
+                    for (int channel = 0; channel < 3; channel++) {
+                        color[channel] += (cloud[channel] - color[channel]) * opacity;
+                    }
+                }
+                int offset = (j * width + i) * 3;
+                for (int channel = 0; channel < 3; channel++) {
+                    rgb[offset + channel] = (byte) Math.max(0, Math.min(255, Math.round(toSrgb(color[channel]) * 255)));
+                }
+            }
+        }
+        Files.createDirectories(file.getParent());
+        if (feature(sky)) {
+            int featureWidth = sky == 10 ? 48 : 192;
+            byte[] pixels = feature(sky, featureWidth, 192);
+            writePreview(file.resolveSibling(previewFeatureName(sky)), png(pixels, featureWidth, 192, 4));
+        }
+        writePreview(file, png(rgb, width, height));
+    }
+
+    private static void writePreview(Path file, byte[] bytes) throws IOException {
+        Path temporary = Files.createTempFile(file.getParent(), "sky-preview-", ".png");
+        try {
+            Files.write(temporary, bytes);
+            Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
+    }
+
     /** How many pixels a face is across: sharp round the horizon, less overhead, little underfoot. */
     public static int faceSize(int face, int base) {
         return face == 3 ? base / 3 : face == 2 ? base * 2 / 3 : base;

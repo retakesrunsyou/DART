@@ -36,6 +36,17 @@ public final class CustomSky extends Module {
 
     private final Map<String, String> loaded = new HashMap<String, String>();
     private int preloaded;
+    private int previewArt = -1;
+    private String previewImage, previewFeatureImage;
+
+    private static final java.util.Set<Path> REQUESTED_PREVIEWS = new java.util.HashSet<Path>();
+    private static final java.util.concurrent.ExecutorService PREVIEW_PAINTER =
+            java.util.concurrent.Executors.newSingleThreadExecutor(job -> {
+                Thread worker = new Thread(job, "DART sky preview");
+                worker.setDaemon(true);
+                worker.setPriority(Thread.MIN_PRIORITY);
+                return worker;
+            });
 
     public CustomSky() {
         super("custom_sky", "Custom sky", "Painted skies, stars, sun, moon and sky effects",
@@ -185,63 +196,16 @@ public final class CustomSky extends Module {
     }
 
     /**
-     * The chosen sky. A painted one is shown as a strip round the horizon, slowly turning, with
-     * its clouds drifting over it; the built ones show their main picture over a starry dark.
+     * Show a small horizon panorama for painted skies, or the actual animated atlas for built skies.
      */
     @Override
     public void preview(Draw d, Platform p, int x, int y, int w, int h, float t) {
         d.roundRect(x, y, w, h, 4, 0xFF07080C);
         int art = sky.index - Skies.OWN.length;
         try {
+            t *= speed.value / 100f;
             if (art >= 0) {
-                String[] ids = new String[SkyArt.FEATURE + 1];
-                boolean ready = true;
-                boolean band = SkyArt.CLOUDS[art], wisps = SkyArt.WISPS[art], feat = SkyArt.feature(art);
-                for (int f = 0; f <= SkyArt.FEATURE; f++) {
-                    boolean side = f == 0 || f == 1 || f == 4 || f == 5;
-                    boolean need = side || (f == SkyArt.BAND && band) || (wisps && f - SkyArt.WISP0 >= 0 && f - SkyArt.WISP0 < 6
-                            && side(f - SkyArt.WISP0)) || (f == SkyArt.FEATURE && feat);
-                    if (!need) {
-                        continue;
-                    }
-                    ids[f] = load(p, "painted:" + art + ":" + f);
-                    ready &= ids[f] != null;
-                }
-                if (!ready) {
-                    String msg = "Painting this sky\u2026";
-                    d.text(msg, x + (w - d.width(msg)) / 2, y + h / 2 - 4, Theme.MUTED, false);
-                    return;
-                }
-                // round the horizon: +x, +z, -x, -z, each a square, the top part (sky) shown
-                int[] ring = {0, 4, 1, 5};
-                float fw = h / 0.56f;                       // a face's width on screen
-                float v0 = 0.02f, v1 = 0.58f;
-                float off = SkyArt.DAY[art] ? 0.6f : (t * 0.03f) % 4f;   // night skies turn
-                strip(d, ids, 0, ring, x, y, w, h, fw, off, v0, v1, 0xFFFFFFFF);
-                if (wisps) {
-                    // the gas flows over it at its own pace, breathing
-                    float flow = (t * (art == 1 ? 0.09f : art == 7 ? -0.06f : 0.05f)) % 4f;
-                    float breathe = 0.78f + 0.22f * (float) Math.sin(t * (art == 1 ? 0.35 : 0.22));
-                    strip(d, ids, SkyArt.WISP0, ring, x, y, w, h, fw, off + flow + 4f, v0, v1,
-                            net.peregrine.client.core.fx.Fx.rgba(0xFFFFFF, breathe));
-                }
-                if (band) {
-                    float drift = (t * 0.0016f * (art == 10 ? 20 : 5)) % 1f;
-                    float top = y + h * (0.05f - v0) / (v1 - v0), bot = y + h * (0.535f - v0) / (v1 - v0);
-                    for (int k = -1; k <= (int) (w / fw) + 5; k++) {
-                        float fx = x + (k - off) * fw;
-                        float l = Math.max(fx, x + 1), r = Math.min(fx + fw, x + w - 1);
-                        if (r - l < 1) {
-                            continue;
-                        }
-                        float ua = (l - fx) / fw, ub = (r - fx) / fw;
-                        float u0 = (((((k % 4) + 4) % 4) + 1) * 0.25f) - 0.125f;
-                        bandSlice(d, ids[SkyArt.BAND], l, r - l, top, bot, u0 - drift + ua * 0.25f, (ub - ua) * 0.25f);
-                    }
-                }
-                if (feat) {
-                    previewFeature(d, ids[SkyArt.FEATURE], art, x, y, w, h, t);
-                }
+                drawPaintedPreview(d, p, art, x, y, w, h, t);
             } else {
                 // a few faint stars, then the sky's own picture
                 for (int i = 0; i < 70; i++) {
@@ -261,11 +225,9 @@ public final class CustomSky extends Module {
                         }
                         break;
                     }
-                    case 3: {   // the black hole in the middle
-                        int s = h - 8;
-                        net.peregrine.client.core.fx.Preview.sprite(d, id, x + w / 2f, y + h / 2f, Math.min(w - 4, s * 1.6f), s, 0, 0xFFFFFFFF);
+                    case 3:
+                        Skies.previewBlackHole(d, x, y, w, h, t);
                         break;
-                    }
                     case 2:
                     case 4: {   // streaks crossing now and then
                         for (int i = 0; i < 3; i++) {
@@ -287,23 +249,59 @@ public final class CustomSky extends Module {
         }
     }
 
-    private static boolean side(int f) {
-        return f == 0 || f == 1 || f == 4 || f == 5;
-    }
-
-    /** One ring of four faces (from first) round the horizon, turned by off faces, clamped to the box. */
-    private static void strip(Draw d, String[] ids, int first, int[] ring, int x, int y, int w, int h, float fw, float off,
-            float v0, float v1, int argb) {
-        off = ((off % 4f) + 4f) % 4f;
-        for (int k = -1; k <= (int) (w / fw) + 5; k++) {
-            float fx = x + (k - off) * fw;
-            float l = Math.max(fx, x + 1), r = Math.min(fx + fw, x + w - 1);
-            if (r - l < 1) {
-                continue;
+    private void drawPaintedPreview(Draw d, Platform p, int art, int x, int y, int w, int h, float t) {
+        if (art != previewArt) {
+            if (previewImage != null) {
+                p.unloadImage(previewImage);
             }
-            float ua = (l - fx) / fw, ub = (r - fx) / fw;
-            int face = ring[((k % 4) + 4) % 4];
-            d.texture(ids[first + face], Math.round(l), y + 1, Math.round(r - l), h - 2, ua, v0, ub, v1, argb);
+            if (previewFeatureImage != null) {
+                p.unloadImage(previewFeatureImage);
+            }
+            previewArt = art;
+            previewImage = previewFeatureImage = null;
+        }
+        Path directory = p.configFile().resolveSibling("peregrine-sky").resolve("previews");
+        if (previewImage == null) {
+            Path file = directory.resolve(SkyArt.previewName(art));
+            if (Files.isRegularFile(file)) {
+                previewImage = p.loadImage(file);
+                Path feature = directory.resolve(SkyArt.previewFeatureName(art));
+                if (previewImage != null && Files.isRegularFile(feature)) {
+                    previewFeatureImage = p.loadImage(feature);
+                }
+            } else if (REQUESTED_PREVIEWS.add(file)) {
+                PREVIEW_PAINTER.execute(() -> {
+                    try {
+                        SkyArt.paintPreview(art, file);
+                    } catch (java.io.IOException | RuntimeException failure) {
+                        System.err.println("[DART Client] Couldn't paint the sky preview: " + failure.getMessage());
+                    }
+                });
+            }
+        }
+        if (previewImage == null) {
+            String title = SkyArt.NAMES[art];
+            d.text(d.trim(title, w - 14), x + 8, y + h / 2 - 4, Theme.MUTED, false);
+            return;
+        }
+
+        float span = Math.max(0.35f, Math.min(0.9f, (w - 2f) / (h - 2f) / 4f));
+        float start = SkyArt.DAY[art] ? (1f - span) / 2f : (t * 0.012f) % 1f;
+        int tint = net.peregrine.client.core.fx.Fx.rgba(0xFFFFFF, Math.min(1f, brightness.value / 100f));
+        int width = w - 2;
+        if (start + span <= 1f) {
+            d.texture(previewImage, x + 1, y + 1, width, h - 2, start, 0, start + span, 1, tint);
+        } else {
+            int left = Math.round(width * (1f - start) / span);
+            if (left > 0) {
+                d.texture(previewImage, x + 1, y + 1, left, h - 2, start, 0, 1, 1, tint);
+            }
+            if (left < width) {
+                d.texture(previewImage, x + 1 + left, y + 1, width - left, h - 2, 0, 0, start + span - 1f, 1, tint);
+            }
+        }
+        if (previewFeatureImage != null) {
+            previewFeature(d, previewFeatureImage, art, x, y, w, h, t);
         }
     }
 
@@ -347,17 +345,4 @@ public final class CustomSky extends Module {
         }
     }
 
-    /** The part of the cloud band from u0, span long (wrapping round), over x .. x + width. */
-    private static void bandSlice(Draw d, String id, float fx, float fw, float top, float bot, float u0, float span) {
-        u0 = ((u0 % 1f) + 1f) % 1f;
-        float u1 = u0 + span;
-        if (u1 <= 1f) {
-            d.texture(id, Math.round(fx), Math.round(top), Math.round(fw), Math.round(bot - top), u0, 0, u1, 1, 0xFFFFFFFF);
-        } else {
-            float split = (1f - u0) / span;
-            d.texture(id, Math.round(fx), Math.round(top), Math.round(fw * split), Math.round(bot - top), u0, 0, 1, 1, 0xFFFFFFFF);
-            d.texture(id, Math.round(fx + fw * split), Math.round(top), Math.round(fw * (1 - split)), Math.round(bot - top), 0, 0,
-                    u1 - 1f, 1, 0xFFFFFFFF);
-        }
-    }
 }

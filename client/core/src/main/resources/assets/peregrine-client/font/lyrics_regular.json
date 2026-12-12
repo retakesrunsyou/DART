@@ -2,7 +2,7 @@
   "providers": [
     {
       "type": "ttf",
-      "file": "peregrine-client:lexend_regular.ttf",
+      "file": "peregrine-client:plex_sans_regular.ttf",
       "size": 12.0,
       "oversample": 4.0,
       "shift": [

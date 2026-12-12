@@ -19,17 +19,16 @@ public final class Preview {
         return y + h - 14;
     }
 
-    /** A dark backdrop with a soft glow and a tiled floor fading into the distance. */
+    /** Neutral preview surface with a floor line and a small pool of light. */
     public static void backdrop(Draw d, int x, int y, int w, int h, int tint) {
-        d.roundRect(x, y, w, h, 4, 0xFF0C0D12);
+        d.roundRect(x, y, w, h, 4, 0xFF121212);
         int gy = floor(y, h);
         // the glow behind the figure
-        d.texture(Fx.GLOW, x + w / 2 - h, y - h / 3, h * 2, h * 2, 0, 0, 1, 1, Fx.rgba(tint, 0.18f));
-        // the floor: lines going away, closer together near the horizon
-        for (int i = 0; i < 5; i++) {
-            int ly = gy + (int) Math.round(Math.pow(i / 4.0, 1.6) * (y + h - 2 - gy));
-            d.rect(x + 4, ly, w - 8, 1, 0x14FFFFFF);
-        }
+        int lightW = Math.min(w - 4, h * 2);
+        d.texture(Fx.GLOW, x + (w - lightW) / 2, y + 2, lightW, h - 4, 0, 0, 1, 1, Fx.rgba(tint, 0.16f));
+        d.rect(x + 10, gy, w - 20, 1, 0x22FFFFFF);
+        d.rect(x + w / 2, gy - 2, 1, 5, 0x42FFFFFF);
+        d.roundOutline(x, y, w, h, 4, 0xFF343434);
     }
 
     /** You, standing with your feet at (cx, feetY), height in pixels, turned by yaw degrees. */

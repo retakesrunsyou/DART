@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 
 from PySide6.QtCore import QEasingCurve, QRectF, QSize, Qt, QTimer, QVariantAnimation, Signal
-from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QFileDialog, QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from .. import auth, custom_cape, locker, shop
@@ -252,11 +252,12 @@ class SkinView(QWidget):
         self.setMinimumSize(16 * 5 + 60, 32 * 5 + 50)
         from PySide6.QtWidgets import QSizePolicy
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.setAccessibleName("Player preview")
         self.setCursor(Qt.OpenHandCursor)
-        self.setToolTip("Drag to turn · click to spin")
-        self.timer = QTimer(self, interval=16)
+        self.setToolTip("Drag or use the arrow keys to turn. Click or press Space to flip.")
+        self.timer = QTimer(self, interval=33)
         self.timer.timeout.connect(self._tick)
-        self.timer.start()
         self.anim = QVariantAnimation(self, duration=700, easingCurve=QEasingCurve.OutCubic)
         self.anim.valueChanged.connect(self._turn)
 
@@ -271,7 +272,9 @@ class SkinView(QWidget):
         now = time.monotonic()
         dt = min(0.05, now - self.last)
         self.last = now
-        if self.drag_from is None and self.anim.state() != QVariantAnimation.Running and animations_on():
+        if not animations_on() or self.img is None:
+            return
+        if self.drag_from is None and self.anim.state() != QVariantAnimation.Running:
             if abs(self.velocity) > 5:
                 self.angle += self.velocity * dt
                 self.velocity *= 0.04 ** dt
@@ -351,6 +354,25 @@ class SkinView(QWidget):
             a = self.angle % 360
             self.show_back(not (90 < a < 270))
 
+    def keyPressEvent(self, e):
+        key = e.key()
+        if key == Qt.Key_Space:
+            self.show_back(not (90 < self.angle % 360 < 270))
+        elif key in (Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down, Qt.Key_Home):
+            self.anim.stop()
+            self.velocity = 0
+            self.idle_since = time.monotonic()
+            if key in (Qt.Key_Left, Qt.Key_Right):
+                self.angle += -15 if key == Qt.Key_Left else 15
+            elif key == Qt.Key_Home:
+                self.angle, self.pitch = 25.0, -10.0
+            else:
+                self.pitch = max(-35, min(25, self.pitch + (-5 if key == Qt.Key_Up else 5)))
+            self.update()
+        else:
+            return super().keyPressEvent(e)
+        e.accept()
+
     def hideEvent(self, e):
         self.timer.stop()
 
@@ -362,45 +384,49 @@ class SkinView(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         w, h = self.width(), self.height()
-        t = time.monotonic() - self.t0
+        t = time.monotonic() - self.t0 if animations_on() else 0
+        bounds = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        clip = QPainterPath()
+        clip.addRoundedRect(bounds, 7, 7)
+        p.setClipPath(clip)
+        p.fillRect(bounds, QColor(Theme.p["surface"]))
         if self.backdrop is not None:
-            clip = QPainterPath()
-            clip.addRoundedRect(QRectF(self.rect()), 14, 14)
             p.save()
-            p.setClipPath(clip)
             p.setRenderHint(QPainter.SmoothPixmapTransform)
             bw, bh = self.backdrop.width(), self.backdrop.height()
             k = max(w / bw, h / bh)
             p.drawPixmap(QRectF((w - bw * k) / 2, (h - bh * k) / 2, bw * k, bh * k), self.backdrop,
                          QRectF(self.backdrop.rect()))
-            p.fillRect(self.rect(), QColor(0, 0, 0, 70))
+            p.fillRect(self.rect(), QColor(0, 0, 0, 94))
             p.restore()
-        # a soft spotlight and a shadow on the floor
-        glow = QColor(Theme.accent)
-        glow.setAlpha(40)
-        from PySide6.QtGui import QRadialGradient
-        rg = QRadialGradient(w / 2, h * 0.45, w * 0.6)
-        rg.setColorAt(0, glow)
-        g2 = QColor(glow)
-        g2.setAlpha(0)
-        rg.setColorAt(1, g2)
-        p.fillRect(self.rect(), rg)
         s = max(3.0, min((w - 40) / 20.0, (h - 50) / 34.0, float(self.scale)))
         top = (h - 32 * s) / 2 - 6
+        floor = top + 32 * s
+        if self.backdrop is None:
+            gradient = QLinearGradient(0, floor, 0, h)
+            gradient.setColorAt(0, QColor(Theme.p["surface"]))
+            gradient.setColorAt(1, QColor(Theme.p["bg"]))
+            p.fillRect(QRectF(0, floor, w, h - floor), gradient)
+            p.setPen(QPen(QColor(Theme.p["border"]), 1))
+            p.drawLine(14, round(floor), w - 14, round(floor))
         p.setPen(Qt.NoPen)
         p.setBrush(QColor(0, 0, 0, 80))
-        p.drawEllipse(QRectF(w / 2 - 8 * s, top + 32 * s - 4, 16 * s, 10))
-        if self.img is None:
+        if self.img is not None:
+            p.drawEllipse(QRectF(w / 2 - 7 * s, floor - 4, 14 * s, 9))
+            cape, cape_key = self.cape, self.cape_key
+            if self.cape_frames:
+                i = int(t / self.cape_ms) % len(self.cape_frames)
+                cape, cape_key = self.cape_frames[i], f"{self.cape_key}#{i}"
+            bob = math.sin(t * 2.0) * 0.8
+            paint_3d(p, self.shaded, self.img, self.img_key, self.slim, cape, cape_key, w / 2, top + bob, s,
+                     self.angle, self.pitch, t)
+        else:
             p.setPen(QColor(Theme.p["faint"]))
             p.drawText(self.rect(), Qt.AlignCenter, "Pick a skin")
-            return
-        cape, cape_key = self.cape, self.cape_key
-        if self.cape_frames:
-            i = int(t / self.cape_ms) % len(self.cape_frames)
-            cape, cape_key = self.cape_frames[i], f"{self.cape_key}#{i}"
-        bob = math.sin(t * 2.0) * 1.2 if animations_on() else 0
-        paint_3d(p, self.shaded, self.img, self.img_key, self.slim, cape, cape_key, w / 2, top + bob, s,
-                 self.angle, self.pitch, t)
+        p.setClipping(False)
+        p.setPen(QPen(QColor(Theme.accent if self.hasFocus() else Theme.p["border"]), 1))
+        p.setBrush(Qt.NoBrush)
+        p.drawPath(clip)
         p.end()
 
 
@@ -412,6 +438,8 @@ class _Card(QWidget):
         super().__init__()
         self.title, self.sub = title, sub
         self.setFixedSize(w, h)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.setAccessibleName(title)
         self.setCursor(Qt.PointingHandCursor)
         self.selected = False
         self.worn = False
@@ -452,6 +480,13 @@ class _Card(QWidget):
         if e.button() == Qt.LeftButton and self.rect().contains(e.position().toPoint()):
             self.clicked.emit()
 
+    def keyPressEvent(self, e):
+        if e.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
+            self.clicked.emit()
+            e.accept()
+        else:
+            super().keyPressEvent(e)
+
     def set_selected(self, on):
         self.selected = on
         self.update()
@@ -465,17 +500,17 @@ class _Card(QWidget):
         if self.shown_t < 1.0:
             p.setOpacity(max(0.0, min(1.0, self.shown_t)))
             p.translate(0, (1.0 - self.shown_t) * 16)
-        lift = 3 * self.hover
-        r = QRectF(self.rect()).adjusted(2, 2 - lift + 3, -2, -2 - lift)
+        r = QRectF(self.rect()).adjusted(2, 2, -2, -2)
         path = QPainterPath()
-        path.addRoundedRect(r, 16, 16)
-        dark = Theme.name != "light"
-        fill = QColor(255, 255, 255, int(12 + 14 * self.hover)) if dark else QColor(20, 24, 40, int(10 + 10 * self.hover))
+        path.addRoundedRect(r, 6, 6)
+        fill = QColor(Theme.p["surface" if self.hover < 0.5 else "raised"])
         p.fillPath(path, fill)
-        edge = QColor(Theme.accent) if self.selected else (QColor(255, 255, 255, 30) if dark else QColor(20, 24, 40, 30))
-        p.setPen(QPen(edge, 2 if self.selected else 1))
+        edge = QColor(Theme.accent if self.selected or self.hasFocus() else Theme.p["border"])
+        p.setPen(QPen(edge, 1))
         p.drawPath(path)
         self.picture(p, QRectF(r.left() + 8, r.top() + 8, r.width() - 16, r.height() - 52))
+        p.setPen(QPen(QColor(Theme.p["border"]), 1))
+        p.drawLine(round(r.left() + 8), round(r.bottom() - 45), round(r.right() - 8), round(r.bottom() - 45))
         p.setPen(QColor(Theme.p["text"]))
         f = p.font()
         f.setPixelSize(13)

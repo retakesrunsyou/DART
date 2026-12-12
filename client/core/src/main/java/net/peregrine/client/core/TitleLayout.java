@@ -2,8 +2,10 @@ package net.peregrine.client.core;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -22,7 +24,7 @@ final class TitleLayout {
         float fx = -1f, fy = -1f;
 
         boolean moved() {
-            return fx >= 0f && fy >= 0f;
+            return Float.isFinite(fx) && Float.isFinite(fy) && fx >= 0f && fy >= 0f;
         }
     }
 
@@ -92,7 +94,18 @@ final class TitleLayout {
             if (lines.isEmpty()) {
                 Files.deleteIfExists(file);
             } else {
-                Files.write(file, lines, StandardCharsets.UTF_8);
+                Files.createDirectories(file.getParent());
+                Path temporary = Files.createTempFile(file.getParent(), "title-layout-", ".tmp");
+                try {
+                    Files.write(temporary, lines, StandardCharsets.UTF_8);
+                    try {
+                        Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                    } catch (AtomicMoveNotSupportedException ignored) {
+                        Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
+                    }
+                } finally {
+                    Files.deleteIfExists(temporary);
+                }
             }
         } catch (IOException e) {
             System.out.println("[dart-client] couldn't save the menu layout: " + e.getMessage());
