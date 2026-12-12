@@ -2,8 +2,9 @@
 
 import os
 import sys
+import time
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QTimer, Qt
 from PySide6.QtWidgets import (
     QApplication, QFrame, QHBoxLayout, QLabel, QMainWindow,
     QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget,
@@ -45,6 +46,13 @@ class MainWindow(QMainWindow):
         self.skins = {}          # uuid -> skin path
         self.game_task = None    # the instance being installed/played
         self.game_inst = None
+        self.game_started = 0.0
+        self.game_location = discord.Location("loading")
+        self.joining = None
+        self.requested_join = None
+        self.quick_play_timer = QTimer(self)
+        self.quick_play_timer.setInterval(2500)
+        self.quick_play_timer.timeout.connect(self._poll_quick_play)
         self.page = None
         self.friends_online = None
 
@@ -167,6 +175,7 @@ class MainWindow(QMainWindow):
         self.content.find_shaders.connect(lambda: (self.market.show_tab("shaders"), self.go("browse")))
         self.modpacks.install.connect(self.install_modpack)
         self.settings.appearance_changed.connect(self.apply_theme)
+        self.settings.discord_changed.connect(self._refresh_discord)
         self.settings.check_updates.connect(lambda: self.check_updates(manual=True))
         self.accounts.changed.connect(self.refresh_accounts)
         self.accounts.add_microsoft.connect(self.add_microsoft)
@@ -431,6 +440,7 @@ class MainWindow(QMainWindow):
         if self.busy():
             return
         cfg = config.load()
+        requested_join = join
         if join:
             from .. import servers
             join, problem = servers.resolve_join(join)
@@ -440,7 +450,6 @@ class MainWindow(QMainWindow):
         self.console.clear()
         if cfg["open_console"]:
             self.console_btn.setChecked(True)
-        import time
         inst.update(last_played=time.time())
         import functools
         task = workers.Task(functools.partial(inst.launch, join=join), account, with_progress=True)
@@ -453,6 +462,7 @@ class MainWindow(QMainWindow):
         except OSError:
             pass  # the console still shows output
         self.joining = join
+        self.requested_join = requested_join if join else None
         self._start(task, inst, done=lambda code: self.game_closed(inst, code))
 
     def game_closed(self, inst, code):
@@ -507,13 +517,12 @@ class MainWindow(QMainWindow):
             self.say(f"Minecraft is loading… joining {join_text}" if (join_text := getattr(self, "joining", None))
                      else "Minecraft is loading…")
             self.home.set_state(self.game_inst.folder, "running")
-            import time as _t
-            self.game_started = _t.time()
-            self.game_where = "Starting up"
-            self._discord_playing()
+            self.game_started = time.time()
+            self.game_location = discord.Location("loading")
+            self.quick_play_timer.start()
+            self._refresh_discord()
             self._opened_while_playing = False
             self._tuck_away()
-            from PySide6.QtCore import QTimer
             for ms in (4000, 12000):   # again while the game window opens (it can bring the launcher back up)
                 QTimer.singleShot(ms, self._tuck_away)
             self.update_tray()
@@ -538,21 +547,43 @@ class MainWindow(QMainWindow):
         elif not self.isMinimized():
             self.setWindowState(self.windowState() | Qt.WindowMinimized)  # no tray here: minimizing is the way back
 
-    def _discord_playing(self):
+    def _refresh_discord(self):
         inst = self.game_inst
-        if inst is not None:
-            discord.update("playing", inst.data.get("mc_version", ""), getattr(self, "game_where", ""),
-                           inst.name, getattr(self, "game_started", 0))
+        if inst is not None and self.game_started:
+            discord.update("playing", inst.data.get("mc_version", ""), self.game_location, self.game_started)
+        else:
+            discord.update("idle")
+
+    def _set_game_location(self, location):
+        if location.address and self.joining:
+            # Keep the address the player selected if Quick Play used an SRV target.
+            address = discord.server_address(location.address)
+            if address == discord.server_address(self.joining):
+                selected = discord.server_address(self.requested_join or "")
+                location = discord.Location(location.mode, selected or address)
+        if location != self.game_location:
+            self.game_location = location
+            self._refresh_discord()
+
+    def _poll_quick_play(self):
+        from .. import servers
+
+        if self.game_inst is not None and self.game_started:
+            entry = servers.quick_play_location(self.game_inst.game_dir, self.game_started)
+            if entry is not None:
+                self._set_game_location(discord.Location(*entry))
 
     def _watch_game_log(self, line):
         """Notice when Minecraft has finished loading, from its own log."""
-        where = discord.where_from_log(line)
-        if where is not None and where != getattr(self, "game_where", None):
-            self.game_where = where
-            self._discord_playing()
+        location = discord.location_from_log(line)
+        if location is not None and self.game_started:
+            self.quick_play_timer.stop()
+            self._set_game_location(location)
         if getattr(self, "game_loading", False) and (
                 "Sound engine started" in line or "Created:" in line and "textures-atlas" in line):
             self.game_loading = False
+            if self.game_location.mode == "loading":
+                self._set_game_location(discord.Location("menu"))
             self.bar.hide()
             self.bar.setMaximum(1)
             if self.game_inst:
@@ -724,8 +755,11 @@ class MainWindow(QMainWindow):
         self.game_loading = False
         self.bar.setMaximum(1)
         self.bar.hide()
-        discord.update("idle")
+        self.game_started = 0.0
+        self.quick_play_timer.stop()
+        self._refresh_discord()
         self.joining = None
+        self.requested_join = None
         self.recent.refresh()  # what you just played comes first
         if self.game_inst:
             instances.RUNNING.discard(str(self.game_inst.folder))

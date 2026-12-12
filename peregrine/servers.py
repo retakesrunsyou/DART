@@ -319,8 +319,7 @@ def _when(value) -> float:
     return 0.0
 
 
-def _log_entries(data):
-    """Multiplayer entries in a quick play log, however its version lays them out."""
+def _quick_play_entries(data):
     if isinstance(data, dict):
         data = data.get("entries") or data.get("worlds") or [data]
     for e in data if isinstance(data, list) else []:
@@ -329,11 +328,46 @@ def _log_entries(data):
         world = e.get("quickPlayWorld") or e.get("world") or e
         if not isinstance(world, dict):
             continue
+        yield world, _when(e.get("lastPlayedTime") or e.get("last_played"))
+
+
+def _log_entries(data):
+    """Multiplayer entries in a quick play log, however its version lays them out."""
+    for world, played_at in _quick_play_entries(data):
         kind = str(world.get("type", "")).lower()
         address = world.get("id") or world.get("address")
         if kind == "multiplayer" and address:
             yield {"address": address, "name": world.get("name") or "",
-                   "last_played": _when(e.get("lastPlayedTime") or e.get("last_played"))}
+                   "last_played": played_at}
+
+
+def quick_play_location(game_dir: Path, since: float) -> tuple[str, str] | None:
+    """The last successful join in this session, for games without the in-game mod."""
+    log = game_dir / QUICK_PLAY_LOG
+    try:
+        modified = log.stat().st_mtime
+        if modified < since:
+            return None
+        data = json.loads(log.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    worlds = ((world, played_at or modified) for world, played_at in _quick_play_entries(data))
+    world, played_at = max(worlds, key=lambda entry: entry[1], default=({}, 0))
+    if played_at < since:
+        return None
+    kind = world.get("type")
+    if kind == "multiplayer":
+        address = world.get("id") or world.get("address") or world.get("identifier")
+        if isinstance(address, str):
+            port = world.get("port")
+            if isinstance(port, int) and ":" not in address:
+                address = f"{address}:{port}"
+            return "server", address
+    if kind == "singleplayer":
+        return "single", ""
+    if kind == "realms":
+        return "realms", ""
+    return None
 
 
 def _history_file() -> Path:

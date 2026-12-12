@@ -1,28 +1,117 @@
-"""Discord Rich Presence: shows "Playing Java 1.21.11 · On AquaMC" on your profile,
-with the DART Client logo, for everyone who looks.
+"""Send Minecraft activity to the local Discord client over IPC."""
 
-Talks to the Discord app over its local socket (a named pipe on Windows). Nothing is
-sent anywhere else, and if Discord isn't running this quietly does nothing.
-The pictures are served from the project's GitHub, so they show without any setup.
-"""
-
+import ipaddress
 import json
 import os
+import re
 import socket
 import struct
 import threading
 import time
 import uuid
+from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import quote
 
 from . import DISCORD_APP_ID, NAME
 
-OP_HANDSHAKE, OP_FRAME, OP_CLOSE = 0, 1, 2
+OP_HANDSHAKE, OP_FRAME, OP_CLOSE, OP_PING, OP_PONG = range(5)
 
 _ASSETS = "https://raw.githubusercontent.com/retakesrunsyou/DART/main/assets/discord/"
 LOGO = _ASSETS + "dart-client.png"
 GAME = _ASSETS + "minecraft.png"
 SITE = "https://github.com/retakesrunsyou/DART"
+SERVER_ICONS = "https://api.mcstatus.io/v2/icon/"
+SHOW_DETAILS_IN_STATUS = 2  # Discord's member list shows the details field.
+
+_PRIVATE_SUFFIXES = (".local", ".lan", ".home", ".internal", ".localhost", ".arpa",
+                     ".test", ".invalid", ".example", ".onion")
+_HOST_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+_GAME_MESSAGE = re.compile(
+    r"^\[(?:DART Client|Peregrine(?: Client)?|Light Client)\] Playing: (.*)$"
+)
+_TEXT_LOG_PREFIX = re.compile(r"^\[\d{2}:\d{2}:\d{2}(?:\.\d+)?\] \[[^\]]+\]:?\s+")
+
+
+def server_address(value: str) -> str:
+    """Normalize a Minecraft host and optional port, without doing a network lookup."""
+    address = value.strip()
+    if not address or len(address) > 260 or any(c.isspace() for c in address) or "%" in address:
+        return ""
+    port = ""
+    if address.startswith("["):
+        host, end, tail = address[1:].partition("]")
+        if not end or (tail and not tail.startswith(":")):
+            return ""
+        if tail:
+            port = tail[1:]
+            if not port:
+                return ""
+        if ":" not in host:
+            return ""
+    elif address.count(":") == 1:
+        host, port = address.split(":")
+        if not port:
+            return ""
+    else:
+        host = address
+    if port and (not port.isascii() or not port.isdecimal() or not 1 <= int(port) <= 65535):
+        return ""
+    try:
+        ip = ipaddress.ip_address(host)
+        host = f"[{ip.compressed}]" if isinstance(ip, ipaddress.IPv6Address) else str(ip)
+    except ValueError:
+        try:
+            host = host.removesuffix(".").encode("idna").decode("ascii").lower()
+        except UnicodeError:
+            return ""
+        if len(host) > 253 or not all(_HOST_LABEL.fullmatch(label) for label in host.split(".")):
+            return ""
+    return f"{host}:{int(port)}" if port and int(port) != 25565 else host
+
+
+def _public_address(address: str) -> str:
+    address = server_address(address)
+    if not address:
+        return ""
+    from .servers import split_address
+    host, _ = split_address(address)
+    try:
+        ip = ipaddress.ip_address(host)
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+            ip = ip.ipv4_mapped
+        return address if ip.is_global and not (ip.is_multicast or ip.is_reserved) else ""
+    except ValueError:
+        # A single label or a numeric string that failed IP parsing is not a public hostname.
+        if "." not in host or host.endswith(_PRIVATE_SUFFIXES) or host.rsplit(".", 1)[-1].isdigit():
+            return ""
+        return address
+
+
+@dataclass(frozen=True)
+class Location:
+    mode: str
+    address: str = ""
+
+
+def location_from_log(line: str) -> Location | None:
+    """Read stdout from current and older in-game builds, including XML console output."""
+    line = line.strip()
+    xml_start = "<log4j:Message><![CDATA["
+    xml_end = "]]></log4j:Message>"
+    if line.startswith(xml_start) and line.endswith(xml_end):
+        line = line[len(xml_start):-len(xml_end)]
+    line = _TEXT_LOG_PREFIX.sub("", line, count=1).removeprefix("[STDOUT]: ")
+    match = _GAME_MESSAGE.fullmatch(line)
+    if not match:
+        return None
+    event, _, rest = match[1].partition("|")
+    if event in ("menu", "single") and not rest:
+        return Location(event)
+    if event == "server":
+        return Location("server", server_address(rest.partition("|")[0]))
+    return None
+
 
 # Where Discord puts its socket: normal installs, Flatpak, Snap, and Vesktop.
 _SUBDIRS = ["", "app/com.discordapp.Discord", "app/com.discordapp.DiscordCanary",
@@ -71,9 +160,22 @@ class Presence:
         self.sock.sendall(struct.pack("<II", op, len(data)) + data)
 
     def _recv(self) -> dict:
-        header = self._read_exact(8)
-        op, length = struct.unpack("<II", header)
-        return json.loads(self._read_exact(length) or b"{}")
+        for _ in range(16):
+            header = self._read_exact(8)
+            op, length = struct.unpack("<II", header)
+            if length > 1 << 20:
+                raise ValueError("Discord IPC frame is too large")
+            data = self._read_exact(length)
+            if op == OP_FRAME:
+                reply = json.loads(data)
+                if isinstance(reply, dict):
+                    return reply
+                raise ValueError("Invalid Discord IPC reply")
+            if op == OP_CLOSE:
+                raise ConnectionError("Discord closed the connection")
+            if op == OP_PING:
+                self.sock.sendall(struct.pack("<II", OP_PONG, length) + data)
+        raise ConnectionError("Discord did not return an IPC frame")
 
     def _read_exact(self, n: int) -> bytes:
         buf = b""
@@ -123,10 +225,14 @@ class Presence:
                 if not self._connect():
                     return False
                 try:
-                    self._send(OP_FRAME, {"cmd": "SET_ACTIVITY", "nonce": str(uuid.uuid4()),
+                    nonce = str(uuid.uuid4())
+                    self._send(OP_FRAME, {"cmd": "SET_ACTIVITY", "nonce": nonce,
                                           "args": {"pid": os.getpid(), "activity": activity}})
-                    self._recv()
-                    return True
+                    for _ in range(16):
+                        reply = self._recv()
+                        if reply.get("nonce") == nonce:
+                            return reply.get("evt") != "ERROR"
+                    raise ConnectionError("Discord did not acknowledge the activity")
                 except (OSError, ValueError, ConnectionError):
                     self.close()
             return False
@@ -135,21 +241,40 @@ class Presence:
 
     def idle(self) -> bool:
         return self._set({
-            "details": "In the launcher",
-            "assets": {"large_image": LOGO, "large_text": f"{NAME} Launcher"},
+            "details": "In the DART Client launcher",
+            "assets": {"large_image": LOGO, "large_text": NAME},
             "buttons": [{"label": f"Get {NAME}", "url": SITE}],
         })
 
-    def playing(self, version: str, where: str, instance: str = "", started: float = 0) -> bool:
-        """version: "1.21.11"; where: "On AquaMC", "In singleplayer", "In the menus"."""
-        return self._set({
-            "details": f"Playing Java {version}",
-            "state": where or "In the menus",
+    def playing(self, version: str, location: Location, started: float) -> bool:
+        address = _public_address(location.address)
+        if len(address) > 128:
+            address = ""  # Discord can't display the full address.
+        details = {
+            "loading": "Starting Minecraft",
+            "menu": "In the main menu",
+            "single": "In a singleplayer world",
+            "server": "Playing multiplayer",
+            "realms": "Playing Minecraft Realms",
+        }.get(location.mode, "Playing Minecraft")
+        if address:
+            details = address
+        mode = "Multiplayer · Java" if location.mode == "server" else "Minecraft Java"
+        default_art = {"large_image": GAME, "large_text": "Minecraft Java Edition",
+                       "small_image": LOGO, "small_text": NAME}
+        activity = {
+            "details": details,
+            "state": f"{mode} {version}" if version else mode,
             "timestamps": {"start": int(started or time.time())},
-            "assets": {"large_image": LOGO, "large_text": f"{NAME} Launcher",
-                       "small_image": GAME, "small_text": instance or f"Minecraft {version}"},
+            "assets": default_art,
             "buttons": [{"label": f"Get {NAME}", "url": SITE}],
-        })
+        }
+        if address:
+            icon = SERVER_ICONS + quote(address, safe=":")
+            art = dict(default_art, large_image=icon, large_text=address)
+            if self._set(dict(activity, assets=art, status_display_type=SHOW_DETAILS_IN_STATUS)):
+                return True
+        return self._set(activity)
 
     def clear(self) -> bool:
         return self._set(None)
@@ -160,36 +285,40 @@ class Presence:
                 self._send(OP_CLOSE, {})
             except OSError:
                 pass
-            self.sock.close()
-            self.sock = None
+            try:
+                self.sock.close()
+            except OSError:
+                pass
+            finally:
+                self.sock = None
 
 
 _presence = Presence()
+_condition = threading.Condition()
+_pending = None
+_worker = None
 
 
 def update(kind: str, *args) -> None:
-    """Fire-and-forget update in the background so the UI never waits on Discord."""
+    """Queue the newest activity so slower IPC replies can't reorder transitions."""
+    global _pending, _worker
     from . import config
-    if not config.load().get("discord", True):
-        threading.Thread(target=_presence.clear, daemon=True).start()
-        return
-    fn = {"idle": _presence.idle, "playing": _presence.playing, "clear": _presence.clear}[kind]
-    threading.Thread(target=fn, args=args, daemon=True).start()
+    if kind == "clear" or not config.load().get("discord", True):
+        kind, args = "clear", ()
+    with _condition:
+        _pending = (kind, args)
+        if _worker is None:
+            _worker = threading.Thread(target=_publish, name="discord-presence", daemon=True)
+            _worker.start()
+        _condition.notify()
 
 
-def where_from_log(line: str):
-    """What DART Client says you're doing ("[DART Client] Playing: ..."), as Discord text, or None."""
-    i = line.find("[DART Client] Playing: ")
-    if i < 0:
-        return None
-    what = line[i + len("[DART Client] Playing: "):].strip()
-    if what == "menu":
-        return "In the menus"
-    if what == "single":
-        return "In singleplayer"
-    if what.startswith("server|"):
-        parts = what.split("|", 2)
-        address = parts[1] if len(parts) > 1 else ""
-        name = parts[2] if len(parts) > 2 and parts[2] else address
-        return f"On {name}" if name else "On a server"
-    return None
+def _publish() -> None:
+    global _pending
+    actions = {"idle": _presence.idle, "playing": _presence.playing, "clear": _presence.clear}
+    while True:
+        with _condition:
+            _condition.wait_for(lambda: _pending is not None)
+            kind, args = _pending
+            _pending = None
+        actions[kind](*args)

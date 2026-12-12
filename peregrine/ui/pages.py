@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
 )
 
 from .. import display
-from .. import CLIENT_ID, DISCORD_APP_ID, UPDATE_REPO, VERSION, auth, config, discord, game, instances
+from .. import CLIENT_ID, DISCORD_APP_ID, UPDATE_REPO, VERSION, auth, config, game, instances
 from .theme import ACCENTS, THEME_NAMES, Theme, avatar_pixmap, icon, icon_pixmap, logo_pixmap, on_color, tint
 from .widgets import Segmented, Toggle
 
@@ -656,6 +656,7 @@ class Section(QFrame):
 class SettingsPage(QWidget):
     appearance_changed = Signal()
     check_updates = Signal()
+    discord_changed = Signal()
 
     def __init__(self):
         super().__init__(objectName="page")
@@ -918,8 +919,9 @@ class SettingsPage(QWidget):
         launcher.row("Show snapshot versions", self._check(cfg, "show_snapshots"))
         if DISCORD_APP_ID:
             discord_toggle = self._check(cfg, "discord")
-            discord_toggle.toggled.connect(lambda on: discord.update("idle" if on else "clear"))
-            launcher.row("Show what you're playing on Discord", discord_toggle)
+            discord_toggle.toggled.connect(lambda _: self.discord_changed.emit())
+            launcher.row("Show what you're playing on Discord", discord_toggle,
+                         "Shares your game mode and public server address. Server icons come from mcstatus.io.")
         from .. import profiles as _profiles
         if _profiles.available():
             badge_toggle = self._check(cfg, "show_badge")
