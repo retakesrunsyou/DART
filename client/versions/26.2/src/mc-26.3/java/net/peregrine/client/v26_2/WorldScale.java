@@ -45,7 +45,7 @@ public final class WorldScale {
             real = mc.gameRenderer.mainRenderTarget();
             int w = Math.max(1, Math.round(real.width * s)), h = Math.max(1, Math.round(real.height * s));
             if (small == null) {
-                small = new TextureTarget("Light Client world", w, h, com.mojang.renderpearl.api.GpuFormat.RGBA8_UNORM, com.mojang.renderpearl.api.GpuFormat.D32_FLOAT);
+                small = new TextureTarget("DART Client world", w, h, com.mojang.renderpearl.api.GpuFormat.RGBA8_UNORM, com.mojang.renderpearl.api.GpuFormat.D32_FLOAT);
             } else if (small.width != w || small.height != h) {
                 small.resize(w, h);
             }

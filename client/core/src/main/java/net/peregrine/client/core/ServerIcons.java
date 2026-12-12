@@ -65,7 +65,7 @@ public final class ServerIcons {
                         }
                     }
                 }
-            }, "Light Client server icon");
+            }, "DART Client server icon");
             t.setDaemon(true);
             t.start();
         }
@@ -110,7 +110,7 @@ public final class ServerIcons {
         try {
             BufferedImage out = resize(ImageIO.read(new ByteArrayInputStream(png)), px, 0.16f);
             java.io.File file = new java.io.File(System.getProperty("java.io.tmpdir"),
-                    "lightclient-server-" + Integer.toHexString(address.toLowerCase().hashCode()) + "-" + px + ".png");
+                    "dartclient-server-" + Integer.toHexString(address.toLowerCase().hashCode()) + "-" + px + ".png");
             ImageIO.write(out, "png", file);
             SIZED.put(key, file.toPath());
             return file.toPath();
@@ -171,7 +171,7 @@ public final class ServerIcons {
         PNGS.put(address, png);
         try {
             java.io.File f = new java.io.File(System.getProperty("java.io.tmpdir"),
-                    "lightclient-server-" + Integer.toHexString(address.toLowerCase().hashCode()) + ".png");
+                    "dartclient-server-" + Integer.toHexString(address.toLowerCase().hashCode()) + ".png");
             java.nio.file.Files.write(f.toPath(), png);
             FILES.put(address, f.toPath());
         } catch (Throwable ignored) {

@@ -1327,8 +1327,8 @@ public final class Menu {
         y += SET_H + 2;
         y = choiceRow(d, mx, my, a, "rows", "Module rows", new String[] {"Roomy", "Compact"}, pc.compactRows() ? 1 : 0, x, y, w);
         y = choiceRow(d, mx, my, a, "anim", "Animations", new String[] {"On", "Off"}, pc.animations() ? 0 : 1, x, y, w);
-        y = moduleRow(d, mx, my, dt, a, "main_menu", "Light Client main menu", x, y, w);
-        y = moduleRow(d, mx, my, dt, a, "pause_menu", "Light Client pause menu", x, y, w);
+        y = moduleRow(d, mx, my, dt, a, "main_menu", "DART Client main menu", x, y, w);
+        y = moduleRow(d, mx, my, dt, a, "pause_menu", "DART Client pause menu", x, y, w);
         y = moduleRow(d, mx, my, dt, a, "clean_menus", "Keep resource packs out of menus", x, y, w);
         y += 8;
         heading(d, "HUD", x, y);

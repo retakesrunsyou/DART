@@ -1,9 +1,9 @@
-# Light Client
+# DART Client
 
 **Fast to launch. Faster to play.** A Minecraft: Java Edition launcher for Windows and Linux.
 
-Light Client brings the Peregrine launcher and in-game client together under a new name.
-Existing instances and client settings continue to use their Peregrine storage paths.
+DART Client combines the Minecraft launcher and in-game client. Existing instances,
+worlds, accounts and settings stay in their current storage folders.
 
 ## What it does
 
@@ -25,17 +25,17 @@ Existing instances and client settings continue to use their Peregrine storage p
   adding people by gamertag. The top bar shows your head and how many friends are online
 - **Home** for your instances, **Mods & packs** for mods, resource packs, shaders and modpacks, and a side panel
   that tucks away with the button at the bottom
-- **Peregrine extras on every Fabric instance**: AppleSkin, Enchantment Descriptions, Not Enough Animations,
+- **DART extras on every Fabric instance**: AppleSkin, Enchantment Descriptions, Not Enough Animations,
   Continuity, Simple Voice Chat and 3D Skin Layers (skins with real 3D outer layers), kept up to date like the performance mods, plus the MakeUp Ultra Fast shader pack
   ready to switch on (shaders start off). Turn the whole set off in Settings, or one mod off in Content
-- **One launcher at a time**: opening Peregrine again brings the open window to the front instead of starting a second copy
+- **One launcher at a time**: opening DART again brings the open window to the front instead of starting a second copy
 - **Recommended mods** in one click: 3D Skin Layers, LambDynamicLights and Wavey Capes
 - **Locker**: try on skins and capes on your turning player, then wear them. Keep a collection of skins (from files, or
   copied from any player by name) and put one on your Minecraft account with classic or slim arms, switch your official
-  Minecraft capes, pick your Peregrine cape, and choose the game's main menu background (featured ones or your own picture)
+  Minecraft capes, pick your DART cape, and choose the game's main menu background (featured ones or your own picture)
 - **Your own cape** (shows in 26.1): Locker → Capes → **Make your own**, then pick a picture, GIF or short video. Pictures
   stay sharp up to 4K (a 4096 × 2048 cape); GIFs and videos (their first 8 seconds) move in game, as sharp as fits
-  their length. Elytra use it too. Other Peregrine players see it too, once the Peregrine service's safety check has passed a smaller copy (nudity, sexual content, gore and hate symbols are refused); you can hide or report anyone else's, or turn them off. Videos use
+  their length. Elytra use it too. Other DART players see it too, once the DART service's safety check has passed a smaller copy (nudity, sexual content, gore and hate symbols are refused); you can hide or report anyone else's, or turn them off. Videos use
   ffmpeg when it's installed, otherwise Qt's own player
 - **Profiles**: share your setup under your Minecraft name (only when you press Share), and look up a friend's to grab their
   mods, resource packs and shaders from Modrinth and, if you like, their in-game mod settings. See [profiles/README.md](profiles/README.md)
@@ -81,14 +81,14 @@ drawn in software; real graphics cards usually gain more from Sodium):
 | 1.21.11 | 17-18 FPS | 28-31 FPS | about 1.7x |
 | 1.21.1 | 37-38 FPS (lows 16) | 42-44 FPS (lows 28) | lows +70% |
 
-**In-game menu (Light Client)**
+**In-game menu (DART Client)**
 - **Starting screen**: a vertical navigation dock over your chosen background with Singleplayer, Multiplayer,
   Client menu, Settings, Quit, and direct access to your last server. Open **What's new** from the starting
   screen, Right Shift menu, or launcher. The **Locker** button slides in your capes, skins and backgrounds:
   try a skin on and wear it, without leaving the game. **Adjust** your own picture like the HUD editor: drag it,
   resize it from the corners or with the scroll wheel, snap it to the middle or the edges, show the whole
   picture, darken it, and switch its slow drift on or off
-- Press **Right Shift** in game for the Peregrine menu, a frosted glass window with a sidebar that drops down:
+- Press **Right Shift** in game for the DART menu, a frosted glass window with a sidebar that drops down:
   - **Modules** (HUD, Utility, Visuals, Performance): every built-in mod as a tile with its icon, a green
     **Enabled** / red **Disabled** bar to switch it and a gear for its options; star your favourites to keep them first
   - **Modules → Performance** offers Low-end, Balanced, and High-end Stable FPS presets. Open
@@ -137,8 +137,8 @@ drawn in software; real graphics cards usually gain more from Sodium):
 - **Quick commands**: up to four keys that send a command like `/home`
 - **Titles**, **action bar** and **boss bars**: resize, move or hide each one; **compact tab list** with ping as numbers;
   **shulker preview**; **Better F3**; **MC Tiers** next to names; **smooth hotbar**; **borderless fullscreen**
-- **Peregrine capes and badges**: pick your cape (Falcon, Violet, Ember, Starry night, Pumpkin, Frost) under
-  Cosmetics. Everyone playing with Peregrine sees the falcon by each other's names and each other's capes,
+- **DART capes and badges**: pick your cape (Falcon, Violet, Ember, Starry night, Pumpkin, Frost) under
+  Cosmetics. Everyone playing with DART sees the falcon by each other's names and each other's capes,
   automatically (switch it off in Settings). Special badges (dev, staff, supporter, early) come from
   [`cosmetics.json`](cosmetics.json); get a player's ID with **Copy ID** on the launcher's Accounts page
 - **Item switch**: a smoother, quicker or snappier hand when you change items
@@ -168,7 +168,7 @@ drawn in software; real graphics cards usually gain more from Sodium):
   kill. On Windows the game's sound comes from a "Stereo Mix" recording device (switch it on under Sound settings →
   Recording devices if it's hidden); without one, clips record your microphone and the picture. The launcher's **Clips** page shows your clips and every instance's screenshots: watch, trim, rename, delete,
   copy screenshots. It sets up ffmpeg (which does the recording) for you
-- **3D menu** (26.1): Peregrine's menu and the pause menu on a floating glass panel: it tilts toward your mouse, or
+- **3D menu** (26.1): DART's menu and the pause menu on a floating glass panel: it tilts toward your mouse, or
   stays put in the world where you opened it while you walk and look around (your crosshair points and clicks). Alt +
   drag moves the panel (in the world: hold Alt and look where you want it), Ctrl + scroll resizes it. Drag the pause
   menu's buttons onto each other to rearrange them
@@ -210,16 +210,16 @@ drawn in software; real graphics cards usually gain more from Sodium):
   scroll wheel without them jumping at the screen edge, right-click for colors and **RGB text** (a rainbow that flows
   letter by letter, at the speed you pick). Esc or Enter saves; right-click empty space for Reset all
 - One-line items (FPS, CPS, Ping...) can read `FPS 120`, `120`, `FPS: 120` or `[FPS: 120]`; Coordinates can be stacked or on one line, with each part switchable
-- **Your own name tag** in third person, shown as `(Peregrine logo) | YourName`
+- **Your own name tag** in third person, shown as `(DART logo) | YourName`
 - **Server**: the server's icon, then its name (or address)
 - Every HUD item can have a **text outline**, a **border**, **rounded corners**, and on FPS, ping and memory
   **color-coded values**; keystrokes fade smoothly and can show sneak
 - Resize the server's **scoreboard** and the **chat** (size only)
 - **Inventory tweaks**: hold Shift and drag over items to move them all; scroll over an item to move one at a time
 - Your client settings, and Minecraft's own (FOV, controls, sound, chat...), follow you to every instance and version
-- A Peregrine main menu in place of Minecraft's title screen: your name and head, buttons with icons, Realms,
+- A DART main menu in place of Minecraft's title screen: your name and head, buttons with icons, Realms,
   Language and Accessibility, and a **Jump back in** card for the last server you played
-- A Peregrine pause menu: a glass card with your head, the server and your ping, a big Resume, tiles for Modules,
+- A DART pause menu: a glass card with your head, the server and your ping, a big Resume, tiles for Modules,
   Options, the Locker and the rest of Minecraft's menu, and Leave
 - A **Settings** tab in the in-game menu (Right Shift): the menu's background (solid, see-through or none), the main and pause
   menus, and quick switches for stretched resolution, the block place animation, the rainbow outline and capes
@@ -235,11 +235,11 @@ drawn in software; real graphics cards usually gain more from Sodium):
 - Turn mods, resource packs and shaders on or off
 - **Microsoft login** with multiple accounts and your skin's face in the header
 - **Customizable look**: Dusk, Midnight or Light theme, and any accent color
-- Shows what you're playing on **Discord**: `Playing Java 1.21.11` and where (the menus, singleplayer, or the server's name), with the Peregrine logo and a link
+- Shows what you're playing on **Discord**: `Playing Java 1.21.11` and where (the menus, singleplayer, or the server's name), with the DART logo and a link
 - **System tray**: when you press Play the launcher tucks into the tray and comes back when the game closes. Click the tray icon to
   open it, or right-click for Play (your last instance) and **Quit**. Closing the window keeps it in the tray (change both in Settings)
 - **Fit my screen** fills your screen but leaves the taskbar usable
-- Opens instantly, works offline for anything already downloaded, and updates itself. When a new Peregrine is
+- Opens instantly, works offline for anything already downloaded, and updates itself. When a new DART update is
   out, a card slides in on the main menu and in game so you know to restart the launcher
 
 You need your own copy of Minecraft: Java Edition. Sign in with the Microsoft
@@ -249,25 +249,25 @@ account that owns it.
 
 **Windows**
 
-1. Download `Peregrine-Setup.exe` from the
-   [latest release](https://github.com/retakesrunsyou/light-client/releases/latest) and run it.
+1. Download `DART-Client-Setup.exe` from the
+   [latest release](https://github.com/retakesrunsyou/DART/releases/latest) and run it.
    If Windows says it protected your PC, click **More info**, then **Run anyway** (the app isn't signed yet).
-2. Open **Peregrine Launcher** from the desktop shortcut or the Start menu. No admin rights needed.
+2. Open **DART Client Launcher** from the desktop shortcut or the Start menu. No admin rights needed.
 
 **Linux** (64-bit Intel or AMD)
 
-1. Download `Light-Client-Linux-Setup` from the
-   [latest release](https://github.com/retakesrunsyou/light-client/releases/latest).
-2. Allow the file to execute in its Properties, or run `chmod +x Light-Client-Linux-Setup`. Open it to choose the install folder and shortcuts.
+1. Download `DART-Client-Linux-Setup` from the
+   [latest release](https://github.com/retakesrunsyou/DART/releases/latest).
+2. Allow the file to execute in its Properties, or run `chmod +x DART-Client-Linux-Setup`. Open it to choose the install folder and shortcuts.
 
-For a portable copy, run `Light-Client-x86_64.AppImage` directly.
+For a portable copy, run `DART-Client-x86_64.AppImage` directly.
 
-Or with the installer script: download `peregrine-launcher.zip`, unzip it, open a terminal in the folder and run
+Or with the installer script: download `dart-client-launcher.zip`, unzip it, open a terminal in the folder and run
 `bash install.sh`. On Ubuntu, Mint or Debian it may ask you to install a couple of packages first and prints the exact command.
 
 ## Updating
 
-Peregrine tells you when a new version is out. Click **Update now** and it
+DART tells you when a new version is out. Click **Update now** and it
 installs and restarts. Your instances, worlds, accounts and settings are kept.
 
 ## Troubleshooting
@@ -278,7 +278,7 @@ installs and restarts. Your instances, worlds, accounts and settings are kept.
 | `Permission denied` | Run `bash install.sh` instead of `./install.sh` |
 | AppImage won't open | Install `libfuse2` (`sudo apt install libfuse2`), or run it with `--appimage-extract-and-run` |
 | `peregrine: command not found` | Log out and back in once, or open it from the app menu |
-| Something else | [Open an issue](https://github.com/retakesrunsyou/light-client/issues) with the last lines the installer printed |
+| Something else | [Open an issue](https://github.com/retakesrunsyou/DART/issues) with the last lines the installer printed |
 
 ## Where your stuff lives
 
@@ -287,7 +287,7 @@ installs and restarts. Your instances, worlds, accounts and settings are kept.
 | Instances, worlds, game files, Java | `~/.local/share/peregrine/` | `%LOCALAPPDATA%\Peregrine\` |
 | Settings and accounts | `~/.config/peregrine/` | `%APPDATA%\Peregrine\` |
 
-To uninstall on Windows use **Apps > Installed apps > Peregrine Launcher**. On Linux delete the AppImage (or
+To uninstall on Windows use **Apps > Installed apps > DART Client Launcher**. On Linux delete the AppImage (or
 `~/.local/bin/peregrine`), `~/.local/share/applications/peregrine.desktop` and the two folders above.
 
 ---
@@ -298,4 +298,4 @@ Not an official Minecraft product. Not approved by or associated with Mojang or 
 
 - Star and Milky Way maps: NASA/Goddard Space Flight Center Scientific Visualization Studio, *Deep Star Maps 2020*. Gaia DR2: ESA/Gaia/DPAC. Also Hipparcos-2, Tycho-2 and the Yale Bright Star Catalog.
 - The Moon: NASA's Scientific Visualization Studio, *CGI Moon Kit* (Ernie Wright, Noah Petro), from the Lunar Reconnaissance Orbiter's camera (LROC) and laser altimeter (LOLA).
-- The black hole is Peregrine's own ray-traced simulation (`tools/blackhole_raytrace.py`); the aurora, meteors and clouds are drawn by `tools/make_sky_art.py`.
+- The black hole is DART's own ray-traced simulation (`tools/blackhole_raytrace.py`); the aurora, meteors and clouds are drawn by `tools/make_sky_art.py`.

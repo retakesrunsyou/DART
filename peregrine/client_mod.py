@@ -56,7 +56,7 @@ def _sync_direct(mods: Path, name: str, progress, inst, why: Exception) -> str:
         raise why
     url = f"https://github.com/{UPDATE_REPO}/releases/latest/download/{name}"
     try:
-        net.fetch_all([net.Download(url, dest)], "Light Client", progress)
+        net.fetch_all([net.Download(url, dest)], "DART Client", progress)
     except Exception:
         raise why from None
     for f in _installed(mods):
@@ -106,7 +106,7 @@ def sync(inst, enabled: bool, progress=None) -> str:
     if dest.exists() and (not marker.is_file() or marker.read_text().strip() != stamp):
         dest.unlink()
     downloads = [net.Download(asset["browser_download_url"], dest, size=asset.get("size"))]
-    net.fetch_all(downloads, "Light Client", progress)
+    net.fetch_all(downloads, "DART Client", progress)
     marker.write_text(stamp + "\n")
     if not _has_fabric_api(mods):
         modrinth.install(["fabric-api"], inst.data["mc_version"], "fabric", mods, progress)

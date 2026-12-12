@@ -6,7 +6,7 @@ import java.util.List;
 import net.peregrine.client.core.knife.Out;
 
 /**
- * Light Client's world effects: trails, jump circles, hit and kill effects, halos, the target
+ * DART Client's world effects: trails, jump circles, hit and kill effects, halos, the target
  * ring and floating motes. Everything here is glowing quads added as light, built once a frame
  * into one reused list (no garbage) and drawn by the version adapter in a single pass after
  * the world, hidden by blocks in front like anything else.

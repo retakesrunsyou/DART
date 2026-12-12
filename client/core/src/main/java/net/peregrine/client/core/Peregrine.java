@@ -294,9 +294,9 @@ public final class Peregrine {
         return platform.configFile();
     }
 
-    /** A line in the game's log (latest.log), marked as Light Client's. */
+    /** A line in the game's log (latest.log), marked as DART Client's. */
     public void log(String line) {
-        System.out.println("[Light Client] " + line);
+        System.out.println("[DART Client] " + line);
     }
 
     public Menu menu() {

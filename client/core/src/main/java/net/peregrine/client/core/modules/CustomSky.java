@@ -18,7 +18,7 @@ import net.peregrine.client.core.settings.ChoiceSetting;
 import net.peregrine.client.core.settings.SliderSetting;
 
 /**
- * Custom sky: replaces the night sky with one of Light Client's skies, and Minecraft's square sun
+ * Custom sky: replaces the night sky with one of DART Client's skies, and Minecraft's square sun
  * and moon with real-looking ones. The pictures are
  * loaded straight from Peregrine's own files (copied once to Peregrine's folder), not through
  * Minecraft's resources, so no resource pack can replace or break them.
@@ -132,7 +132,7 @@ public final class CustomSky extends Module {
                 } finally {
                     painting.remove(art);
                 }
-            }, "Light Client sky painter");
+            }, "DART Client sky painter");
             t.setDaemon(true);
             t.setPriority(Thread.MIN_PRIORITY);
             t.start();

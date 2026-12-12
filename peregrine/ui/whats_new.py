@@ -14,10 +14,10 @@ NOTES = [
     ("6.1.0", "Moving skies", "Painted skies move now, each in its own way: nebula gas flows and breathes, embers rise through Crimson void, comets cross Deep space and light rays turn over the sunset."),
     ("6.1.0", "Four new skies", "Ringed planet, Eclipse, Thunderstorm and Alien twilight, each with something alive in it: a planet with its own moon, a turning corona, lightning, and two moons."),
     ("6.1.0", "Effect presets", "Angel, Inferno, Frost and Void set every effect to one matching look in a single switch."),
-    ("6.1.0", "Light Client jump rings", "A new jump ring style with the logo in a turning ring, on every jump and every landing."),
+    ("6.1.0", "DART Client jump rings", "A new jump ring style with the logo in a turning ring, on every jump and every landing."),
     ("6.1.0", "Softer glows", "Glows no longer show a hard edge, and the moon's glow fades out smoothly."),
     ("6.0.0", "Effects", "There's a new Effects tab with trails, jump rings, hit sparks, damage numbers, kill effects, halos, a target ring, a hand aura and drifting particles. Each one has its own styles and colors, and none of them cost anything while they're off."),
-    ("6.0.0", "Painted skies", "Eight new skies made just for Light Client. A sky paints itself the first time you pick it, so the download stays small."),
+    ("6.0.0", "Painted skies", "Eight new skies made just for DART Client. A sky paints itself the first time you pick it, so the download stays small."),
     ("6.0.0", "Custom sky everywhere", "Custom skies now work on every version from 1.21 on."),
     ("5.0.5", "Checked on every version", "Every module was run and checked in game on each Minecraft version. The pie chart works everywhere again, and on 26.3 world scale, skeletons, clear water and still clouds work again."),
     ("5.0.4", "Capes on 1.21", "On 1.21 to 1.21.11, picking a cape in game and sharing your own cape now reach other players. Voice chat, the skin locker and calls work there too."),
@@ -58,7 +58,7 @@ NOTES = [
               "your version can run."),
     ("3.0.0", "New font", "The launcher now uses Inter everywhere, with even-width numbers so stats don't jump around."),
     ("3.0.0", "Fixes", "Fog off no longer crashes 1.21.6 to 1.21.11, saturation no longer turns the screen black on 1.21.1, "
-              "the taskbar shows the new Light Client icon, and on Windows the launcher gets out of the way when the game starts."),
+              "the taskbar shows the new DART Client icon, and on Windows the launcher gets out of the way when the game starts."),
     ("2.2.4", "More 1.7", "1.7 animations now has the old sneak (the camera only dips a little, straight away) and sword "
               "blocking: hold right click with a sword."),
     ("2.2.4", "No fog means no fog", "Fog off now clears the fog at the edge of your view too, not just the sky."),
@@ -69,7 +69,7 @@ NOTES = [
     ("2.2.3", "Pause menu on every version", "The pause menu buttons work again on 1.21.x and 26.2 and newer, not just 26.1."),
     ("2.2.2", "Pause menu clicks", "Buttons in the pause menu work again if the mouse moves a little while you click. "
               "To move a button, hold it for a moment and drag."),
-    ("2.2.1", "Friends", "Add other Light Client players by their Minecraft name, chat, and call them with voice "
+    ("2.2.1", "Friends", "Add other DART Client players by their Minecraft name, chat, and call them with voice "
               "and screen sharing. Everything is encrypted so only the two of you can read or hear it."),
     ("2.2.1", "Tidier mod menu", "Modules in tabs (PvP, HUD, World and more), an Only on button, a count of what's on, "
               "and a scrollbar you can drag. Pick roomy or compact rows and turn animations off in Settings."),
@@ -77,7 +77,7 @@ NOTES = [
     ("2.2.1", "New Lyrics", "Lyrics are now 3D words in the world: around you, overhead, or on the floor. Pick the font, colours and animations."),
     ("2.2.1", "Move the chat and scoreboard", "Drag and resize both in Edit HUD."),
     ("2.2.1", "GPU players", "Players are drawn on the GPU too (GPU mobs), skin layers included."),
-    ("2.2.0", "Light Client", "New name, logo and main menu."),
+    ("2.2.0", "DART Client", "New name, logo and main menu."),
     ("2.2.0", "GPU mobs", "Mobs drawn on the graphics card for more FPS (experimental)."),
     ("2.2.0", "Faster with lots of items", "Far items, XP, item frames and displays are skipped."),
     ("2.2.0", "Light Engine", "One-click FPS presets: Potato, Balanced, Max FPS, Quality."),
@@ -146,7 +146,7 @@ class WhatsNewDialog(Sheet):
         v.setContentsMargins(24, 22, 24, 20)
         v.setSpacing(10)
         v.addWidget(QLabel("What's new", objectName="sheetTitle"))
-        v.addWidget(QLabel(f"Light Client {VERSION}", objectName="sheetText"))
+        v.addWidget(QLabel(f"DART Client {VERSION}", objectName="sheetText"))
         scroll = notes_widget()
         scroll.setMinimumSize(460, 360)
         v.addWidget(scroll, 1)

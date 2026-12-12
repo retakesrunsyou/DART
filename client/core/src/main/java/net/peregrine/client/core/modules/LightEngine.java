@@ -12,7 +12,7 @@ import net.peregrine.client.core.Platform;
 import net.peregrine.client.core.settings.ChoiceSetting;
 
 /**
- * Light Engine: one switch that takes over the game's render settings and Light Client's FPS
+ * Light Engine: one switch that takes over the game's render settings and DART Client's FPS
  * features, set for a preset (Potato, Balanced, Max FPS, Quality). Your own settings are kept
  * aside while it's on and put back when it's switched off.
  */
@@ -36,7 +36,7 @@ public final class LightEngine extends Module {
         {16, 12, 100, 0, 2, 1, 5, 4, 1},
     };
     private static final String[] KEYS = {"simulation", "clouds", "smooth_lighting", "biome_blend", "mipmaps", "entity_shadows"};
-    /** Light Client features each preset turns on (the rest are left as they are). */
+    /** DART Client features each preset turns on (the rest are left as they are). */
     /** Performance boost per preset: {particle cap, chests and signs distance, items and frames distance, world resolution choice}. 16000 / 128 = no limit. */
     private static final int[][] BOOST = {
         {1000, 16, 16, 3},
@@ -169,7 +169,7 @@ public final class LightEngine extends Module {
         try {
             Files.write(f, b.toString().getBytes(StandardCharsets.UTF_8));
         } catch (Exception e) {
-            System.out.println("[Light Client] couldn't keep your video settings: " + e);
+            System.out.println("[DART Client] couldn't keep your video settings: " + e);
         }
     }
 
@@ -214,7 +214,7 @@ public final class LightEngine extends Module {
             p.saveOptions();
             Files.deleteIfExists(f);
         } catch (Exception e) {
-            System.out.println("[Light Client] couldn't put your video settings back: " + e);
+            System.out.println("[DART Client] couldn't put your video settings back: " + e);
         }
     }
 }

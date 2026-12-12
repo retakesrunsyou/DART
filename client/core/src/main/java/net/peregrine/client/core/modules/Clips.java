@@ -110,7 +110,7 @@ public final class Clips extends Module {
     }
 
     public static Path clipsDir() {
-        String configured = System.getProperty("lightclient.clipsDir");
+        String configured = System.getProperty("dartclient.clipsDir");
         return configured == null || configured.isBlank() ? dataDir().resolve("clips") : Paths.get(configured);
     }
 
@@ -194,7 +194,7 @@ public final class Clips extends Module {
                 if (encoder == null) {
                     setNote("Clips: ffmpeg can't encode video here");
                 }
-            }, "Light Client clips (testing encoders)");
+            }, "DART Client clips (testing encoders)");
             t.setDaemon(true);
             t.start();
             return;

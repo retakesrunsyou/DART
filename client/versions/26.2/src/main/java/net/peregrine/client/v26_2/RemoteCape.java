@@ -150,7 +150,7 @@ final class RemoteCape {
             } finally {
                 LOADING.remove(hash);
             }
-        }, "Light Client remote cape");
+        }, "DART Client remote cape");
         t.setDaemon(true);
         t.start();
     }

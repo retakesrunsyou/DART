@@ -705,7 +705,7 @@ class LockerPage(QWidget):
         else:
             self.account_profile = None
             self.status.setText("Sign in with Microsoft to wear skins and official capes. "
-                                "You can still collect skins and pick your Light Client cape.")
+                                "You can still collect skins and pick your DART Client cape.")
 
     def _got_account_skin(self, data):
         self.account_skin = data
@@ -789,7 +789,7 @@ class LockerPage(QWidget):
                     c.clicked.connect(self.pick_picture)
                     bcards.append(c)
                     continue
-                c = BackgroundCard(name, "Minecraft" if i == 0 else ("Yours" if i == locker.CUSTOM else "Light Client"), path)
+                c = BackgroundCard(name, "Minecraft" if i == 0 else ("Yours" if i == locker.CUSTOM else "DART Client"), path)
                 c.worn = i == current
                 c.key = ("bg", i)
                 c.clicked.connect(lambda i=i: self.set_background(i))
@@ -798,7 +798,7 @@ class LockerPage(QWidget):
                 c = AddCard("Change picture", "Choose another", "image")
                 c.clicked.connect(self.pick_picture)
                 bcards.append(c)
-            self._grid("Behind Light Client's main menu in game", bcards)
+            self._grid("Behind DART Client's main menu in game", bcards)
         else:
             pc = []
             worn = locker.peregrine_cape()
@@ -809,7 +809,7 @@ class LockerPage(QWidget):
                 file = locker.CAPE_FILES[i]
                 lock = not shop.owns(file)
                 c = CapeCard(name, f"{shop.price(file)} fragments" if lock else
-                             "Moving" if locker.cape_frames(i) else "Light Client",
+                             "Moving" if locker.cape_frames(i) else "DART Client",
                              QImage(str(path)) if path else None, locker.cape_frames(i), locker.cape_frame_ms(i))
                 c.locked = lock
                 c.worn = i == worn
@@ -885,7 +885,7 @@ class LockerPage(QWidget):
         elif kind == "pcape":
             self.view.set_cape(locker.cape_asset(what), locker.cape_frames(what), locker.cape_frame_ms(what))
             self.pick_name.setText("Your own cape" if what == locker.CUSTOM_CAPE
-                                   else locker.CAPE_NAMES[what] + " cape" if what else "No Light Client cape")
+                                   else locker.CAPE_NAMES[what] + " cape" if what else "No DART Client cape")
             file = locker.CAPE_FILES[what] if 0 < what < len(locker.CAPE_FILES) else ""
             if not shop.owns(file):
                 have = shop.balance()
@@ -961,7 +961,7 @@ class LockerPage(QWidget):
                 self._idle()
                 tell(self, "Couldn't read that video",
                      (str(got) + " " if isinstance(got, Exception) else "")
-                     + "Try a GIF, or install ffmpeg so Light Client can read any video.", "error")
+                     + "Try a GIF, or install ffmpeg so DART Client can read any video.", "error")
                 return
             self.status.setText("Making your cape…")
             workers.run(custom_cape.make, got, Path(path).name, done=self._cape_made, failed=self._cape_failed)
@@ -1031,7 +1031,7 @@ class LockerPage(QWidget):
                 return
             why = shop.buy(file)
             if why:
-                self._done(why + " You earn a few every day you open Light Client.")
+                self._done(why + " You earn a few every day you open DART Client.")
                 return
             locker.set_peregrine_cape(what)
             self._done(f"Bought the {locker.CAPE_NAMES[what]} cape and put it on")
@@ -1046,7 +1046,7 @@ class LockerPage(QWidget):
             if what == locker.CUSTOM_CAPE:
                 self._done("Wearing your own cape in game. Only you see it; other players see no cape.")
             else:
-                self._done(f"Wearing the {locker.CAPE_NAMES[what]} cape in game" if what else "Light Client cape off")
+                self._done(f"Wearing the {locker.CAPE_NAMES[what]} cape in game" if what else "DART Client cape off")
             self.render()
             return
         if kind == "account-skin":

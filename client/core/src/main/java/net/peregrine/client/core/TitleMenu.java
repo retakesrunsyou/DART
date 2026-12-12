@@ -15,7 +15,7 @@ public final class TitleMenu {
 
     public static final String CLIENT_VERSION = "6.2.0";
 
-    static final String BRAND = "Light Client";
+    static final String BRAND = "DART Client";
     static final int H = 20, GAP = 4, SMALL_H = 15;
 
     /** A menu button: label, icon, what it opens. Shared with the pause menu. */
@@ -100,7 +100,7 @@ public final class TitleMenu {
     private final Button[] buttons = {
         new Button("Singleplayer", "controller", Platform.Screen.SINGLEPLAYER, true).named("singleplayer"),
         new Button("Multiplayer", "globe", Platform.Screen.MULTIPLAYER, false).named("multiplayer"),
-        new Button("Light Client menu", "grid", Platform.Screen.PEREGRINE_MENU, false).named("menu"),
+        new Button("DART Client menu", "grid", Platform.Screen.PEREGRINE_MENU, false).named("menu"),
         new Button("Settings", "sliders", Platform.Screen.OPTIONS, false).named("settings"),
         new Button("Quit game", "power", Platform.Screen.QUIT, false).named("quit"),
     };
@@ -267,7 +267,7 @@ public final class TitleMenu {
         switch (id) {
             case "singleplayer": return "Singleplayer";
             case "multiplayer": return "Multiplayer";
-            case "menu": return "Light Client menu";
+            case "menu": return "DART Client menu";
             case "settings": return "Settings";
             case "quit": return "Quit game";
             case "realms": return "Realms";

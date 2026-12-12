@@ -46,7 +46,9 @@ jobs:
         if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" ../peregrine-launcher.zip --clobber
+        run: |
+          cp ../dart-client-launcher.zip ../peregrine-launcher.zip
+          gh release upload "${{ github.event.release.tag_name }}" ../dart-client-launcher.zip ../peregrine-launcher.zip --clobber
 
       # Java 25 builds every version (26.x needs it; 1.21.x targets Java 21 either way).
       - uses: actions/setup-java@v4

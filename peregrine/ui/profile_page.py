@@ -305,7 +305,7 @@ class LibraryPage(QWidget):
             self.rows.addLayout(box)
 
         if loader != "fabric":
-            note = QLabel("Speed mods need Fabric. Light Client moves this instance to Fabric when you press Play "
+            note = QLabel("Speed mods need Fabric. DART Client moves this instance to Fabric when you press Play "
                           "with Performance mode on.", objectName="muted")
             note.setWordWrap(True)
             self.list.addWidget(note)

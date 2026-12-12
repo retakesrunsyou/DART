@@ -174,7 +174,7 @@ final class LockerSkins {
             } finally {
                 busy = false;
             }
-        }, "Light Client skin");
+        }, "DART Client skin");
         t.setDaemon(true);
         t.start();
     }

@@ -524,7 +524,7 @@ class InstallerWindow(Shell):
 
     def __init__(self, version, payload, target=None, desktop=True, startup=False, auto=False, launch_after=True,
                  backend=None, updating=False):
-        super().__init__("Light Client Update" if updating else "Light Client Setup", setup_theme=not updating)
+        super().__init__("DART Client Update" if updating else "DART Client Setup", setup_theme=not updating)
         self.updating = updating
         self.menu_name = "Start menu" if sys.platform == "win32" else "app menu"
         from .. import winsetup
@@ -544,7 +544,7 @@ class InstallerWindow(Shell):
         self.logos.append(self.logo)
         v.addWidget(self.logo, 0, Qt.AlignHCenter)
         v.addSpacing(2)
-        v.addWidget(_title("LIGHT CLIENT"))
+        v.addWidget(_title("DART CLIENT"))
         lab = QLabel("LAUNCHER")
         lab.setFont(_font(13, QFont.ExtraBold, 7.0))
         lab.setAlignment(Qt.AlignCenter)
@@ -552,9 +552,9 @@ class InstallerWindow(Shell):
         v.addWidget(lab)
         v.addSpacing(10)
         if have and self.old_version and self.old_version != version:
-            what = f"Updates Light Client from {self.old_version} to {version}. Your games and settings stay as they are."
+            what = f"Updates DART Client from {self.old_version} to {version}. Your games and settings stay as they are."
         elif have:
-            what = f"Light Client {version} is already installed. Reinstalling keeps your games and settings."
+            what = f"DART Client {version} is already installed. Reinstalling keeps your games and settings."
         else:
             what = "Fast to launch. Faster to play. Minecraft: Java Edition with the good stuff built in."
         v.addWidget(_sub(what))
@@ -633,7 +633,7 @@ class InstallerWindow(Shell):
         v.addSpacing(6)
         v.addWidget(_title("YOU'RE ALL SET", 30, 3.0))
         v.addSpacing(8)
-        v.addWidget(_sub(f"Light Client Launcher is installed. It's in your {self.menu_name}"
+        v.addWidget(_sub(f"DART Client Launcher is installed. It's in your {self.menu_name}"
                          + (" and on your desktop." if desktop else ".")))
         self.done_sub = v.itemAt(v.count() - 1).widget()
         v.addStretch(1)
@@ -642,7 +642,7 @@ class InstallerWindow(Shell):
         btns.addStretch()
         close = PillButton("Close", None, "ghost")
         close.clicked.connect(self.close)
-        self.launch_btn = PillButton("Launch Light Client", "play", "primary", big=True)
+        self.launch_btn = PillButton("Launch DART Client", "play", "primary", big=True)
         self.launch_btn.clicked.connect(self.launch)
         btns.addWidget(close)
         btns.addWidget(self.launch_btn)
@@ -686,7 +686,7 @@ class InstallerWindow(Shell):
         self.where.setText(f"Installs to  {t}   ·")
 
     def pick_folder(self):
-        d = QFileDialog.getExistingDirectory(self, "Install Light Client in", str(self.target.parent))
+        d = QFileDialog.getExistingDirectory(self, "Install DART Client in", str(self.target.parent))
         if d:
             p = Path(d)
             self.target = p if p.name.lower() == "peregrine" else p / "Peregrine"
@@ -699,10 +699,10 @@ class InstallerWindow(Shell):
         self.show_page("installing")
         desktop, startup = self.opt_desktop.toggle.isChecked(), self.opt_startup.toggle.isChecked()
         if self.updating:
-            self.done_sub.setText(f"Light Client {self.version} is ready. Restart to use the update.")
-            self.launch_btn.setText("RESTART LIGHT CLIENT")
+            self.done_sub.setText(f"DART Client {self.version} is ready. Restart to use the update.")
+            self.launch_btn.setText("RESTART DART CLIENT")
         else:
-            self.done_sub.setText(f"Light Client Launcher is installed. It's in your {self.menu_name}"
+            self.done_sub.setText(f"DART Client Launcher is installed. It's in your {self.menu_name}"
                                   + (" and on your desktop." if desktop else "."))
 
         def work(progress):
@@ -716,7 +716,7 @@ class InstallerWindow(Shell):
     def _finished(self, error):
         if error:
             self._pct_timer.stop()
-            self.err.setText(f"{error}\n\nClose Light Client if it's open, then try again.")
+            self.err.setText(f"{error}\n\nClose DART Client if it's open, then try again.")
             self.show_page("error")
             QTimer.singleShot(250, self.err_mark.play)
             return
@@ -736,7 +736,7 @@ class InstallerWindow(Shell):
         try:
             self.backend.launch(self.target)
         except Exception as e:
-            print(f"couldn't start Light Client: {e}")
+            print(f"couldn't start DART Client: {e}")
         self.close()
 
 
@@ -745,7 +745,7 @@ class InstallerWindow(Shell):
 class UninstallerWindow(Shell):
 
     def __init__(self, app_dir, backend=None):
-        super().__init__("Uninstall Light Client")
+        super().__init__("Uninstall DART Client")
         from .modern import PillButton
         if backend is None:
             from .. import winsetup as backend
@@ -759,7 +759,7 @@ class UninstallerWindow(Shell):
         mark = CheckMark("#e5676b", "trash")
         mark.t = 1.0
         v.addWidget(mark, 0, Qt.AlignHCenter)
-        v.addWidget(_title("UNINSTALL LIGHT CLIENT?", 28, 2.5))
+        v.addWidget(_title("UNINSTALL DART CLIENT?", 28, 2.5))
         v.addSpacing(8)
         v.addWidget(_sub("Removes the launcher, its shortcuts and its entry in Apps. "
                          "Your instances, worlds and settings stay unless you switch on the option below."))
@@ -770,7 +770,7 @@ class UninstallerWindow(Shell):
         row.addWidget(self.opt_data)
         row.addStretch()
         v.addLayout(row)
-        self.warn = _sub("This deletes every world in your Light Client instances. It can't be undone.", 12, "#ff8a8e")
+        self.warn = _sub("This deletes every world in your DART Client instances. It can't be undone.", 12, "#ff8a8e")
         self.warn.setVisible(False)
         v.addSpacing(6)
         v.addWidget(self.warn)
@@ -794,9 +794,9 @@ class UninstallerWindow(Shell):
         v.addStretch(1)
         self.check = CheckMark()
         v.addWidget(self.check, 0, Qt.AlignHCenter)
-        v.addWidget(_title("LIGHT CLIENT WAS REMOVED", 28, 2.5))
+        v.addWidget(_title("DART CLIENT WAS REMOVED", 28, 2.5))
         v.addSpacing(8)
-        self.bye = _sub("Light Client has been removed.")
+        self.bye = _sub("DART Client has been removed.")
         v.addWidget(self.bye)
         v.addStretch(1)
         close = PillButton("Close", None, "primary", big=True)
@@ -824,7 +824,7 @@ class UninstallerWindow(Shell):
 
 def _app(argv):
     app = QApplication.instance() or QApplication(argv[:1])
-    app.setApplicationDisplayName("Light Client")
+    app.setApplicationDisplayName("DART Client")
     from .theme import load_fonts
     load_fonts(app)
     from PySide6.QtGui import QIcon, QPixmap

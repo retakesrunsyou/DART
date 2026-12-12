@@ -1,6 +1,6 @@
 #version 330
 
-// Light Client GPU mobs: each mob's shape lives on the graphics card in its own body-part space;
+// DART Client GPU mobs: each mob's shape lives on the graphics card in its own body-part space;
 // this shader moves every corner by its part's matrix, read from a table that's refilled each
 // frame. One draw covers every copy of a mob (gl_InstanceID picks the copy). The outputs match
 // what Minecraft's entity fragment shader expects, so mobs look exactly the same.

@@ -156,7 +156,7 @@ public final class GpuEntities {
         }
         ByteBuffer buf = shapeBytes(b);
         try {
-            b.vertices = RenderSystem.getDevice().createBuffer(() -> "Light Client GPU mob shape", GpuBuffer.USAGE_VERTEX, buf);
+            b.vertices = RenderSystem.getDevice().createBuffer(() -> "DART Client GPU mob shape", GpuBuffer.USAGE_VERTEX, buf);
         } finally {
             MemoryUtil.memFree(buf);
         }
@@ -632,7 +632,7 @@ public final class GpuEntities {
                     table.close();
                 }
                 long size = Math.max(1 << 17, Long.highestOneBit(bytes) << 1);
-                table = RenderSystem.getDevice().createBuffer(() -> "Light Client GPU mob table",
+                table = RenderSystem.getDevice().createBuffer(() -> "DART Client GPU mob table",
                         GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, size);
                 TABLES[slot] = table;
             }
@@ -733,7 +733,7 @@ public final class GpuEntities {
             }
             RenderSystem.AutoStorageIndexBuffer quads = RenderSystem.getSequentialBuffer(VertexFormat.Mode.QUADS);
             GpuBuffer indices = quads.getBuffer(most);
-            try (RenderPass pass = enc.createRenderPass(() -> "Light Client GPU mobs", color, OptionalInt.empty(), depth, OptionalDouble.empty())) {
+            try (RenderPass pass = enc.createRenderPass(() -> "DART Client GPU mobs", color, OptionalInt.empty(), depth, OptionalDouble.empty())) {
                 pass.setPipeline(pipeline);
                 ScissorState sc = RenderSystem.getScissorStateForRenderTypeDraws();
                 if (sc.enabled()) {
@@ -780,7 +780,7 @@ public final class GpuEntities {
         long now = System.currentTimeMillis();
         if (now - lastLog > 10_000 && GpuMobs.on) {
             lastLog = now;
-            System.out.println("[Light Client] GPU mobs: up to " + peakCopies + " mobs in " + peakDraws + " draws; "
+            System.out.println("[DART Client] GPU mobs: up to " + peakCopies + " mobs in " + peakDraws + " draws; "
                     + BAKED.size() + " shapes on the graphics card; " + net.minecraft.client.Minecraft.getInstance().getFps() + " FPS");
             peakCopies = peakDraws = 0;
         }
@@ -792,7 +792,7 @@ public final class GpuEntities {
         }
         GpuMobs.broken = why;
         GpuMobs.on = false;
-        System.out.println("[Light Client] GPU mobs switched off: " + why + (t == null ? "" : " (" + t + ")"));
+        System.out.println("[DART Client] GPU mobs switched off: " + why + (t == null ? "" : " (" + t + ")"));
         if (t != null) {
             t.printStackTrace();
         }

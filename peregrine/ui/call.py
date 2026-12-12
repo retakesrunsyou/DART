@@ -1,4 +1,4 @@
-"""A call with Light Client friends: voice, and your screen if you share it.
+"""A call with DART Client friends: voice, and your screen if you share it.
 
 Everything that leaves this PC is locked with the call's key first (friends.CallLock), so the
 service only passes along bytes it can't read. Frames are [kind][locked data]; the service adds
@@ -6,7 +6,7 @@ the sender's seat number after the kind.
 
 Voice is cleaned up first (noise suppression, rumble filter, steady loudness: voice_dsp.py) and
 sent as 32 kHz mono in 60 ms pieces, squeezed to 8 bits with mu-law ("HD", kind 4). Someone on an
-older Light Client gets the old 16 kHz voice (kind 1) instead, and theirs still plays here.
+older DART Client gets the old 16 kHz voice (kind 1) instead, and theirs still plays here.
 A shared screen goes out as a JPEG up to 1280 wide, a few times a second.
 """
 
@@ -320,7 +320,7 @@ class Call(QObject):
         try:
             from PySide6.QtMultimedia import QAudioSource
         except ImportError:
-            self.problem.emit("This Light Client can't use the microphone (Qt Multimedia is missing).")
+            self.problem.emit("This DART Client can't use the microphone (Qt Multimedia is missing).")
             return
         self.level_timer.start()
         dev = self._mic_device()

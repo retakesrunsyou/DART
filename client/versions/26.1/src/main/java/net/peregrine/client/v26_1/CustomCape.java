@@ -119,7 +119,7 @@ final class CustomCape {
                     break;
                 }
             }
-        }, "Light Client cape");
+        }, "DART Client cape");
         t.setDaemon(true);
         t.start();
     }

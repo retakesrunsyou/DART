@@ -47,7 +47,7 @@ final class VideoOptions {
                 default: return;
             }
         } catch (RuntimeException e) {
-            System.out.println("[Light Client] couldn't set " + key + ": " + e);
+            System.out.println("[DART Client] couldn't set " + key + ": " + e);
         }
     }
 }

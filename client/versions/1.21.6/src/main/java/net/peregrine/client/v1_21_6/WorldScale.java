@@ -46,7 +46,7 @@ public final class WorldScale {
             real = mc.getMainRenderTarget();
             int w = Math.max(1, Math.round(real.width * s)), h = Math.max(1, Math.round(real.height * s));
             if (small == null) {
-                small = new TextureTarget("Light Client world", w, h, true);
+                small = new TextureTarget("DART Client world", w, h, true);
             } else if (small.width != w || small.height != h) {
                 small.resize(w, h);
             }

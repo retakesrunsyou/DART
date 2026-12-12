@@ -2,12 +2,12 @@
 	"schemaVersion": 1,
 	"id": "peregrine-client",
 	"version": "${version}",
-	"name": "Light Client",
-	"description": "Light Client's in-game menu: press Right Shift for HUD, zoom, toggle sprint and more.",
+	"name": "DART Client",
+	"description": "DART Client's in-game menu: press Right Shift for HUD, zoom, toggle sprint and more.",
 	"authors": ["Peregrine"],
 	"contact": {
-		"homepage": "https://github.com/retakesrunsyou/light-client",
-		"sources": "https://github.com/retakesrunsyou/light-client"
+		"homepage": "https://github.com/retakesrunsyou/DART",
+		"sources": "https://github.com/retakesrunsyou/DART"
 	},
 	"license": "MIT",
 	"icon": "assets/peregrine-client/icon.png",

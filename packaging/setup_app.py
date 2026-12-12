@@ -1,10 +1,10 @@
-"""Peregrine-Setup.exe: the Windows installer.
+"""DART-Client-Setup.exe: the Windows installer.
 
 Built by the "Build apps" workflow as one file, with the launcher (dist/Peregrine, zipped)
 inside it as payload.zip. Understands the switches the old installer did, so updates from
 older launchers keep working:
 
-    /SILENT        show progress only, then start Peregrine (with /RESTARTAPPLICATIONS)
+    /SILENT        show progress only, then start DART Client (with /RESTARTAPPLICATIONS)
     /VERYSILENT    no window at all
     /TASKS=desktopicon,startup    which shortcuts to make
     /DIR=folder    where to install

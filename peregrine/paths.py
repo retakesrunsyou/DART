@@ -48,8 +48,8 @@ def _media_home(kind: str, fallback: str, registry_name: str) -> Path:
     return home / fallback
 
 
-SCREENSHOT_ROOT = _media_home("PICTURES", "Pictures", "My Pictures") / "Light Client"
-CLIPS = _media_home("VIDEOS", "Videos", "My Video") / "Light Client"
+SCREENSHOT_ROOT = _media_home("PICTURES", "Pictures", "My Pictures") / "DART Client"
+CLIPS = _media_home("VIDEOS", "Videos", "My Video") / "DART Client"
 
 LIBRARIES = DATA / "libraries"
 ASSETS = DATA / "assets"

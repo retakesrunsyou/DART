@@ -8,10 +8,10 @@ from peregrine.ui.setup_ui import run_installer
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Install Light Client Launcher")
+    parser = argparse.ArgumentParser(description="Install DART Client Launcher")
     parser.add_argument("--install-dir", type=Path)
     parser.add_argument("--quiet", action="store_true", help="Install without opening the setup window")
-    parser.add_argument("--uninstall", action="store_true", help="Remove Light Client Launcher")
+    parser.add_argument("--uninstall", action="store_true", help="Remove DART Client Launcher")
     parser.add_argument("--no-desktop-shortcut", action="store_true")
     args = parser.parse_args()
     if args.uninstall:
@@ -21,7 +21,7 @@ def main():
     root = Path(getattr(sys, "_MEIPASS", Path(__file__).parent))
     payload = root / linuxsetup.IMAGE_NAME
     if not payload.is_file():
-        parser.error("The bundled Light Client AppImage is missing")
+        parser.error("The bundled DART Client AppImage is missing")
     flags = ["/VERYSILENT"] if args.quiet else []
     if args.install_dir:
         flags.append(f"/DIR={args.install_dir}")

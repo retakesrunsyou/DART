@@ -56,7 +56,7 @@ class WebSocket:
         key = base64.b64encode(os.urandom(16)).decode()
         path = (u.path or "/") + (("?" + u.query) if u.query else "")
         lines = [f"GET {path} HTTP/1.1", f"Host: {u.hostname}", "Upgrade: websocket", "Connection: Upgrade",
-                 f"Sec-WebSocket-Key: {key}", "Sec-WebSocket-Version: 13", "User-Agent: LightClient"]
+                 f"Sec-WebSocket-Key: {key}", "Sec-WebSocket-Version: 13", "User-Agent: DARTClient"]
         lines += [f"{k}: {v}" for k, v in self.headers.items()]
         self.sock.sendall(("\r\n".join(lines) + "\r\n\r\n").encode())
         head = b""

@@ -583,7 +583,7 @@ final class GamePlatform implements Platform {
             return false;  // these are on 26.1 for now (beta)
         }
         if (moduleId.equals("saturation")) {
-            return false;  // 1.21.1's post shaders can't load it from Light Client's own folder (the screen goes black)
+            return false;  // 1.21.1's post shaders can't load it from DART Client's own folder (the screen goes black)
         }
         return !moduleId.equals("chunk_fade");  // Minecraft added the fade-in in 1.21.11
     }

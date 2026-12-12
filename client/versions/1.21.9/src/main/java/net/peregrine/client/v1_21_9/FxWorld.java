@@ -13,7 +13,7 @@ import net.peregrine.client.core.fx.Fx;
 import net.peregrine.client.core.knife.Out;
 
 /**
- * Light Client's world effects (trails, jump circles, hit and kill effects, halo, target ring,
+ * DART Client's world effects (trails, jump circles, hit and kill effects, halo, target ring,
  * motes) drawn into the world after the see-through pass, so blocks in front hide them. The
  * shared code builds the glowing quads; this only tells it where you, the camera and the player
  * you're fighting are, and hands the quads to the game. If anything here ever fails it turns
@@ -132,7 +132,7 @@ public final class FxWorld {
                 f.th = e.getBbHeight();
             }
         }
-        // other players nearby, for their halos and trails (Light Client players who share them)
+        // other players nearby, for their halos and trails (DART Client players who share them)
         f.others = 0;
         for (Player o : mc.level.players()) {
             if (o == p || f.others >= f.oId.length) {

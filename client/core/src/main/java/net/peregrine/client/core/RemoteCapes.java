@@ -94,7 +94,7 @@ public final class RemoteCapes {
             } finally {
                 FETCHING.remove(hash);
             }
-        }, "Light Client cape download");
+        }, "DART Client cape download");
         t.setDaemon(true);
         t.start();
     }

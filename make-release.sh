@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Builds peregrine-launcher.zip for a GitHub release.
+# Builds dart-client-launcher.zip for a GitHub release.
 # 1. Bump VERSION in peregrine/__init__.py
 # 2. Run ./make-release.sh
 # 3. On GitHub: Releases → Draft a new release, tag it v<VERSION>,
-#    attach peregrine-launcher.zip, publish. Installed launchers pick it up.
+#    attach dart-client-launcher.zip, publish. Installed launchers pick it up.
 set -euo pipefail
 cd "$(dirname "$0")"
 VERSION="$(sed -n 's/^VERSION = "\(.*\)"/\1/p' peregrine/__init__.py)"
-OUT="$(pwd)/../peregrine-launcher.zip"
+OUT="$(pwd)/../dart-client-launcher.zip"
 STAGE="$(mktemp -d)"
 mkdir "$STAGE/peregrine"
 cp -r peregrine assets .gitignore install.sh make-release.sh requirements.txt README.md peregrine.svg "$STAGE/peregrine/"

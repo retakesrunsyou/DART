@@ -17,7 +17,7 @@ final class PeregrineScreen extends Screen {
     private final Menu menu = Peregrine.get().menu();
 
     PeregrineScreen() {
-        super(Component.literal("Light Client"));
+        super(Component.literal("DART Client"));
         menu.open();
     }
 

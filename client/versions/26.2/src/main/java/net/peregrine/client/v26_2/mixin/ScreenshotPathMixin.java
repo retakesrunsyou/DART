@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
 public abstract class ScreenshotPathMixin {
     @ModifyArg(method = "keyPress", index = 0, at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/Screenshot;grab(Ljava/io/File;Lcom/mojang/blaze3d/pipeline/RenderTarget;Ljava/util/function/Consumer;)V"))
-    private File lightclient$screenshotRoot(File gameDir) {
+    private File dartclient$screenshotRoot(File gameDir) {
         return CapturePaths.screenshotRoot(gameDir);
     }
 }

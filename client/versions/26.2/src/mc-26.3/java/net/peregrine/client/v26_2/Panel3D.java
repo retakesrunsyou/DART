@@ -78,7 +78,7 @@ public final class Panel3D {
             RenderTarget main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
             int w = main.width, h = main.height;
             if (target == null) {
-                target = new TextureTarget("Light Client 3D menu", w, h, com.mojang.renderpearl.api.GpuFormat.RGBA8_UNORM, com.mojang.renderpearl.api.GpuFormat.D32_FLOAT);
+                target = new TextureTarget("DART Client 3D menu", w, h, com.mojang.renderpearl.api.GpuFormat.RGBA8_UNORM, com.mojang.renderpearl.api.GpuFormat.D32_FLOAT);
             } else if (target.width != w || target.height != h) {
                 target.resize(w, h);
             }

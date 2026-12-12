@@ -73,7 +73,7 @@ final class TitleLayout {
                 }
             }
         } catch (IOException e) {
-            System.out.println("[light-client] couldn't read the menu layout: " + e.getMessage());
+            System.out.println("[dart-client] couldn't read the menu layout: " + e.getMessage());
         }
     }
 
@@ -95,7 +95,7 @@ final class TitleLayout {
                 Files.write(file, lines, StandardCharsets.UTF_8);
             }
         } catch (IOException e) {
-            System.out.println("[light-client] couldn't save the menu layout: " + e.getMessage());
+            System.out.println("[dart-client] couldn't save the menu layout: " + e.getMessage());
         }
     }
 

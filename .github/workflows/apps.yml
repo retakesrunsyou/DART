@@ -69,7 +69,7 @@ jobs:
           pyinstaller --noconfirm --onefile --windowed --name Peregrine-Setup \
             --icon assets/peregrine.ico \
             --add-data "payload/payload.zip:." --add-data "assets/fonts:assets/fonts" \
-            --add-data "assets/light-client-mark.svg:assets" \
+            --add-data "assets/dart-client-mark.svg:assets" \
             --paths . --exclude-module tkinter \
             --distpath dist-setup --workpath build-setup \
             packaging/setup_app.py 2>&1 | tail -n 30 > log/setup-build.txt
@@ -86,18 +86,18 @@ jobs:
           $exe = "$dir\Peregrine.exe"
           if (-not (Test-Path $exe)) { throw "not installed at $exe" }
           $desk = [Environment]::GetFolderPath('Desktop')
-          $lnk = "$desk\Light Client Launcher.lnk"
+          $lnk = "$desk\DART Client Launcher.lnk"
           if (-not (Test-Path $lnk)) { throw 'no desktop shortcut' }
-          $menu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Light Client Launcher.lnk"
+          $menu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\DART Client Launcher.lnk"
           if (-not (Test-Path $menu)) { throw 'no Start menu shortcut' }
           $sh = New-Object -ComObject Shell.Application
-          $item = $sh.NameSpace($desk).ParseName('Light Client Launcher.lnk')
+          $item = $sh.NameSpace($desk).ParseName('DART Client Launcher.lnk')
           $aumid = $item.ExtendedProperty('System.AppUserModel.ID')
           "taskbar id on the shortcut: $aumid" | Tee-Object -FilePath log\install-check.txt
           if ($aumid -ne 'Peregrine.Launcher') { throw 'the shortcut has no taskbar id' }
           $key = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Peregrine'
           "Apps entry: $($key.DisplayName) $($key.DisplayVersion), $($key.EstimatedSize) KB, uninstall: $($key.UninstallString)" | Tee-Object -Append -FilePath log\install-check.txt
-          if ($key.DisplayName -ne 'Light Client Launcher') { throw 'no Apps entry' }
+          if ($key.DisplayName -ne 'DART Client Launcher') { throw 'no Apps entry' }
       - name: The installed app starts, then uninstalls cleanly
         shell: pwsh
         env:
@@ -123,7 +123,7 @@ jobs:
           if (Test-Path "$dir\Peregrine.exe") { $fail += 'the app folder is still there'; Get-ChildItem $dir | Select-Object -First 10 | ForEach-Object { Say "  left: $($_.Name)" } }
           if (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Peregrine') { $fail += 'the Apps entry is still there' }
           $desk = [Environment]::GetFolderPath('Desktop')
-          if (Test-Path "$desk\Light Client Launcher.lnk") { $fail += 'the desktop shortcut is still there' }
+          if (Test-Path "$desk\DART Client Launcher.lnk") { $fail += 'the desktop shortcut is still there' }
           if (-not (Test-Path "$env:APPDATA\Peregrine")) { $fail += 'settings were removed but should stay' }
           if ($fail.Count) { $fail | ForEach-Object { Say "FAIL $_" }; exit 1 }
           Say 'uninstalled cleanly, settings kept'
@@ -164,7 +164,7 @@ jobs:
           cat > "$app/peregrine.desktop" <<'EOF'
           [Desktop Entry]
           Type=Application
-          Name=Light Client Launcher
+          Name=DART Client Launcher
           GenericName=Minecraft Launcher
           Comment=Launch and speed up Minecraft: Java Edition
           Exec=Peregrine %U
@@ -189,11 +189,11 @@ jobs:
       - name: Build the standalone Linux installer
         run: |
           mkdir -p payload
-          cp Peregrine-x86_64.AppImage payload/Light-Client.AppImage
-          pyinstaller --noconfirm --onefile --name Light-Client-Linux-Setup \
-            --add-data "payload/Light-Client.AppImage:." \
+          cp Peregrine-x86_64.AppImage payload/DART-Client.AppImage
+          pyinstaller --noconfirm --onefile --name DART-Client-Linux-Setup \
+            --add-data "payload/DART-Client.AppImage:." \
             --add-data "assets/fonts:assets/fonts" --add-data "assets/peregrine-512.png:assets" \
-            --add-data "assets/light-client-mark.svg:assets" \
+            --add-data "assets/dart-client-mark.svg:assets" \
             --paths . --exclude-module tkinter packaging/setup_linux.py
       - name: Install and reinstall from the Linux executable
         env:
@@ -201,17 +201,17 @@ jobs:
           XDG_DATA_HOME: ${{ runner.temp }}/linux-setup-data
           XDG_CONFIG_HOME: ${{ runner.temp }}/linux-setup-config
         run: |
-          install_dir="$RUNNER_TEMP/Light Client"
+          install_dir="$RUNNER_TEMP/DART Client"
           for round in 1 2; do
-            dist/Light-Client-Linux-Setup --quiet --no-desktop-shortcut --install-dir "$install_dir"
-            cmp Peregrine-x86_64.AppImage "$install_dir/Light-Client.AppImage"
+            dist/DART-Client-Linux-Setup --quiet --no-desktop-shortcut --install-dir "$install_dir"
+            cmp Peregrine-x86_64.AppImage "$install_dir/DART-Client.AppImage"
           done
-          test -x "$install_dir/Light-Client.AppImage"
+          test -x "$install_dir/DART-Client.AppImage"
           desktop-file-validate "$XDG_DATA_HOME/applications/peregrine.desktop"
       - uses: actions/upload-artifact@v4
         with:
           name: linux-installer
-          path: dist/Light-Client-Linux-Setup
+          path: dist/DART-Client-Linux-Setup
       - name: The AppImage starts and quits cleanly
         env:
           QT_QPA_PLATFORM: offscreen
@@ -241,6 +241,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
         run: |
-          cp bundles/Peregrine-Setup.exe bundles/Light-Client-Setup.exe
-          cp bundles/Peregrine-x86_64.AppImage bundles/Light-Client-x86_64.AppImage
-          gh release upload "$TAG" bundles/* packaging/Light-Client-Linux-Installer.sh --clobber
+          cp bundles/Peregrine-Setup.exe bundles/DART-Client-Setup.exe
+          cp bundles/Peregrine-x86_64.AppImage bundles/DART-Client-x86_64.AppImage
+          gh release upload "$TAG" bundles/* packaging/DART-Client-Linux-Installer.sh --clobber

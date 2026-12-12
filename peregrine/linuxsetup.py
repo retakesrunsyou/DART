@@ -10,7 +10,7 @@ from pathlib import Path
 
 from . import VERSION, config
 
-IMAGE_NAME = "Light-Client.AppImage"
+IMAGE_NAME = "DART-Client.AppImage"
 
 
 def default_dir():
@@ -42,10 +42,10 @@ def register(app, desktop=False, startup=None):
     executable, *args = command(app)
     quoted = '"' + ''.join('\\' + char if char in '\\"$`' else char for char in executable) + '"'
     exec_line = " ".join([quoted.replace("%", "%%"), *map(shlex.quote, args), "%U"])
-    entry = ("[Desktop Entry]\nType=Application\nName=Light Client Launcher\n"
+    entry = ("[Desktop Entry]\nType=Application\nName=DART Client Launcher\n"
              f"Exec={exec_line}\nIcon=peregrine\nStartupWMClass=peregrine\n"
              "StartupNotify=true\nCategories=Game;\nTerminal=false\nActions=uninstall;\n\n"
-             "[Desktop Action uninstall]\nName=Uninstall Light Client\n"
+             "[Desktop Action uninstall]\nName=Uninstall DART Client\n"
              f"Exec={' '.join([quoted.replace('%', '%%'), *map(shlex.quote, args), '--uninstall'])}\n")
 
     def shortcut(folder):
@@ -75,8 +75,8 @@ def install(payload, target, version, desktop, startup, progress=lambda *_: None
     target = target.expanduser().resolve()
     target.mkdir(parents=True, exist_ok=True)
     app = target / IMAGE_NAME
-    progress(20, 100, "Installing Light Client")
-    with tempfile.NamedTemporaryFile(dir=target, prefix=".light-client-", delete=False) as stage:
+    progress(20, 100, "Installing DART Client")
+    with tempfile.NamedTemporaryFile(dir=target, prefix=".dart-client-", delete=False) as stage:
         staged = Path(stage.name)
         with Path(payload).open("rb") as source:
             shutil.copyfileobj(source, stage)

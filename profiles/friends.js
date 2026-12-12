@@ -1,4 +1,4 @@
-// Light Client friends: friend requests, chat and calls between Light Client players.
+// DART Client friends: friend requests, chat and calls between DART Client players.
 //
 // Who you are: the launcher proves its Minecraft account once with the same chat-key check
 // the profile service already uses (see proven() in worker.js) and gets a session token back.
@@ -387,7 +387,7 @@ export class Person {
     const friend = this.one("SELECT uuid FROM friends WHERE uuid = ?", from);
     // A request can wait for someone who hasn't opened a launcher with friends yet: it's here
     // when they do. Everything else needs them signed in at least once.
-    if (!me && path !== "/in/request") return json({ error: "not a Light Client friends user yet" }, 404);
+    if (!me && path !== "/in/request") return json({ error: "not a DART Client friends user yet" }, 404);
     if (me) this.uuid = me.v;
     if (path === "/in/request") {
       if (friend) return json({ ok: true });

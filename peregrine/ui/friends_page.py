@@ -1,4 +1,4 @@
-"""Friends: Light Client players you've added. Requests, chat and calls (voice, and your
+"""Friends: DART Client players you've added. Requests, chat and calls (voice, and your
 screen if you share it), all locked end to end. See peregrine/friends.py for how."""
 
 import threading
@@ -525,7 +525,7 @@ class FriendsPage(QWidget):
         tray = getattr(w, "tray", None)
         if tray is not None and not w.isActiveWindow():
             try:
-                tray.showMessage("Light Client", text)
+                tray.showMessage("DART Client", text)
             except Exception:
                 pass
         QApplication.alert(w, 4000)
@@ -546,7 +546,7 @@ class FriendsPage(QWidget):
                 self.add_note.setText(f"You and {r.get('name', name)} are friends now.")
             else:
                 self.add_note.setText(f"Request sent to {r.get('name', name)}. They'll see it in Friends once "
-                                      "they're on Light Client 2.2.1 or newer.")
+                                      "they're on DART Client 2.2.1 or newer.")
             self.load()
 
         workers.run(c.add, name, done=ok, failed=lambda m: self.add_note.setText(m))
@@ -867,7 +867,7 @@ class FriendsPage(QWidget):
         elif people:
             self.sub.setText(f"{online} online · {len(people)} friend{'' if len(people) == 1 else 's'}")
         else:
-            self.sub.setText("Add Light Client players by their Minecraft name.")
+            self.sub.setText("Add DART Client players by their Minecraft name.")
         self.left.setEnabled(signed_in)
         self.render_list()
         self.render_chat()
@@ -898,7 +898,7 @@ class FriendsPage(QWidget):
             self.list.addSpacing(6)
         if not people and not incoming and not outgoing:
             note = QLabel("No friends yet. Type someone's Minecraft name above to send them a request. "
-                          "They need Light Client too.", objectName="faint")
+                          "They need DART Client too.", objectName="faint")
             note.setWordWrap(True)
             self.list.addWidget(note)
         self.list.addStretch()
@@ -908,7 +908,7 @@ class FriendsPage(QWidget):
         self.msg_list = None
         if self.account() is None:
             self.cv.addWidget(empty_state("users", "Sign in to use friends",
-                                          "Friends are other Light Client players. Chat and call them right "
+                                          "Friends are other DART Client players. Chat and call them right "
                                           "from the launcher."))
             b = PillButton("Sign in", "s_user", "primary")
             b.clicked.connect(self.sign_in.emit)

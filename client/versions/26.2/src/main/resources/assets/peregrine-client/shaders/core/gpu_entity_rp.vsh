@@ -1,7 +1,7 @@
 #version 330
 #extension GL_ARB_separate_shader_objects : require
 
-// Light Client GPU mobs (26.3 and later, whose graphics layer compiles every shader the Vulkan way
+// DART Client GPU mobs (26.3 and later, whose graphics layer compiles every shader the Vulkan way
 // first): each mob's shape lives on the graphics card in its own body-part space; this shader
 // moves every corner by its part's matrix, read from a table that's refilled each frame. One draw
 // covers every copy of a mob (gl_InstanceIndex picks the copy). The outputs match what Minecraft's

@@ -328,7 +328,7 @@ _PATHS = {
 }
 
 APP_ICON_SVG = (Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
-                / "assets" / "light-client-mark.svg").read_text(encoding="utf-8")
+                / "assets" / "dart-client-mark.svg").read_text(encoding="utf-8")
 
 
 def _render(svg: str, size: int, dpr: float) -> QPixmap:

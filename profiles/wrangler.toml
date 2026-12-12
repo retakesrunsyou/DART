@@ -19,7 +19,7 @@ new_sqlite_classes = ["VoiceRoom"]
 [ai]
 binding = "AI"
 
-# Light Client friends: one small database per player, and a room per call (Durable Objects)
+# DART Client friends: one small database per player, and a room per call (Durable Objects)
 [[durable_objects.bindings]]
 name = "PERSON"
 class_name = "Person"

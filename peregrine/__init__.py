@@ -1,6 +1,6 @@
-"""Peregrine Launcher: a Minecraft: Java Edition launcher for Windows and Linux."""
+"""DART Client: a Minecraft: Java Edition launcher for Windows and Linux."""
 
-NAME = "Light Client"
+NAME = "DART Client"
 VERSION = "6.2.0"
 TAGLINE = "Fast to launch. Faster to play."
 USER_AGENT = f"peregrine-launcher/{VERSION} (Minecraft launcher)"
@@ -15,8 +15,8 @@ DISCORD_APP_ID = "1557771317699149895"
 
 # GitHub repository that hosts releases, as "owner/repo".
 # Set this once you've made the repo; leave empty to turn update checks off.
-UPDATE_REPO = "retakesrunsyou/light-client"
+UPDATE_REPO = "retakesrunsyou/DART"
 
-# The Peregrine profiles service (a free Cloudflare Worker, see profiles/README.md).
+# The profiles service (a free Cloudflare Worker, see profiles/README.md).
 # Leave empty to hide profiles until it's set up.
 PROFILES_URL = "https://peregrine-profiles.retakesdevemail.workers.dev"

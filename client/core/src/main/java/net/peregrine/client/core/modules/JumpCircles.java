@@ -13,7 +13,7 @@ import net.peregrine.client.core.settings.SliderSetting;
 /** Rings of light on the ground every time you jump and land, spreading out and fading. */
 public final class JumpCircles extends FxModule {
 
-    public final ChoiceSetting style = add(new ChoiceSetting("style", "Style", 4, "Ring", "Double ring", "Runes", "Shockwave", "Light Client"));
+    public final ChoiceSetting style = add(new ChoiceSetting("style", "Style", 4, "Ring", "Double ring", "Runes", "Shockwave", "DART Client"));
     public final ColorSetting color = add(new ColorSetting("color", "Color", 0xFF66D9FF, false));
     public final SliderSetting size = add(new SliderSetting("size", "Size", 0.5f, 3f, 0.1f, 1.2f, "%.1f"));
     public final SliderSetting time = add(new SliderSetting("time", "Fade time", 0.3f, 2f, 0.1f, 0.9f, "%.1f s"));

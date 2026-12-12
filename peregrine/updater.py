@@ -19,9 +19,14 @@ from typing import Optional
 
 from . import UPDATE_REPO, VERSION, net
 
-ASSET_NAME = "peregrine-launcher.zip"
-WINDOWS_ASSET = "Peregrine-Setup.exe"
-APPIMAGE_ASSET = "Peregrine-x86_64.AppImage"
+ASSET_NAME = "dart-client-launcher.zip"
+WINDOWS_ASSET = "DART-Client-Setup.exe"
+APPIMAGE_ASSET = "DART-Client-x86_64.AppImage"
+LEGACY_NAMES = {
+    ASSET_NAME: "peregrine-launcher.zip",
+    WINDOWS_ASSET: "Peregrine-Setup.exe",
+    APPIMAGE_ASSET: "Peregrine-x86_64.AppImage",
+}
 
 
 def kind() -> str:
@@ -35,19 +40,15 @@ def kind() -> str:
     return "script" if installed_app_dir() is not None else "source"
 
 
-# The same apps under the Light Client name (releases carry both; older launchers look for the old names).
-NEW_NAMES = {WINDOWS_ASSET: "Light-Client-Setup.exe", APPIMAGE_ASSET: "Light-Client-x86_64.AppImage"}
-
-
 def _asset_name() -> str:
     return {"windows": WINDOWS_ASSET, "appimage": APPIMAGE_ASSET}.get(kind(), ASSET_NAME)
 
 
 def _find_asset(release: dict):
-    """The release file for this kind of install: the Light Client name if it's there, else the old one."""
+    """Find the DART release asset, falling back to the previous asset name for old releases."""
     name = _asset_name()
     assets = release.get("assets", [])
-    for want in (NEW_NAMES.get(name), name):
+    for want in (name, LEGACY_NAMES.get(name)):
         hit = next((a for a in assets if want and a["name"] == want), None)
         if hit:
             return hit
@@ -87,7 +88,7 @@ def check() -> Optional[dict]:
 
 
 def _download(update, path, progress):
-    message = f"Downloading Light Client {update['version']}"
+    message = f"Downloading DART Client {update['version']}"
     if progress:
         progress(0, 100, message)
 
@@ -142,7 +143,7 @@ def _apply_windows(update: dict, progress=None) -> None:
     work = Path(tempfile.mkdtemp(prefix="peregrine-update-"))
     setup = work / WINDOWS_ASSET
     if progress:
-        progress(0, 1, f"Downloading Light Client {update['version']}")
+        progress(0, 1, f"Downloading DART Client {update['version']}")
     net.fetch(net.Download(update["url"], setup))
     if progress:
         progress(1, 2, "Installing update")

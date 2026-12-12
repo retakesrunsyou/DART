@@ -12,7 +12,7 @@ import net.peregrine.client.core.settings.SliderSetting;
 /**
  * A glowing trail behind you as you move: a ribbon that fades out, with sparkles or embers
  * if you like. Kept to the last couple of seconds of points, so it costs a few dozen quads.
- * Other Light Client players' trails are drawn the same way (see SharedFx).
+ * Other DART Client players' trails are drawn the same way (see SharedFx).
  */
 public final class Trail extends FxModule {
 

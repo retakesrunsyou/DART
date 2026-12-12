@@ -113,7 +113,7 @@ public final class Occlusion {
             qBox[o + 5] = z1;
             qTail = next;
             if (worker == null) {
-                worker = new Thread(Occlusion::run, "Light Client culling");
+                worker = new Thread(Occlusion::run, "DART Client culling");
                 worker.setDaemon(true);
                 worker.setPriority(Thread.NORM_PRIORITY - 1);
                 worker.start();

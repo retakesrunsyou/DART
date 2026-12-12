@@ -327,7 +327,7 @@ class Rail(QFrame):
     """The side panel: the falcon and name on top, the pages with their names, and you at the
     bottom. Collapses to nothing with a slide."""
     picked = Signal(str)
-    WIDTH = 208  # room for "Light Client" next to the falcon and the hide button
+    WIDTH = 208  # room for "DART Client" next to the falcon and the hide button
 
     def __init__(self, logo: QLabel, items: list, parent=None):
         """items: [(key, icon_name, name)]; None makes a divider."""
@@ -340,7 +340,7 @@ class Rail(QFrame):
         brand.setContentsMargins(8, 0, 0, 0)
         brand.setSpacing(10)
         brand.addWidget(logo)
-        self.brand = QLabel("Light Client", objectName="railBrand")
+        self.brand = QLabel("DART Client", objectName="railBrand")
         brand.addWidget(self.brand)
         brand.addStretch(1)
         self.collapse = QToolButton(objectName="iconBtn")

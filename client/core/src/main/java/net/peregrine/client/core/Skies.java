@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * Light Client's custom skies: the Milky Way, northern lights, a meteor shower, a black hole and
+ * DART Client's custom skies: the Milky Way, northern lights, a meteor shower, a black hole and
  * shooting stars, with a real sun by day and a detailed moon in its phase. Each sky is a short list
  * of textured four-sided pieces on the sky dome, already animated: the aurora's curtains ripple,
  * meteors fly, the black hole's disk swirls. A version adapter only has to draw the list, in order,

@@ -1,4 +1,4 @@
-"""Light Client friends: friend requests, chat and calls with other Light Client players.
+"""DART Client friends: friend requests, chat and calls with other DART Client players.
 
 People are found by their Minecraft name. The service (profiles/friends.js) only ever gets
 locked messages. Each launcher makes its own key pair the first time (the private half never
@@ -25,7 +25,7 @@ from . import PROFILES_URL, net, paths
 SESSION_FILE = "session.json"
 DEVICE_FILE = "device.json"
 NAMES_FILE = "names.json"
-INFO = b"light-client-friends-v1"
+INFO = b"dart-client-friends-v1"
 
 
 class FriendsError(Exception):
@@ -79,7 +79,7 @@ def _crypto():
         from cryptography.hazmat.primitives.kdf.hkdf import HKDF
         from cryptography.hazmat.primitives import serialization
     except ImportError:
-        raise FriendsError("Friends need a newer Light Client (a part for encryption is missing). Update Light Client.")
+        raise FriendsError("Friends need a newer DART Client (a part for encryption is missing). Update DART Client.")
     return X25519PrivateKey, X25519PublicKey, ChaCha20Poly1305, SHA256, HKDF, serialization
 
 
@@ -195,7 +195,7 @@ class Client:
 
     def __init__(self, account: dict):
         if not available():
-            raise FriendsError("Friends aren't switched on in this version of Light Client.")
+            raise FriendsError("Friends aren't switched on in this version of DART Client.")
         self.account = account
         self.uuid = account["uuid"].replace("-", "").lower()
         self.dev = device()
@@ -225,7 +225,7 @@ class Client:
                 raise FriendsError(str(e))
             r = net.session.post(self.url("/v2/session"), json=dict(proof, name=account["name"]), timeout=30)
             if r.status_code == 501:
-                raise FriendsError("Friends aren't set up on the Light Client service yet.")
+                raise FriendsError("Friends aren't set up on the DART Client service yet.")
             if r.status_code != 200:
                 raise FriendsError(_error(r, f"Couldn't sign in to friends ({r.status_code})"))
             body = r.json()
@@ -313,7 +313,7 @@ class Client:
         if not theirs:
             theirs = self.keys(uuid, fresh=True)
         if not theirs:
-            raise FriendsError("They haven't opened Light Client since adding you, so there's no way to lock a "
+            raise FriendsError("They haven't opened DART Client since adding you, so there's no way to lock a "
                                "message for them yet.")
         box = {d["id"]: seal(data, d["pub"]) for d in theirs}
         for d in self.my_devices():

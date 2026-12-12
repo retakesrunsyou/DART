@@ -326,7 +326,7 @@ class Ringtone:
                     v += env * (math.sin(2 * math.pi * f * dt) + 0.25 * math.sin(4 * math.pi * f * dt))
             frames += struct.pack("<h", int(max(-1.0, min(1.0, v * 0.38)) * 32767))
         try:
-            path = Path(tempfile.gettempdir()) / "light-client-ring.wav"
+            path = Path(tempfile.gettempdir()) / "dart-client-ring.wav"
             with wave.open(str(path), "wb") as w:
                 w.setnchannels(1)
                 w.setsampwidth(2)
@@ -358,7 +358,7 @@ class CallPopup(QWidget):
         super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
-        self.setWindowTitle("Light Client call")
+        self.setWindowTitle("DART Client call")
         self.faces = faces
         self.mode = None
         self.call = None
@@ -469,7 +469,7 @@ QLabel#popSub {{ color: {p['muted']}; font-size: 12px; }}
         self._clear_buttons()
         self.mute_btn = round_button("mic", "Mute", "plain", 38)
         self.mute_btn.clicked.connect(self.mute.emit)
-        open_btn = round_button("users", "Open Light Client", "plain", 38)
+        open_btn = round_button("users", "Open DART Client", "plain", 38)
         open_btn.clicked.connect(self.open_launcher.emit)
         end = round_button("phone_off", "Hang up", "stop", 38)
         end.clicked.connect(self.hang_up.emit)

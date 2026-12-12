@@ -1,7 +1,7 @@
 package net.peregrine.client.core;
 
 /**
- * Light Client's pause menu, laid out like the main menu: the mark and name at the left, a card
+ * DART Client's pause menu, laid out like the main menu: the mark and name at the left, a card
  * with you and where you're playing, then a stack of full-width buttons (Resume on top, Leave at
  * the bottom). Under the stack, when music is playing on the computer: the song with its cover
  * art, and back, play / pause and skip buttons. The buttons can be dragged to swap places.

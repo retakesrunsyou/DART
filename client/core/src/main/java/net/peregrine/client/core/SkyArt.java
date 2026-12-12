@@ -9,7 +9,7 @@ import java.util.zip.CRC32;
 import java.util.zip.Deflater;
 
 /**
- * Light Client's painted skies. Each one is a whole sky round the camera, painted by this code
+ * DART Client's painted skies. Each one is a whole sky round the camera, painted by this code
  * (nothing from anywhere else) onto the six faces of a cube, so it joins up with no seams.
  * They're painted once, in the background, the first time a sky is chosen, and kept in
  * Peregrine's folder after that: the mod itself carries no big pictures.
@@ -96,7 +96,7 @@ public final class SkyArt {
         }
         int threads = Math.max(1, Math.min(3, Runtime.getRuntime().availableProcessors() - 1));
         java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(threads, r -> {
-            Thread t = new Thread(r, "Light Client sky painter");
+            Thread t = new Thread(r, "DART Client sky painter");
             t.setDaemon(true);
             t.setPriority(Thread.MIN_PRIORITY);
             return t;

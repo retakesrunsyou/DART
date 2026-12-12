@@ -160,7 +160,7 @@ class NewInstanceDialog(Sheet):
         self.snapshots.toggled.connect(self.load_versions)
 
         from .widgets import ChoiceCards
-        self.loader = ChoiceCards([("fabric", "Light Client", "Fabric, with all the extras"),
+        self.loader = ChoiceCards([("fabric", "DART Client", "Fabric, with all the extras"),
                                    ("vanilla", "Plain Minecraft", "No mods, just the game")], "fabric")
         self.wanted_loader = "fabric"  # what the player picked; kept while versions load
         self.loader.changed.connect(self.pick_loader)
@@ -598,7 +598,7 @@ class InstanceSettingsDialog(Sheet):
         video_buttons = QHBoxLayout()
         recommended = QPushButton("Get optimizations")
         recommended.setObjectName("accent")
-        recommended.setToolTip("Start with Light Client's recommended video settings, then adjust them.")
+        recommended.setToolTip("Start with DART Client's recommended video settings, then adjust them.")
         recommended.clicked.connect(lambda: self.video_settings(True))
         own = QPushButton("Set my own")
         own.setToolTip("Edit the current Minecraft video settings.")

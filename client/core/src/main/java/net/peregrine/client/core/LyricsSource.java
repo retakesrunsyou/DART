@@ -124,7 +124,7 @@ public final class LyricsSource {
                 if (key.equals(asking)) {
                     current = got;
                 }
-            }, "Light Client lyrics");
+            }, "DART Client lyrics");
             th.setDaemon(true);
             th.start();
         }
@@ -420,7 +420,7 @@ public final class LyricsSource {
         HttpURLConnection c = (HttpURLConnection) URI.create(API + path).toURL().openConnection();
         c.setConnectTimeout(8000);
         c.setReadTimeout(10000);
-        c.setRequestProperty("User-Agent", "Light Client (https://github.com/retakesrunsyou/light-client)");
+        c.setRequestProperty("User-Agent", "DART Client (https://github.com/retakesrunsyou/DART)");
         int code = c.getResponseCode();
         if (code == 404) {
             return null;

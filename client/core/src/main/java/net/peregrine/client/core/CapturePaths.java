@@ -11,7 +11,7 @@ public final class CapturePaths {
 
     /** Minecraft adds its own screenshots directory and keeps its normal F2 feedback. */
     public static File screenshotRoot(File gameDir) {
-        String configured = System.getProperty("lightclient.screenshotRoot");
+        String configured = System.getProperty("dartclient.screenshotRoot");
         if (configured == null || configured.isBlank()) {
             return gameDir;
         }
@@ -22,7 +22,7 @@ public final class CapturePaths {
                 return root.toFile();
             }
         } catch (IOException | InvalidPathException e) {
-            System.err.println("[Light Client] Cannot use the Pictures folder for screenshots: " + e.getMessage());
+            System.err.println("[DART Client] Cannot use the Pictures folder for screenshots: " + e.getMessage());
         }
         return gameDir;
     }

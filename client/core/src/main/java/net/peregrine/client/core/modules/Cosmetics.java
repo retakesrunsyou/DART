@@ -171,7 +171,7 @@ public final class Cosmetics extends Module {
     }
 
     /**
-     * Which cape is at a place in the Locker's list: the Light Client capes in order (newer ones,
+     * Which cape is at a place in the Locker's list: the DART Client capes in order (newer ones,
      * added after "Your own", among them), then your own last. Saved choices keep their numbers.
      */
     public static int atPosition(int pos) {
@@ -225,7 +225,7 @@ public final class Cosmetics extends Module {
         return file + "_" + (System.currentTimeMillis() / FRAME_MS) % n;
     }
     public static final String REGISTRY =
-            "https://raw.githubusercontent.com/retakesrunsyou/light-client/main/cosmetics.json";
+            "https://raw.githubusercontent.com/retakesrunsyou/DART/main/cosmetics.json";
     static final long REFRESH_MS = 30 * 60_000L;
     /** The Peregrine service (passed in by the launcher), or null. */
     public static final String SERVICE = System.getProperty("peregrine.service");
@@ -377,11 +377,11 @@ public final class Cosmetics extends Module {
                 JsonObject body = prove(base, token, me);
                 body.addProperty("target", key(uuid));
                 http("POST", base + "/v1/cape/report", body.toString(), null);
-                p.showMessage("Light Client: thanks, that cape is reported and hidden for you.");
+                p.showMessage("DART Client: thanks, that cape is reported and hidden for you.");
             } catch (Exception e) {
                 System.out.println("[Peregrine] cape report not sent: " + e.getMessage());
             }
-        }, "Light Client report");
+        }, "DART Client report");
         t.setDaemon(true);
         t.start();
     }
@@ -447,7 +447,7 @@ public final class Cosmetics extends Module {
             } catch (Exception e) {
                 System.out.println("[Peregrine] cape not shared: " + e.getMessage());
             }
-        }, "Light Client cape");
+        }, "DART Client cape");
         t.setDaemon(true);
         t.start();
     }
@@ -651,7 +651,7 @@ public final class Cosmetics extends Module {
             } finally {
                 asking = false;
             }
-        }, "Light Client players");
+        }, "DART Client players");
         t.setDaemon(true);
         t.start();
     }
@@ -746,7 +746,7 @@ public final class Cosmetics extends Module {
                     remember(dir, "shared.txt", version);
                     sharedVersion = version;
                     announce(CUSTOM);
-                    p.showMessage("Light Client: your own cape is shared. Other Light Client players see it now.");
+                    p.showMessage("DART Client: your own cape is shared. Other DART Client players see it now.");
                 } else if (code == 400 || code == 413) {
                     // turned away for its size or shape (e.g. the service isn't updated yet): try again in a while
                     shareWait = 6 * 3600_000L;
@@ -756,15 +756,15 @@ public final class Cosmetics extends Module {
                     refusedVersion = version;
                     String why = said.contains("\"error\"") ? JsonParser.parseString(said).getAsJsonObject().get("error").getAsString()
                             : "it wasn't accepted";
-                    p.showMessage("Light Client: your cape isn't shared with others: " + why + " You still see it yourself.");
+                    p.showMessage("DART Client: your cape isn't shared with others: " + why + " You still see it yourself.");
                 } else {
                     System.out.println("[Peregrine] cape not shared yet (" + code + "): " + said);
                     // the check is down (503) or today's uploads are used up (429): wait longer, say so once
                     shareWait = code == 429 ? 6 * 3600_000L : 10 * 60_000L;
                     if (!toldWaiting && (code == 503 || code == 429)) {
                         toldWaiting = true;
-                        p.showMessage(code == 429 ? "Light Client: that's enough new capes for today, yours is shared tomorrow. You still see it yourself."
-                                : "Light Client: the cape safety check isn't working right now, your cape is shared as soon as it is. You still see it yourself.");
+                        p.showMessage(code == 429 ? "DART Client: that's enough new capes for today, yours is shared tomorrow. You still see it yourself."
+                                : "DART Client: the cape safety check isn't working right now, your cape is shared as soon as it is. You still see it yourself.");
                     }
                 }
             } catch (Exception e) {
@@ -772,7 +772,7 @@ public final class Cosmetics extends Module {
             } finally {
                 sharing = false;
             }
-        }, "Light Client share cape");
+        }, "DART Client share cape");
         t.setDaemon(true);
         t.start();
     }
@@ -887,7 +887,7 @@ public final class Cosmetics extends Module {
             } finally {
                 fetching = false;
             }
-        }, "Light Client cosmetics");
+        }, "DART Client cosmetics");
         t.setDaemon(true);
         t.start();
     }

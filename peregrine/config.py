@@ -16,7 +16,7 @@ DEFAULTS = {
     "show_snapshots": False,
     # Appearance
     "theme": "light",         # light, dusk, midnight, day
-    "accent": "#ffffff",      # white: Light Client
+    "accent": "#ffffff",      # white: DART Client
     "featured_server": "bunnymc.org",   # Home's big Play button joins this server ("" for none)
     "featured_name": "BunnyMC",
     "look_light": True,

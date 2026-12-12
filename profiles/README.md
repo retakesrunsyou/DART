@@ -25,7 +25,7 @@ Cloudflare), and players' logins never reach it.
 
 ## Friends
 
-The service also runs **Light Client friends** (`friends.js`): friend requests by Minecraft
+The service also runs **DART Client friends** (`friends.js`): friend requests by Minecraft
 name, chat, and voice calls with screen sharing. Each player gets a small database of their
 own (a Durable Object), and each call gets a room that passes frames between the people in it.
 

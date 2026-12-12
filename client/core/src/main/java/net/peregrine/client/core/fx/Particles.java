@@ -1,7 +1,7 @@
 package net.peregrine.client.core.fx;
 
 /**
- * Light Client's own glowing particles (hit sparks, kill bursts, souls, motes). A fixed pool of
+ * DART Client's own glowing particles (hit sparks, kill bursts, souls, motes). A fixed pool of
  * plain arrays, moved and drawn once a frame: no objects are made while you play, and when the
  * pool is full new ones are simply skipped, so a big fight can never slow the game down.
  */

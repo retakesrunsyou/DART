@@ -43,7 +43,7 @@ public final class SkinFaces {
                     }
                 }
             }
-        }, "Light Client skin");
+        }, "DART Client skin");
         t.setDaemon(true);
         t.start();
         return null;

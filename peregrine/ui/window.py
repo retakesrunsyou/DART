@@ -365,7 +365,7 @@ class MainWindow(QMainWindow):
         cfg = config.load()
         if not cfg["client_id"]:
             tell(self, "Client ID needed",
-                 "This copy of Light Client doesn't have Microsoft sign-in set up yet.\n\n"
+                 "This copy of DART Client doesn't have Microsoft sign-in set up yet.\n\n"
                  "Developer: put your approved client ID in CLIENT_ID in peregrine/__init__.py, "
                  "or add it under Settings → Microsoft login.", "warning")
             return
@@ -476,7 +476,7 @@ class MainWindow(QMainWindow):
             self.say(f"{names} crashed the game, so it's switched off for {inst.name}. Press Play again.")
             tell(
                 self, "Fixed a crash",
-                f"Minecraft crashed because of {names}, one of the mods Light Client adds.\n\n"
+                f"Minecraft crashed because of {names}, one of the mods DART Client adds.\n\n"
                 f"It's switched off for {inst.name} now, so the game will start next time. "
                 "It'll be tried again when you move this instance to another Minecraft version.", "success")
         else:
@@ -837,7 +837,7 @@ class MainWindow(QMainWindow):
 
 
 def app_icon():
-    """The Light Client icon at several sizes, for the window, taskbar and dock. Uses the same
+    """The DART Client icon at several sizes, for the window, taskbar and dock. Uses the same
     .ico the Windows app is built with when it's there, so the taskbar matches the shortcut."""
     from pathlib import Path
     from PySide6.QtGui import QIcon
@@ -870,7 +870,7 @@ def install_crash_handler(app):
         sys.__stderr__.write(text)
         try:
             from .sheet import tell as _tell
-            _tell(None, "Something went wrong", f"{value}\n\nLight Client kept running. Details were saved to {log}",
+            _tell(None, "Something went wrong", f"{value}\n\nDART Client kept running. Details were saved to {log}",
                   "error")
         except Exception:
             pass

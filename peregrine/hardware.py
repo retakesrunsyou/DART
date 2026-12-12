@@ -1,4 +1,4 @@
-"""Local, best-effort hardware detection for Light Client's optimizer.
+"""Local, best-effort hardware detection for DART Client's optimizer.
 
 No system details leave the machine. Missing or ambiguous GPU data makes the
 recommendation more conservative rather than guessing at a device class.

@@ -21,7 +21,7 @@ import time
 import zipfile
 from pathlib import Path
 
-APP_NAME = "Light Client Launcher"
+APP_NAME = "DART Client Launcher"
 OLD_APP_NAME = "Peregrine Launcher"
 EXE = "Peregrine.exe"
 AUMID = "Peregrine.Launcher"
@@ -113,7 +113,7 @@ def close_running(app_dir: Path, wait: float = 20.0, log=print) -> None:
         if _exe_free(exe):
             return
         time.sleep(0.4)
-    log("Light Client is still open: closing it")
+    log("DART Client is still open: closing it")
     if sys.platform == "win32":
         _powershell(f"Get-Process | Where-Object {{ $_.Path -eq {_ps_quote(exe)} }} | Stop-Process -Force")
         for _ in range(25):
@@ -240,11 +240,11 @@ def register(app_dir: Path, version: str):
     import winreg
     exe = app_dir / EXE
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY) as k:
-        for name, value in (("DisplayName", APP_NAME), ("DisplayVersion", version), ("Publisher", "Light Client"),
+        for name, value in (("DisplayName", APP_NAME), ("DisplayVersion", version), ("Publisher", "DART Client"),
                             ("DisplayIcon", f"{exe},0"), ("InstallLocation", str(app_dir)),
                             ("UninstallString", f'"{exe}" --uninstall'),
                             ("QuietUninstallString", f'"{exe}" --uninstall --quiet'),
-                            ("URLInfoAbout", "https://github.com/retakesrunsyou/light-client")):
+                            ("URLInfoAbout", "https://github.com/retakesrunsyou/DART")):
             winreg.SetValueEx(k, name, 0, winreg.REG_SZ, value)
         for name, value in (("NoModify", 1), ("NoRepair", 1), ("EstimatedSize", _dir_size_kb(app_dir))):
             winreg.SetValueEx(k, name, 0, winreg.REG_DWORD, value)
@@ -288,7 +288,7 @@ public static class PeregrineLnk {
   public static void Make(string lnk, string target, string args, string dir, string icon, string aumid) {
     var link = (IShellLinkW)new CShellLink();
     link.SetPath(target); link.SetArguments(args); link.SetWorkingDirectory(dir);
-    link.SetIconLocation(icon, 0); link.SetDescription("Light Client Launcher");
+    link.SetIconLocation(icon, 0); link.SetDescription("DART Client Launcher");
     var store = (IPropertyStore)link;
     var key = new PropertyKey { fmtid = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), pid = 5 };
     var pv = new PropVariant { vt = 31, p = Marshal.StringToCoTaskMemUni(aumid) };

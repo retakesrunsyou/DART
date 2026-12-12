@@ -123,14 +123,14 @@ public final class NowPlaying {
             synchronized (WAKE) {
                 WAKE.notifyAll();
             }
-        }, "Light Client media key");
+        }, "DART Client media key");
         th.setDaemon(true);
         th.start();
     }
 
     /** Windows: where a button press is left for the media watcher to pick up (it checks ten times a second). */
     static java.nio.file.Path commandFile() {
-        return new File(System.getProperty("java.io.tmpdir"), "lightclient-media-" + ProcessHandle.current().pid() + ".txt").toPath();
+        return new File(System.getProperty("java.io.tmpdir"), "dartclient-media-" + ProcessHandle.current().pid() + ".txt").toPath();
     }
 
     // ------------------------------------------------------------ sharp cover art
@@ -151,7 +151,7 @@ public final class NowPlaying {
         if (worker != null && worker.isAlive()) {
             return;
         }
-        worker = new Thread(NowPlaying::loop, "Light Client now playing");
+        worker = new Thread(NowPlaying::loop, "DART Client now playing");
         worker.setDaemon(true);
         worker.start();
     }
@@ -499,7 +499,7 @@ public final class NowPlaying {
             g.setRenderingHint(java.awt.RenderingHints.KEY_RENDERING, java.awt.RenderingHints.VALUE_RENDER_QUALITY);
             g.drawImage(img, 0, 0, n, n, (w - side) / 2, (h - side) / 2, (w - side) / 2 + side, (h - side) / 2 + side, null);
             g.dispose();
-            File f = new File(System.getProperty("java.io.tmpdir"), "lightclient-cover-" + ProcessHandle.current().pid() + ".png");
+            File f = new File(System.getProperty("java.io.tmpdir"), "dartclient-cover-" + ProcessHandle.current().pid() + ".png");
             File tmp = new File(f.getPath() + ".tmp");
             ImageIO.write(out, "png", tmp);
             java.nio.file.Files.move(tmp.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);

@@ -1,4 +1,4 @@
-"""Draws the Light Client capes.
+"""Draws the DART Client capes.
 
 Static capes are 2048x1024 (a 64x32 cape grid at 32 pixels a unit). Moving capes are 1024x512 at
 about 30 frames a second, because every frame is its own texture. Run from the repo root:

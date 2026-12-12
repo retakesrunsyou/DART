@@ -377,7 +377,7 @@ def find_java(profile: dict, override: str = "", progress=None) -> str:
     system = shutil.which("java")
     if system and java_major(system) >= need:
         return system
-    raise RuntimeError(f"This Minecraft version needs Java {need}, and Light Client couldn't download it. "
+    raise RuntimeError(f"This Minecraft version needs Java {need}, and DART Client couldn't download it. "
                        f"Check your internet connection" + (f", or install Java {need} from adoptium.net."
                                                             if WINDOWS else
                                                             f", or install it with: sudo apt install openjdk-{need}-jre"))
@@ -525,8 +525,8 @@ def build_command(profile: dict, info: dict, java: str, account: dict,
     sync_accent(cfg)
     tuned.append(f"-Dperegrine.config={paths.CLIENT_SETTINGS}")
     tuned.append(f"-Dperegrine.data={paths.DATA}")  # your skin and main menu picture, for the game's Locker
-    tuned.append(f"-Dlightclient.screenshotRoot={paths.screenshot_root(game_dir)}")
-    tuned.append(f"-Dlightclient.clipsDir={paths.CLIPS}")
+    tuned.append(f"-Ddartclient.screenshotRoot={paths.screenshot_root(game_dir)}")
+    tuned.append(f"-Ddartclient.clipsDir={paths.CLIPS}")
     try:  # Clips record with ffmpeg
         from . import ffmpeg_tool
         ff = ffmpeg_tool.find()

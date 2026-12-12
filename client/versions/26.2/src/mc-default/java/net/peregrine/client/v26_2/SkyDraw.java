@@ -67,7 +67,7 @@ public final class SkyDraw {
                 return;
             }
             if (buffers == null) {
-                buffers = new net.minecraft.client.renderer.StagedVertexBuffer(() -> "Light Client sky", 1 << 20);
+                buffers = new net.minecraft.client.renderer.StagedVertexBuffer(() -> "DART Client sky", 1 << 20);
             }
             PoseStack.Pose pose = new PoseStack().last();
             // one draw per picture, in order; uploaded together, then drawn
