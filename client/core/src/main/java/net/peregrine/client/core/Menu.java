@@ -163,7 +163,6 @@ public final class Menu {
     /** Call when the menu screen opens. */
     public void open() {
         openedAt = System.currentTimeMillis();
-        windowX = windowY = -1;   // always opens in the middle (a size you dragged it to is kept)
         listShownAt = openedAt;
         binding = null;
         lastFrame = 0;
@@ -190,6 +189,30 @@ public final class Menu {
         if (pn != null) {
             pn.shown();
             pn.searchChanged("");
+        }
+    }
+
+    static final class WindowPlacement {
+        final int x, y, width, height;
+
+        WindowPlacement(int x, int y, int width, int height) {
+            this.x = x;
+            this.y = y;
+            this.width = width;
+            this.height = height;
+        }
+    }
+
+    WindowPlacement windowPlacement() {
+        return windowX < 0 || windowY < 0 ? null : new WindowPlacement(windowX, windowY, windowW, windowH);
+    }
+
+    void restoreWindowPlacement(WindowPlacement placement) {
+        if (placement.x >= 0 && placement.y >= 0 && placement.width > 0 && placement.height > 0) {
+            windowX = placement.x;
+            windowY = placement.y;
+            windowW = placement.width;
+            windowH = placement.height;
         }
     }
 
@@ -575,7 +598,7 @@ public final class Menu {
         return Math.max(lo, Math.min(hi, v));
     }
 
-    /** A large window in the middle of the screen, never edge to edge. */
+    /** Center on first use and keep the saved window inside the current screen. */
     private void layout(Platform p) {
         int sw = Math.round(p.screenWidth() / k);
         int sh = Math.round(p.screenHeight() / k);
@@ -2742,6 +2765,7 @@ public final class Menu {
             movingWindow = false;
             resizingWindow = false;
             resizeEdges = 0;
+            pc.markDirty();
             return true;
         }
         MenuPanel pn = editingHud ? null : panel();

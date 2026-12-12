@@ -399,11 +399,11 @@ public final class GpuEntities {
     }
 
     public static boolean take(SubmitNodeStorage.ModelSubmit<?> submit, RenderType type, VertexConsumer buffer) {
-        type = unwrapType(type);
         if (!GpuMobs.on || !GpuMobs.broken.isEmpty() || !inLevel) {
             return false;
         }
         try {
+            type = unwrapType(type);
             Model<?> model = submit.model();
             // textures from an atlas: only chests, ender chests and shulker boxes, and only when
             // switched on (GPU mobs > Chests and shulker boxes); signs, beds and the rest stay normal

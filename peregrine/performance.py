@@ -51,6 +51,17 @@ FROM_EXTRAS = ("iris",)
 
 CHECK_EVERY = 24 * 3600  # look for newer versions of the mods once a day
 DISCOVERY_EVERY = 7 * 24 * 3600
+GRAPHICS_API_OPTION = "preferredGraphicsBackend"
+
+
+def graphics_api_choices(version: str) -> tuple[tuple[str, str], ...]:
+    """Minecraft's native backend setting on the release families we know support it."""
+    match = re.fullmatch(r"26\.([234])(?:\.\d+)?", version)
+    if not match:
+        return ()
+    vulkan = "Prefer Vulkan (experimental)" if match[1] in ("2", "3") else "Prefer Vulkan"
+    return (("Minecraft default", "default"), ("Prefer OpenGL", "opengl"), (vulkan, "vulkan"))
+
 
 # Fast settings. Keys a Minecraft version doesn't know are ignored by it, so one
 # list covers 1.21 to 26.x (graphicsMode before 1.21.11, the preset after).

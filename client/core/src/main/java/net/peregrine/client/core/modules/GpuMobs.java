@@ -36,7 +36,7 @@ public final class GpuMobs extends Module {
     /** Time the game spends on its solid models (mobs) so far, added up by the adapter. */
     public static volatile long solidNanos;
 
-    public final BoolSetting chests = add(new BoolSetting("chests", "Chests and shulker boxes (testing)", false));
+    public final BoolSetting chests = add(new BoolSetting("chests", "Chests and shulker boxes (26.1–26.2)", false));
 
     public final ActionSetting test = add(new ActionSetting("ab_test",
             "Before / after test (creative world)",
@@ -44,7 +44,7 @@ public final class GpuMobs extends Module {
 
     public GpuMobs() {
         super("gpu_mobs", "GPU mobs (experimental)",
-                "Draws mobs and players on the GPU",
+                "Draws compatible entity models on the GPU",
                 Category.PERFORMANCE, false);
     }
 

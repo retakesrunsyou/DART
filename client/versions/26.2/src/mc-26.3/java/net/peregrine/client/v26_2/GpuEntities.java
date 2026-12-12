@@ -373,11 +373,11 @@ public final class GpuEntities {
     }
 
     public static boolean take(ModelFeatureRenderer.Submit<?> submit) {
-        RenderType type = unwrapType(submit.renderType());
         if (!GpuMobs.on || !GpuMobs.broken.isEmpty() || !inLevel) {
             return false;
         }
         try {
+            RenderType type = unwrapType(submit.renderType());
             Model<?> model = submit.model();
             if (submit.uvMapping() != null || submit.sheetedDecalPose() != null
                     || type.hasBlending() || type.isOutline()

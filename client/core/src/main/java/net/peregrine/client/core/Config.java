@@ -52,6 +52,9 @@ public final class Config {
             if (root.has("animations")) {
                 p.setAnimations(root.get("animations").getAsBoolean());
             }
+            if (file.equals(p.configPath()) && root.has("menuWindow")) {
+                restoreMenuWindow(p.menu(), root.get("menuWindow"));
+            }
             // Files from before version 2 used the old defaults (most things on, full size);
             // those switch states are dropped so the new defaults apply once.
             if (root.has("lastServer") && root.get("lastServer").isJsonObject()) {
@@ -78,6 +81,20 @@ public final class Config {
         } catch (Exception e) {
             // A broken file shouldn't stop the game; start from defaults instead.
             System.err.println("[DART Client] Couldn't read " + file + ", using defaults: " + e);
+        }
+    }
+
+    private static void restoreMenuWindow(Menu menu, JsonElement saved) {
+        if (!saved.isJsonObject()) {
+            return;
+        }
+        JsonObject window = saved.getAsJsonObject();
+        try {
+            menu.restoreWindowPlacement(new Menu.WindowPlacement(
+                    window.get("x").getAsInt(), window.get("y").getAsInt(),
+                    window.get("width").getAsInt(), window.get("height").getAsInt()));
+        } catch (RuntimeException ignored) {
+            // A partial placement leaves the menu centered.
         }
     }
 
@@ -207,6 +224,17 @@ public final class Config {
         root.addProperty("menuBackground", p.menuBackground());
         root.addProperty("compactRows", p.compactRows());
         root.addProperty("animations", p.animations());
+        if (target.equals(p.configPath())) {
+            Menu.WindowPlacement placement = p.menu().windowPlacement();
+            if (placement != null) {
+                JsonObject window = new JsonObject();
+                window.addProperty("x", placement.x);
+                window.addProperty("y", placement.y);
+                window.addProperty("width", placement.width);
+                window.addProperty("height", placement.height);
+                root.add("menuWindow", window);
+            }
+        }
         JsonObject mods = new JsonObject();
         for (Module m : p.modules()) {
             JsonObject o = new JsonObject();

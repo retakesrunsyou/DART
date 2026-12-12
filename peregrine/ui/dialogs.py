@@ -320,6 +320,19 @@ class VideoSettingsDialog(Sheet):
         for label, value in choices:
             self.graphics.addItem(label, value)
         self.graphics.setCurrentIndex(self.graphics.findData(self._graphics_value()))
+        self.graphics_api = None
+        api_choices = performance.graphics_api_choices(inst.data.get("mc_version", ""))
+        if api_choices:
+            current_settings = performance.read_game_settings(inst.game_dir) if recommended else self.values
+            backend = current_settings.get(performance.GRAPHICS_API_OPTION, '"default"').strip('"')
+            self.graphics_api = QComboBox()
+            for label, value in api_choices:
+                self.graphics_api.addItem(label, value)
+            self.graphics_api.setCurrentIndex(max(0, self.graphics_api.findData(backend)))
+            self.initial_graphics_api = self.graphics_api.currentData()
+            self.graphics_api.setToolTip("Uses Minecraft's native renderer on the next launch. "
+                                         "Choose OpenGL for Iris shader packs.")
+            self.graphics_api.currentIndexChanged.connect(self._mark_edited)
         self.particles = QComboBox()
         for label, value in (("Minimal", "2"), ("Decreased", "1"), ("All", "0")):
             self.particles.addItem(label, value)
@@ -345,6 +358,8 @@ class VideoSettingsDialog(Sheet):
         form.addRow("FPS limit", self._with_unit(self.fps_cap, "FPS · 260 = unlimited"))
         form.addRow("VSync", self.vsync)
         form.addRow("Graphics", self.graphics)
+        if self.graphics_api is not None:
+            form.addRow("Graphics API", self.graphics_api)
         form.addRow("Particles", self.particles)
         form.addRow("Clouds", self.clouds)
         form.addRow("Entity shadows", self.shadows)
@@ -529,6 +544,10 @@ class VideoSettingsDialog(Sheet):
                 preset, self.values.get("graphicsMode", "0"))
         else:
             values["graphicsMode"] = {"fast": "0", "fancy": "1", "fabulous": "2"}[preset]
+        if self.graphics_api is not None:
+            backend = self.graphics_api.currentData()
+            if backend != self.initial_graphics_api:
+                values[performance.GRAPHICS_API_OPTION] = f'"{backend}"'
         try:
             changed = self.inst.save_video_settings(values, self.memory.currentData(), self.jvm_gc.currentData())
         except (OSError, RuntimeError) as e:

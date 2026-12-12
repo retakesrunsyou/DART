@@ -291,7 +291,7 @@ class Instance:
 
     # Minecraft settings that belong to one instance only; everything else (FOV, keys,
     # sensitivity, sound, chat, video...) follows the player from instance to instance.
-    OWN_OPTIONS = {"version", "resourcePacks", "incompatibleResourcePacks"}
+    OWN_OPTIONS = {"version", "resourcePacks", "incompatibleResourcePacks", performance.GRAPHICS_API_OPTION}
 
     def _sync_game_settings(self) -> bool:
         """Bring over the Minecraft settings the player changed most recently in any
