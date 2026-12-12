@@ -1,5 +1,5 @@
 """Library: one instance at a glance. Its details, quick actions (Play, Update all, Add mods)
-and the optimization mods Peregrine keeps on it, each with a switch."""
+and the optimization mods DART Client keeps on it, each with a switch."""
 
 import re
 
@@ -285,7 +285,7 @@ class LibraryPage(QWidget):
             perf, color = "Mods download on the next Play", Theme.p["muted"]
         stats = _stats(inst)
         if stats and on and active:
-            perf = ("Excellent" if stats["avg_fps"] >= 120 else "Good" if stats["avg_fps"] >= 60 else "Fair") \
+            perf = ("Excellent" if stats["avg_fps"] >= 120 else "Good" if stats["avg_fps"] >= 60 else "Fair")\
                 + f" · {stats['avg_fps']} FPS"
             color = "#4ade80" if stats["avg_fps"] >= 120 else "#facc15" if stats["avg_fps"] >= 60 else "#fb923c"
         for label, value, col in (("Minecraft", data.get("mc_version", "?"), None),
@@ -355,7 +355,7 @@ class LibraryPage(QWidget):
                     (mods / fn).rename(mods / (fn + ".disabled"))
                 inst.update(perf_off=sorted(off))
         except OSError as e:
-            print(f"[peregrine] couldn't switch {slug}: {e}")
+            print(f"[DART Client] couldn't switch {slug}: {e}")
         self.refresh()
 
     def pick_instance(self):

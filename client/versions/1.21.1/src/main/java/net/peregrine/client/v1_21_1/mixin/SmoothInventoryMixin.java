@@ -111,7 +111,7 @@ public abstract class SmoothInventoryMixin extends Screen {
     @Inject(method = "slotClicked(Lnet/minecraft/world/inventory/Slot;IILnet/minecraft/world/inventory/ClickType;)V", at = @At("HEAD"))
     private void peregrine$clicked(Slot slot, int id, int button, ClickType type, CallbackInfo ci) {
         if (InventoryFx.debug) {
-            System.out.println("[Peregrine] inventory click " + type + " slot " + id + " button " + button
+            System.out.println("[DART Client] inventory click " + type + " slot " + id + " button " + button
                     + " item " + (slot == null ? "-" : slot.getItem()));
         }
         if (type == ClickType.SWAP) {

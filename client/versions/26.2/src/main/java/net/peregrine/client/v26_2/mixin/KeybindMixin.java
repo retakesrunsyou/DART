@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Keybinds: tells Peregrine Client about each key press while playing, as it happens. */
+/** Keybinds: tells DART Client about each key press while playing, as it happens. */
 @Mixin(KeyboardHandler.class)
 public abstract class KeybindMixin {
 

@@ -1,7 +1,7 @@
 package net.peregrine.client.core;
 
 /**
- * Picks Peregrine's interface art (made by tools/make_gui_art.py) at a sharpness that suits the
+ * Picks DART Client's interface art (made by tools/make_gui_art.py) at a sharpness that suits the
  * GUI scale, so pictures are drawn close to one texture pixel per screen pixel: smooth, never
  * blocky when blown up or shimmery when shrunk a lot.
  */

@@ -2,7 +2,7 @@
 launcher's night sky, the falcon, one big button and smooth slides between steps.
 
 run_installer() is the installer (packaging/setup_app.py); run_uninstaller() is what
-"Peregrine.exe --uninstall" shows (Settings → Apps → Uninstall).
+"DARTClient.exe --uninstall" shows (Settings → Apps → Uninstall).
 """
 
 import math
@@ -689,7 +689,7 @@ class InstallerWindow(Shell):
         d = QFileDialog.getExistingDirectory(self, "Install DART Client in", str(self.target.parent))
         if d:
             p = Path(d)
-            self.target = p if p.name.lower() == "peregrine" else p / "Peregrine"
+            self.target = p if p.name.lower() == "dart client" else p / "DART Client"
             self._show_where()
 
     def start(self):
@@ -907,7 +907,7 @@ def screenshots(out: Path, version="1.0.0") -> None:
             return {}
 
         def default_dir(self):
-            return Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Programs" / "Peregrine"
+            return Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Programs" / "DART Client"
 
         def install(self, *a, **k):
             pass
@@ -941,7 +941,7 @@ def screenshots(out: Path, version="1.0.0") -> None:
     pump(2.2)
     win.grab().save(str(out / "setup-3-done.png"))
     win.current = "done"
-    win._finished("Access is denied: 'Peregrine.exe'")
+    win._finished("Access is denied: 'DARTClient.exe'")
     pump(1.6)
     win.grab().save(str(out / "setup-4-error.png"))
     QWidget.close(win)

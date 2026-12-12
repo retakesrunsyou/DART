@@ -1,5 +1,5 @@
 """Your own Click sounds: a sound file per kind of key or mouse button, used by the game's
-Click sounds instead of Peregrine's own. Kept as short 16-bit WAV files in
+Click sounds instead of DART Client's own. Kept as short 16-bit WAV files in
 <data>/click-sounds/<kind>.wav (what the game can play straight away)."""
 
 import shutil
@@ -30,7 +30,7 @@ class SoundError(RuntimeError):
 
 
 def current(kind: str):
-    """Your own sound for a kind, or None (Peregrine's own is used)."""
+    """Your own sound for a kind, or None (DART Client's own is used)."""
     p = DIR / f"{kind}.wav"
     return p if p.is_file() else None
 
@@ -72,7 +72,7 @@ def set_sound(kind: str, source) -> Path:
 
 
 def _bundled_ffmpeg():
-    """The ffmpeg Peregrine downloaded for clips, if any."""
+    """The ffmpeg DART Client downloaded for clips, if any."""
     for name in ("ffmpeg", "ffmpeg.exe"):
         p = paths.DATA / "tools" / "ffmpeg" / name
         if p.is_file():

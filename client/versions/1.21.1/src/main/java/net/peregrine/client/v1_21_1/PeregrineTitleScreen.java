@@ -6,7 +6,7 @@ import net.minecraft.network.chat.Component;
 import net.peregrine.client.core.Peregrine;
 import net.peregrine.client.core.TitleMenu;
 
-/** Peregrine's main menu over Minecraft's moving panorama. Layout lives in the core's TitleMenu. */
+/** DART Client's main menu over Minecraft's moving panorama. Layout lives in the core's TitleMenu. */
 public final class PeregrineTitleScreen extends Screen {
 
     private final TitleMenu menu = Peregrine.get().titleMenu();

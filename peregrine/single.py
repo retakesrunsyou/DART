@@ -75,7 +75,7 @@ class Guard:
             try:
                 self.on_show()
             except Exception as e:  # never let this take the launcher down
-                print(f"[peregrine] couldn't bring the window forward: {e}")
+                print(f"[DART Client] couldn't bring the window forward: {e}")
 
     def close(self):
         self.server.close()

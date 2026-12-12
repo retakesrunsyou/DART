@@ -4,7 +4,7 @@ import net.peregrine.client.core.Module;
 import net.peregrine.client.core.settings.ChoiceSetting;
 
 /**
- * Frame generation (beta): between the frames Minecraft draws, Peregrine shows the last frame
+ * Frame generation (beta): between the frames Minecraft draws, DART Client shows the last frame
  * again, turned to where your view is heading, so turning looks smoother when your FPS is below
  * your screen's refresh rate. Your HUD and hand stay put. Turning it on or off takes effect the
  * next time the game starts (it changes how frames reach the screen).

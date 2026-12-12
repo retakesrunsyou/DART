@@ -173,14 +173,14 @@ public final class Clips extends Module {
             }
         } else if (recorder.lastError() != null) {
             String err = recorder.lastError();
-            System.out.println("[Peregrine] clips: recording stopped: " + err);
+            System.out.println("[DART Client] clips: recording stopped: " + err);
             if (!noSound && (sound.value || mic.value)) {
                 noSound = true;   // most likely a sound input: try without them
-                System.out.println("[Peregrine] clips: trying again without sound");
+                System.out.println("[DART Client] clips: trying again without sound");
             } else if (encoder != null && !encoder.codec.equals("libx264")) {
                 // the graphics card's encoder took the test but not the real thing: try the next one
                 failedCodecs.add(encoder.codec);
-                System.out.println("[Peregrine] clips: " + encoder.name + " failed, trying the next encoder");
+                System.out.println("[DART Client] clips: " + encoder.name + " failed, trying the next encoder");
                 encoder = null;
                 startTries = 0;
             }
@@ -243,7 +243,7 @@ public final class Clips extends Module {
         } else if (!noSound && os.contains("win")) {
             if (windowsDevices == null) {
                 windowsDevices = Encoders.windowsAudio(recorderFfmpeg);
-                System.out.println("[Peregrine] clips: Windows sound " + (windowsDevices[0] == null ? "(no Stereo Mix device)" : windowsDevices[0])
+                System.out.println("[DART Client] clips: Windows sound " + (windowsDevices[0] == null ? "(no Stereo Mix device)" : windowsDevices[0])
                         + ", microphone " + (windowsDevices[1] == null ? "(none)" : windowsDevices[1]));
             }
             audio = sound.value && windowsDevices[0] != null ? new String[] {"dshow", windowsDevices[0]} : null;
@@ -253,7 +253,7 @@ public final class Clips extends Module {
         try {
             recorder.keep(KEEP_SECONDS[keep.index]);
             recorder.maxBytes(diskBytes());
-            System.out.println("[Peregrine] clips: recording " + s[0] + "x" + s[1] + " at " + fps + " FPS with " + encoder.name
+            System.out.println("[DART Client] clips: recording " + s[0] + "x" + s[1] + " at " + fps + " FPS with " + encoder.name
                     + (audio != null ? ", game sound" : "") + (voice != null ? ", microphone" : ""));
             recorder.start(encoder, s[0], s[1], fps, Math.max(800, kbps), audio, voice);
         } catch (Exception e) {
@@ -311,7 +311,7 @@ public final class Clips extends Module {
 
     private void setNote(String text) {
         if (!text.equals(note)) {
-            System.out.println("[Peregrine] " + text);   // also into the game log
+            System.out.println("[DART Client] " + text);   // also into the game log
         }
         note = text;
         noteAt = System.currentTimeMillis();

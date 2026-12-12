@@ -1,4 +1,4 @@
-"""Recommended mods: well-made, popular Fabric mods that add what Peregrine Client
+"""Recommended mods: well-made, popular Fabric mods that add what DART Client
 doesn't draw itself (3D skin layers, dynamic lights, cape physics...). Each one is
 added from Modrinth in one click, with the version that fits the instance."""
 

@@ -175,7 +175,7 @@ public final class McTiers extends Module {
                 HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
                 c.setConnectTimeout(5000);
                 c.setReadTimeout(5000);
-                c.setRequestProperty("User-Agent", "PeregrineClient");
+                c.setRequestProperty("User-Agent", "DART-Client");
                 int code = c.getResponseCode();
                 if (code == 404) {
                     return NONE;

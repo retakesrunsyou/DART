@@ -7,7 +7,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 
 /**
- * "Peregrine 1.4.1 is out": a card that slides in at the top right when a newer launcher has
+ * "DART Client 1.4.1 is out": a card that slides in at the top right when a newer launcher has
  * been released, on the main menu and while playing. The launcher says which version it is
  * and where its releases are (-Dperegrine.version, -Dperegrine.updates); with update checks
  * switched off in the launcher it passes nothing and this stays quiet.
@@ -71,7 +71,7 @@ public final class UpdateNotice {
         c.setConnectTimeout(8000);
         c.setReadTimeout(15000);
         c.setRequestProperty("Accept", "application/vnd.github+json");
-        c.setRequestProperty("User-Agent", "PeregrineClient");
+        c.setRequestProperty("User-Agent", "DART-Client");
         if (c.getResponseCode() != 200) {
             return null;
         }

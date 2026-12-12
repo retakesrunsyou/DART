@@ -63,7 +63,7 @@ def load_fonts(app) -> None:
             fams = QFontDatabase.applicationFontFamilies(fid)
             family = fams[0] if fams else None
     if not family:
-        print("[peregrine] Lexend isn't there; using the system font")
+        print("[DART Client] Lexend isn't there; using the system font")
         return
     f = QFont(family)
     f.setPointSizeF(max(9.5, app.font().pointSizeF()))

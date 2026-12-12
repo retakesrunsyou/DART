@@ -220,7 +220,7 @@ class Instance:
 
     def set_performance(self, on: bool) -> None:
         """Switch performance mode. Off removes the mods it added (not the player's own)
-        and, for an instance Peregrine moved to Fabric for speed, goes back to Vanilla."""
+        and, for an instance DART Client moved to Fabric for speed, goes back to Vanilla."""
         self.update(performance=on)
         if not on:
             performance.sync(self)
@@ -242,7 +242,7 @@ class Instance:
     def change_version(self, mc_version: str) -> None:
         """Move this instance to another Minecraft version. Worlds and settings stay;
         the player's Modrinth mods are fetched again for the new version on the next
-        Play (performance mods and Peregrine Client take care of themselves)."""
+        Play (performance mods and DART Client take care of themselves)."""
         if mc_version == self.data["mc_version"]:
             return
         mods = self.game_dir / "mods"
@@ -265,7 +265,7 @@ class Instance:
             try:
                 added = modrinth.install([pid], self.data["mc_version"], "fabric", self.game_dir / "mods", progress)
             except Exception as e:
-                print(f"[peregrine] {pid} not fetched: {e}")
+                print(f"[DART Client] {pid} not fetched: {e}")
                 waiting.append(pid)
                 continue
             if added:
@@ -331,7 +331,7 @@ class Instance:
         return changed
 
     def _share_client_settings(self) -> None:
-        """Peregrine Client's settings now live in one file for all instances. The first
+        """DART Client's settings now live in one file for all instances. The first
         time, start it from the newest copy any instance has, so nobody loses their HUD layout."""
         shared = paths.CLIENT_SETTINGS
         if shared.exists():
@@ -374,20 +374,20 @@ class Instance:
                     # and switching performance mode off goes back to Vanilla.
                     self.update(loader="fabric", loader_version=None, auto_fabric=True)
             except Exception as e:
-                print(f"[peregrine] couldn't check Fabric support: {e}")
+                print(f"[DART Client] couldn't check Fabric support: {e}")
         if self.data.get("perf_settings", 0) < performance.PRESET_VERSION:
             try:
                 performance.apply_fast_settings(self.game_dir)
                 self.update(perf_settings=performance.PRESET_VERSION)
             except OSError as e:
-                print(f"[peregrine] fast settings not written: {e}")
+                print(f"[DART Client] fast settings not written: {e}")
         if self.data["loader"] == "fabric":
             self._migrate_performance()
             try:
                 return performance.sync(self, progress)
             except Exception as e:  # never let this stop the game from starting
                 import traceback
-                print(f"[peregrine] performance mods not updated: {e}")
+                print(f"[DART Client] performance mods not updated: {e}")
                 try:  # kept with the instance, so a problem can be looked into afterwards
                     self.update(perf_error=traceback.format_exc()[-2000:], perf_error_at=time.time())
                 except Exception:
@@ -416,16 +416,16 @@ class Instance:
         try:
             report["extras"] = extras.sync(self, progress)
         except Exception as e:
-            print(f"[peregrine] extras not added yet: {e}")
+            print(f"[DART Client] extras not added yet: {e}")
             report["extras"] = {"error": repr(e)}
         try:
             self._fetch_pending_mods(progress)
         except Exception as e:
-            print(f"[peregrine] mods not fetched: {e}")
+            print(f"[DART Client] mods not fetched: {e}")
         try:
             report["client"] = client_mod.sync(self, cfg.get("ingame_menu", True), progress)
         except Exception as e:
-            print(f"[peregrine] in-game menu not added yet: {e}")
+            print(f"[DART Client] in-game menu not added yet: {e}")
             report["client"] = repr(e)
         return report
 
@@ -438,24 +438,24 @@ class Instance:
         try:
             self._sync_game_settings()  # before the fast settings, so the player's own choices count
         except (OSError, ValueError) as e:
-            print(f"[peregrine] game settings not brought over: {e}")
+            print(f"[DART Client] game settings not brought over: {e}")
         self._prepare_performance(progress)
         if self.data["loader"] == "fabric" or self.data.get("extra_files"):
             try:
                 extras.sync(self, progress)
             except Exception as e:  # never let the extras stop the game from starting
-                print(f"[peregrine] extras not updated: {e}")
+                print(f"[DART Client] extras not updated: {e}")
         self._share_client_settings()
         try:
             self._fetch_pending_mods(progress)
         except Exception as e:
-            print(f"[peregrine] mods not fetched: {e}")
+            print(f"[DART Client] mods not fetched: {e}")
         prof = self.profile()
         info = game.install(prof, progress)
         try:
             client_mod.sync(self, cfg.get("ingame_menu", True), progress)
         except Exception as e:  # never let the extra mod stop the game from starting
-            print(f"[peregrine] in-game menu not updated: {e}")
+            print(f"[DART Client] in-game menu not updated: {e}")
         java = game.find_java(prof, cfg.get("java_path", ""), progress)
         return cfg, prof, info, java
 
@@ -523,7 +523,7 @@ def all_instances() -> list:
 
 
 def _announce_later(account: dict) -> None:
-    """In the background while the game starts: let other Peregrine players see the falcon
+    """In the background while the game starts: let other DART Client players see the falcon
     by this player's name, and their cape (see profiles.announce)."""
     import threading
 
@@ -535,7 +535,7 @@ def _announce_later(account: dict) -> None:
             pass
         try:
             from . import profiles
-            print(f"[peregrine] DART Client badge: {profiles.announce(account)}")
+            print(f"[DART Client] badge: {profiles.announce(account)}")
         except Exception as e:
-            print(f"[peregrine] DART Client badge not updated: {e}")
-    threading.Thread(target=go, name="peregrine-badge", daemon=True).start()
+            print(f"[DART Client] badge not updated: {e}")
+    threading.Thread(target=go, name="dart-client-badge", daemon=True).start()

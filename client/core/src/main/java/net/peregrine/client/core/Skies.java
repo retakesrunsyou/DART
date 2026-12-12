@@ -68,7 +68,7 @@ public final class Skies {
 
     /**
      * Turns a picture's name into a texture id. The module sets this to load the pictures
-     * straight from Peregrine's own files, so no resource pack can replace them; without it,
+     * straight from DART Client's own files, so no resource pack can replace them; without it,
      * the pictures' resource ids are used.
      */
     public static volatile java.util.function.Function<String, String> loader;

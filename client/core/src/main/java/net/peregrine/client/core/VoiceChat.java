@@ -30,7 +30,7 @@ import net.peregrine.client.core.modules.Cosmetics;
 
 /**
  * Voice parties: talk with up to 7 friends from inside the game, on any server. Start a party
- * to get a 6-letter code, friends join with the code. Your voice goes through the Peregrine
+ * to get a 6-letter code, friends join with the code. Your voice goes through the DART Client
  * service's party room (nothing is stored); you prove who you are with your Minecraft key.
  */
 public final class VoiceChat {

@@ -39,7 +39,7 @@ final class Images {
             Compat.registerTexture(id, (net.minecraft.client.renderer.texture.AbstractTexture) tex);
             return id.toString();
         } catch (Throwable t) {
-            System.err.println("[Peregrine] couldn't load " + png.getFileName() + ": " + t);
+            System.err.println("[DART Client] couldn't load " + png.getFileName() + ": " + t);
             return null;
         }
     }

@@ -506,7 +506,7 @@ final class GamePlatform implements Platform {
             testInv.setItem(3, new ItemStack(net.minecraft.world.item.Items.ENDER_PEARL, 16));
             mc().gameRenderer.displayItemActivation(new ItemStack(net.minecraft.world.item.Items.TOTEM_OF_UNDYING));
         } catch (Throwable t) {
-            System.err.println("[Peregrine] test scene: " + t);
+            System.err.println("[DART Client] test scene: " + t);
         }
     }
 
@@ -680,7 +680,7 @@ final class GamePlatform implements Platform {
                 }
                 tex.upload();
             } catch (Throwable t) {
-                System.err.println("[Peregrine] Couldn't change the hit color: " + t);
+                System.err.println("[DART Client] Couldn't change the hit color: " + t);
             }
         });
     }
@@ -1090,7 +1090,7 @@ final class GamePlatform implements Platform {
                 } catch (java.io.FileNotFoundException missing) {
                     continue;  // not in this Minecraft version: nothing to refresh
                 } catch (Throwable t) {
-                    System.err.println("[Peregrine] couldn't reload " + path + " in place: " + t);
+                    System.err.println("[DART Client] couldn't reload " + path + " in place: " + t);
                 }
                 textures.release(loc);
             }

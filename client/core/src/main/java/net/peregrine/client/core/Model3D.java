@@ -6,7 +6,7 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * A player drawn in 3D from their skin (and Peregrine cape): the boxes of a Minecraft player,
+ * A player drawn in 3D from their skin (and DART Client cape): the boxes of a Minecraft player,
  * turned and tilted, each face drawn as a textured parallelogram, farthest first. Seen
  * straight on (no perspective), which is how Minecraft draws players in menus too.
  *

@@ -499,7 +499,7 @@ def migrate(inst) -> bool:
             off.append(slug)
     inst.update(perf_files=tracked, perf_skip=skip, perf_off=sorted(set(off)), perf_checked=0,
                 extra_files=extra, extra_skip=extra_skip, extra_off=extra_off, perf_set=SET_VERSION)
-    print(f"[peregrine] performance mods updated to the new set for {data.get('name', 'an instance')}"
+    print(f"[DART Client] performance mods updated to the new set for {data.get('name', 'an instance')}"
           f" (took out: {', '.join(k for k in gone if not k.startswith('dep:')) or 'nothing'})")
     return True
 
@@ -535,7 +535,7 @@ def sync(inst, progress=None, force: bool = False) -> dict:
             inst.update(perf_auto=auto, perf_auto_tags=tags, perf_auto_device=device_key, perf_auto_mc=mc,
                         perf_auto_checked=time.time())
         except Exception as e:  # discovery must never prevent a stable performance set from starting
-            print(f"[peregrine] couldn't discover hardware-specific mods: {e}")
+            print(f"[DART Client] couldn't discover hardware-specific mods: {e}")
             auto = saved if same_profile else []
     else:
         auto = saved
@@ -624,7 +624,7 @@ def sync_set(inst, slugs, prefix: str, on: bool, progress=None, force: bool = Fa
         try:
             main, added = _fetch_with_deps(slug, mc, mods, have, set(tracked.values()), progress)
         except Exception as e:
-            print(f"[peregrine] {slug} not installed: {e}")
+            print(f"[DART Client] {slug} not installed: {e}")
             continue
         for mid, fn in added:
             if fn != main and mid != "fabric-api":  # Fabric API belongs to the in-game menu too
@@ -646,7 +646,7 @@ def sync_set(inst, slugs, prefix: str, on: bool, progress=None, force: bool = Fa
             break
         for key, fn in list(tracked.items()):
             if fn in bad:
-                print(f"[peregrine] not using {fn}: {bad[fn]}")
+                print(f"[DART Client] not using {fn}: {bad[fn]}")
                 if fn not in shared:
                     # missing_ok: one file can be tracked twice (Sodium as a mod and as Iris's library)
                     (mods / fn).unlink(missing_ok=True)
@@ -680,7 +680,7 @@ def _park_stranded(mods: Path, tracked: set) -> list:
             try:
                 (mods / fn).rename(mods / (fn + ".disabled"))
                 parked.append(fn)
-                print(f"[peregrine] put aside {fn}: {why}")
+                print(f"[DART Client] put aside {fn}: {why}")
             except OSError:
                 pass
     return parked

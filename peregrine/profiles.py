@@ -1,4 +1,4 @@
-"""Peregrine profiles: share your setup under your Minecraft name, and grab a friend's.
+"""DART Client profiles: share your setup under your Minecraft name, and grab a friend's.
 
 A profile lists the mods, resource packs and shaders you added from Modrinth (by Modrinth
 id, so friends download them from Modrinth themselves, matched to their own Minecraft
@@ -48,7 +48,7 @@ def _sha1(path: Path) -> str:
 
 
 def _ours(inst) -> set:
-    """Files Peregrine adds by itself (performance mods, extras, the in-game mod): every
+    """Files DART Client adds by itself (performance mods, extras, the in-game mod): every
     instance gets those anyway, so they aren't part of anyone's profile."""
     names = set((inst.data.get("perf_files") or {}).values()) | set((inst.data.get("extra_files") or {}).values())
     return names
@@ -61,7 +61,7 @@ def _content(inst, folder: str) -> list:
     skip = _ours(inst)
     out = []
     for p in sorted(d.iterdir()):
-        if p.is_file() and p.suffix in (".jar", ".zip") and p.name not in skip \
+        if p.is_file() and p.suffix in (".jar", ".zip") and p.name not in skip\
                 and not p.name.startswith(client_mod.PREFIX):
             out.append(p)
     return out
@@ -219,7 +219,7 @@ def chosen_cape() -> str:
 
 
 def announce(account: dict, force: bool = False) -> str:
-    """Tells the service this account plays with Peregrine (and its cape), so other Peregrine
+    """Tells the service this account plays with DART Client (and its cape), so other DART Client
     players see the falcon by its name. Only now and then: when the cape changed, or about
     once a day. Returns what happened, for the log."""
     from . import config

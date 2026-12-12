@@ -247,7 +247,7 @@ public final class HandGlow {
 
     private static void fail(Throwable e) {
         broken = true;
-        System.err.println("[Peregrine] hand glow turned off: " + e);
+        System.err.println("[DART Client] hand glow turned off: " + e);
     }
 
     private static void attach(int tex) {

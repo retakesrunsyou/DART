@@ -5,7 +5,7 @@ import net.peregrine.client.core.settings.BoolSetting;
 import net.peregrine.client.core.settings.ChoiceSetting;
 import net.peregrine.client.core.settings.SliderSetting;
 
-/** Peregrine's main menu (drawn by TitleMenu): on or off, its background, and your player on it. */
+/** DART Client's main menu (drawn by TitleMenu): on or off, its background, and your player on it. */
 public final class MainMenu extends Module {
 
     public static final String[] BACKGROUNDS = {"Minecraft panorama", "Dusk", "Aurora", "Night sky", "Your picture"};

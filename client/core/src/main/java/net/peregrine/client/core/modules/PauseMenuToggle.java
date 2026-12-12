@@ -5,7 +5,7 @@ import net.peregrine.client.core.settings.ActionSetting;
 import net.peregrine.client.core.settings.BoolSetting;
 import net.peregrine.client.core.settings.TextSetting;
 
-/** On/off switch for Peregrine's pause menu; the menu itself is PauseMenu. Drag its buttons to rearrange them. */
+/** On/off switch for DART Client's pause menu; the menu itself is PauseMenu. Drag its buttons to rearrange them. */
 public final class PauseMenuToggle extends Module {
 
     public static final String DEFAULT_ORDER = "resume,modules,options,locker,more,leave";

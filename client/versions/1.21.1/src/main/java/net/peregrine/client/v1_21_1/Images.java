@@ -39,7 +39,7 @@ final class Images {
             Minecraft.getInstance().getTextureManager().register((net.minecraft.resources.ResourceLocation) id, (net.minecraft.client.renderer.texture.AbstractTexture) tex);
             return id.toString();
         } catch (Throwable t) {
-            System.err.println("[Peregrine] couldn't load " + png.getFileName() + ": " + t);
+            System.err.println("[DART Client] couldn't load " + png.getFileName() + ": " + t);
             return null;
         }
     }

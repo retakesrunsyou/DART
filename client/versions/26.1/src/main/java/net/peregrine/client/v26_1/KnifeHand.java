@@ -23,7 +23,7 @@ import net.peregrine.client.core.knife.KnifeView;
 import net.peregrine.client.core.knife.Out;
 
 /**
- * Knives in first person: when you hold a sword and Knives is on, Peregrine draws your arm and
+ * Knives in first person: when you hold a sword and Knives is on, DART Client draws your arm and
  * knife itself (from {@link KnifeView}) instead of Minecraft's hand. If drawing ever fails it
  * turns itself off for the session and Minecraft's own hand comes back.
  */
@@ -68,7 +68,7 @@ public final class KnifeHand {
         } catch (Throwable e) {
             broken = true;
             kv.hidden();
-            System.err.println("[Peregrine] knives turned off: " + e);
+            System.err.println("[DART Client] knives turned off: " + e);
             return false;
         }
     }

@@ -1,7 +1,7 @@
-"""Adds Peregrine Client (the Right Shift in-game menu) to Fabric instances.
+"""Adds DART Client (the Right Shift in-game menu) to Fabric instances.
 
 The mod is built per Minecraft version and attached to the GitHub release as
-peregrine-client-<version>.jar. If there's no build for an instance's version
+dart-client-<version>.jar. If there's no build for an instance's version
 yet, nothing happens and the game launches as normal.
 """
 
@@ -9,7 +9,8 @@ from pathlib import Path
 
 from . import UPDATE_REPO, VERSION, modrinth, net, paths
 
-PREFIX = "peregrine-client-"
+PREFIX = "dart-client-"
+LEGACY_PREFIX = "peregrine-client-"
 
 
 def _version_tuple(v: str) -> tuple:
@@ -37,7 +38,9 @@ def _release_assets(max_age: float = 3600) -> dict:
 
 
 def _installed(mods: Path) -> list:
-    return [f for f in mods.glob(PREFIX + "*.jar*")] if mods.is_dir() else []
+    if not mods.is_dir():
+        return []
+    return [f for prefix in (PREFIX, LEGACY_PREFIX) for f in mods.glob(prefix + "*.jar*")]
 
 
 def _has_fabric_api(mods: Path) -> bool:
@@ -54,9 +57,21 @@ def _sync_direct(mods: Path, name: str, progress, inst, why: Exception) -> str:
         return "kept (release lookup failed)"
     if not UPDATE_REPO:
         raise why
-    url = f"https://github.com/{UPDATE_REPO}/releases/latest/download/{name}"
+    names = (name, name.replace(PREFIX, LEGACY_PREFIX, 1))
     try:
-        net.fetch_all([net.Download(url, dest)], "DART Client", progress)
+        last_error = None
+        for candidate in names:
+            try:
+                net.fetch_all([net.Download(
+                    f"https://github.com/{UPDATE_REPO}/releases/latest/download/{candidate}",
+                    mods / candidate,
+                )], "DART Client", progress)
+                dest = mods / candidate
+                break
+            except Exception as error:
+                last_error = error
+        else:
+            raise last_error or why
     except Exception:
         raise why from None
     for f in _installed(mods):
@@ -81,11 +96,13 @@ def sync(inst, enabled: bool, progress=None) -> str:
 
     name = f"{PREFIX}{inst.data['mc_version']}.jar"
     try:
-        asset = _release_assets().get(name)
+        assets = _release_assets()
+        asset = assets.get(name) or assets.get(f"{LEGACY_PREFIX}{inst.data['mc_version']}.jar")
         if not asset:
             # Maybe a release came out since we last looked (its files are attached a few
             # minutes after publishing), so check again instead of waiting an hour.
-            asset = _release_assets(max_age=60).get(name)
+            assets = _release_assets(max_age=60)
+            asset = assets.get(name) or assets.get(f"{LEGACY_PREFIX}{inst.data['mc_version']}.jar")
     except Exception as e:
         # GitHub's API allows 60 lookups an hour per network, and shared networks (schools,
         # VPNs) run out. The file itself is still at its plain download link, which has no

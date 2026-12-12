@@ -1,6 +1,6 @@
 """DART-Client-Setup.exe: the Windows installer.
 
-Built by the "Build apps" workflow as one file, with the launcher (dist/Peregrine, zipped)
+Built by the "Build apps" workflow as one file, with the launcher (dist/DART Client, zipped)
 inside it as payload.zip. Understands the switches the old installer did, so updates from
 older launchers keep working:
 

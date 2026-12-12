@@ -20,7 +20,7 @@ import net.peregrine.client.core.settings.SliderSetting;
 /**
  * Custom sky: replaces the night sky with one of DART Client's skies, and Minecraft's square sun
  * and moon with real-looking ones. The pictures are
- * loaded straight from Peregrine's own files (copied once to Peregrine's folder), not through
+ * loaded straight from DART Client's own files (copied once to DART Client's folder), not through
  * Minecraft's resources, so no resource pack can replace or break them.
  */
 public final class CustomSky extends Module {
@@ -128,7 +128,7 @@ public final class CustomSky extends Module {
                     SkyArt.paint(art, dir, FACE);
                 } catch (Throwable e) {
                     failed.add(art);
-                    System.err.println("[Peregrine] couldn't paint the sky: " + e);
+                    System.err.println("[DART Client] couldn't paint the sky: " + e);
                 } finally {
                     painting.remove(art);
                 }
@@ -140,7 +140,7 @@ public final class CustomSky extends Module {
         return null;
     }
 
-    /** A sky picture as a texture, loaded from Peregrine's own files (never a resource pack's). */
+    /** A sky picture as a texture, loaded from DART Client's own files (never a resource pack's). */
     private String load(Platform p, String name) {
         if (loaded.containsKey(name)) {
             return loaded.get(name);

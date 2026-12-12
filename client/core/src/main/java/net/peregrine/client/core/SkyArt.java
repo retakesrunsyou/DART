@@ -12,7 +12,7 @@ import java.util.zip.Deflater;
  * DART Client's painted skies. Each one is a whole sky round the camera, painted by this code
  * (nothing from anywhere else) onto the six faces of a cube, so it joins up with no seams.
  * They're painted once, in the background, the first time a sky is chosen, and kept in
- * Peregrine's folder after that: the mod itself carries no big pictures.
+ * DART Client's folder after that: the mod itself carries no big pictures.
  *
  * Directions are the game's: x east, y up, z south. The sunset glow sits in the west, where
  * Minecraft's sun goes down.

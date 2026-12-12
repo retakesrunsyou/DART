@@ -76,7 +76,7 @@ public final class ClipCapture {
             fence[slot] = GL32.glFenceSync(GL32.GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
         } catch (Throwable e) {
             broken = true;
-            System.err.println("[Peregrine] clip recording stopped: " + e);
+            System.err.println("[DART Client] clip recording stopped: " + e);
         }
     }
 

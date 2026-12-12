@@ -1,14 +1,14 @@
 """Installing and uninstalling the Windows app: files, shortcuts and the Apps & features entry.
 
-Used by Peregrine's own installer (packaging/setup_app.py) and by the launcher's
+Used by DART Client's own installer (packaging/setup_app.py) and by the launcher's
 "--uninstall" (what Windows' Apps & features runs). Everything goes in the user's own
 folders, so no administrator rights are needed:
 
-- the program:  %LOCALAPPDATA%\\Programs\\Peregrine
+- the program:  %LOCALAPPDATA%\\Programs\\DART Client
 - shortcuts:    Start menu, optionally the desktop and Windows start-up
-- Apps & features: HKCU\\...\\Uninstall\\Peregrine
+- Apps & features: HKCU\\...\\Uninstall\\DART Client
 
-Games, worlds and settings live elsewhere (%LOCALAPPDATA%\\Peregrine, %APPDATA%\\Peregrine)
+Games, worlds and settings live elsewhere (%LOCALAPPDATA%\\DART Client, %APPDATA%\\DART Client)
 and are only removed when the player asks for that while uninstalling.
 """
 
@@ -22,10 +22,12 @@ import zipfile
 from pathlib import Path
 
 APP_NAME = "DART Client Launcher"
-OLD_APP_NAME = "Peregrine Launcher"
-EXE = "Peregrine.exe"
-AUMID = "Peregrine.Launcher"
-UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Peregrine"
+LEGACY_APP_NAMES = ("Peregrine Launcher", "Light Client Launcher")
+EXE = "DARTClient.exe"
+LEGACY_EXE = "Peregrine.exe"
+AUMID = "DARTClient.Launcher"
+UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\DART Client"
+LEGACY_UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Peregrine"
 # What the earlier (Inno Setup) installer registered: replaced on the first install of this one
 OLD_INNO_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{6E3A2C41-9B8F-4C56-A7D2-5F1B0E9C8A31}_is1"
 CREATE_NO_WINDOW = 0x08000000
@@ -38,6 +40,10 @@ def _env(name, fallback):
 
 
 def default_dir() -> Path:
+    return _env("LOCALAPPDATA", "AppData/Local") / "Programs" / "DART Client"
+
+
+def legacy_dir() -> Path:
     return _env("LOCALAPPDATA", "AppData/Local") / "Programs" / "Peregrine"
 
 
@@ -68,7 +74,9 @@ def shortcut_paths() -> dict:
 
 
 def user_data_dirs() -> list:
-    return [_env("LOCALAPPDATA", "AppData/Local") / "Peregrine", _env("APPDATA", "AppData/Roaming") / "Peregrine"]
+    local = _env("LOCALAPPDATA", "AppData/Local")
+    roaming = _env("APPDATA", "AppData/Roaming")
+    return [local / "DART Client", roaming / "DART Client", local / "Peregrine", roaming / "Peregrine"]
 
 
 # ---------------------------------------------------------------------- what's installed
@@ -79,23 +87,31 @@ def installed() -> dict:
         import winreg
     except ImportError:
         return {}
-    for key in (UNINSTALL_KEY, OLD_INNO_KEY):
+    for key in (UNINSTALL_KEY, LEGACY_UNINSTALL_KEY, OLD_INNO_KEY):
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as k:
                 loc = winreg.QueryValueEx(k, "InstallLocation")[0]
                 ver = winreg.QueryValueEx(k, "DisplayVersion")[0]
-                if loc and (Path(loc) / EXE).is_file():
-                    return {"dir": Path(loc.rstrip("\\/")), "version": ver}
+                if loc:
+                    folder = Path(loc.rstrip("\\/"))
+                    if (folder / EXE).is_file():
+                        return {"dir": folder, "version": ver}
+                    if (folder / LEGACY_EXE).is_file():
+                        return {"dir": default_dir(), "version": ver, "legacy_dir": folder}
         except OSError:
             continue
     d = default_dir()
-    return {"dir": d, "version": ""} if (d / EXE).is_file() else {}
+    if (d / EXE).is_file():
+        return {"dir": d, "version": ""}
+    old = legacy_dir()
+    return {"dir": d, "version": "", "legacy_dir": old} if (old / LEGACY_EXE).is_file() else {}
 
 
 # ---------------------------------------------------------------------- closing a running copy
 
-def _exe_free(path: Path) -> bool:
+def _exe_free(path: Path, exe_name: str = EXE) -> bool:
     """True when nothing is running from this exe (Windows won't open a running exe for writing)."""
+    path = path / exe_name
     if not path.exists():
         return True
     try:
@@ -105,19 +121,19 @@ def _exe_free(path: Path) -> bool:
         return False
 
 
-def close_running(app_dir: Path, wait: float = 20.0, log=print) -> None:
-    """Wait for a running Peregrine (from this folder) to close, then make it close."""
-    exe = app_dir / EXE
+def close_running(app_dir: Path, wait: float = 20.0, log=print, exe_name: str = EXE) -> None:
+    """Wait for a running DART Client (from this folder) to close, then make it close."""
+    exe = app_dir / exe_name
     end = time.time() + wait
     while time.time() < end:
-        if _exe_free(exe):
+        if _exe_free(app_dir, exe_name):
             return
         time.sleep(0.4)
     log("DART Client is still open: closing it")
     if sys.platform == "win32":
         _powershell(f"Get-Process | Where-Object {{ $_.Path -eq {_ps_quote(exe)} }} | Stop-Process -Force")
         for _ in range(25):
-            if _exe_free(exe):
+            if _exe_free(app_dir, exe_name):
                 return
             time.sleep(0.2)
 
@@ -131,12 +147,15 @@ def install(payload: Path, app_dir: Path, version: str, desktop_icon=True, start
     app_dir = Path(app_dir)
     progress(0, 1, "Getting ready")
     app_dir.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix=".light-stage-", dir=app_dir) as stage:
+    previous = installed().get("legacy_dir")
+    with tempfile.TemporaryDirectory(prefix=".dart-stage-", dir=app_dir) as stage:
         staged = Path(stage)
         total = _extract_payload(payload, staged, progress)
         if (app_dir / "_internal").exists() and not (app_dir / EXE).is_file():
             raise RuntimeError("Choose another installation folder: _internal is already in use.")
         close_running(app_dir, log=log)
+        if previous and Path(previous) != app_dir:
+            close_running(Path(previous), log=log, exe_name=LEGACY_EXE)
         _activate_payload(staged, app_dir)
     progress(total, total, "Adding shortcuts")
     _remove_old_installer(app_dir)
@@ -152,8 +171,22 @@ def install(payload: Path, app_dir: Path, version: str, desktop_icon=True, start
     else:
         _unlink(links["startup"])
     for link in links.values():
-        _unlink(link.with_name(f"{OLD_APP_NAME}.lnk"))
+        for old_name in LEGACY_APP_NAMES:
+            _unlink(link.with_name(f"{old_name}.lnk"))
     register(app_dir, version)
+    try:
+        import winreg
+        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, LEGACY_UNINSTALL_KEY)
+    except (ImportError, OSError):
+        pass
+    if previous and Path(previous) != app_dir:
+        old = Path(previous)
+        _unlink(old / LEGACY_EXE)
+        shutil.rmtree(old / "_internal", ignore_errors=True)
+        try:
+            old.rmdir()
+        except OSError:
+            pass
     progress(total, total, "Done")
 
 
@@ -184,7 +217,7 @@ def _extract_payload(payload, stage, progress):
 
 
 def _activate_payload(stage, target):
-    backup = Path(tempfile.mkdtemp(prefix=".light-backup-", dir=target))
+    backup = Path(tempfile.mkdtemp(prefix=".dart-backup-", dir=target))
     old, new = [], []
     try:
         for name in (EXE, "_internal"):
@@ -256,7 +289,7 @@ def register(app_dir: Path, version: str):
 # one taskbar button. Made by a little C# snippet run through PowerShell (no extra files).
 _LNK_CS = r'''
 using System; using System.Runtime.InteropServices; using System.Runtime.InteropServices.ComTypes;
-public static class PeregrineLnk {
+public static class DartClientLnk {
   [ComImport, Guid("000214F9-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
   interface IShellLinkW {
     void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder f, int c, IntPtr d, int fl);
@@ -317,7 +350,7 @@ def make_shortcut(lnk: Path, exe: Path, args: str = "", log=print) -> None:
     lnk.parent.mkdir(parents=True, exist_ok=True)
     q = _ps_quote
     script = (f"$ErrorActionPreference='Stop'; Add-Type -TypeDefinition {q(_LNK_CS)}; "
-              f"[PeregrineLnk]::Make({q(lnk)}, {q(exe)}, {q(args)}, {q(exe.parent)}, {q(exe)}, {q(AUMID)})")
+              f"[DartClientLnk]::Make({q(lnk)}, {q(exe)}, {q(args)}, {q(exe.parent)}, {q(exe)}, {q(AUMID)})")
     r = _powershell(script)
     if r.returncode == 0 and lnk.exists():
         return
@@ -362,11 +395,17 @@ def uninstall(app_dir: Path, remove_data: bool = False, log=print) -> None:
                     " | Stop-Process -Force")
     for p in shortcut_paths().values():
         _unlink(p)
-        _unlink(p.with_name(f"{OLD_APP_NAME}.lnk"))
+        for old_name in LEGACY_APP_NAMES:
+            _unlink(p.with_name(f"{old_name}.lnk"))
     _remove_old_installer(app_dir)
     try:
         import winreg
         winreg.DeleteKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY)
+    except (ImportError, OSError):
+        pass
+    try:
+        import winreg
+        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, LEGACY_UNINSTALL_KEY)
     except (ImportError, OSError):
         pass
     # Never recursively remove the chosen installation directory: it may contain

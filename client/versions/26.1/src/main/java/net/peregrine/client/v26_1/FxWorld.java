@@ -54,7 +54,7 @@ public final class FxWorld {
 
     private static void off(Throwable t) {
         broken = true;
-        System.err.println("[Peregrine] world effects turned off: " + t);
+        System.err.println("[DART Client] world effects turned off: " + t);
     }
 
     private static double lerp(double a, double b, double t) {

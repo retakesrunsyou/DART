@@ -4,7 +4,7 @@
 	"version": "${version}",
 	"name": "DART Client",
 	"description": "DART Client's in-game menu: press Right Shift for HUD, zoom, toggle sprint and more.",
-	"authors": ["Peregrine"],
+	"authors": ["DART Client"],
 	"contact": {
 		"homepage": "https://github.com/retakesrunsyou/DART",
 		"sources": "https://github.com/retakesrunsyou/DART"

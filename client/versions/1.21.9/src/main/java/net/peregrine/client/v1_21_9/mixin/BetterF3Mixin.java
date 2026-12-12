@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import net.minecraft.client.gui.components.DebugScreenOverlay;
 
-/** Better F3: Minecraft's own debug text is replaced by Peregrine's panels. */
+/** Better F3: Minecraft's own debug text is replaced by DART Client's panels. */
 @Mixin(DebugScreenOverlay.class)
 public abstract class BetterF3Mixin {
 

@@ -2,7 +2,7 @@ package net.peregrine.client.core;
 
 /**
  * Auto reconnect: when a server drops you (kicked for being idle, a restart, lost connection,
- * a failed join), Peregrine joins it again by itself: after a few seconds, then waiting twice as
+ * a failed join), DART Client joins it again by itself: after a few seconds, then waiting twice as
  * long each try (up to 5 minutes between tries) until you're back in. Never after a ban, or when
  * you logged in somewhere else, and never if you left yourself.
  */

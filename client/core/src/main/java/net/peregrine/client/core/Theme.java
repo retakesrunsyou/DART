@@ -1,6 +1,6 @@
 package net.peregrine.client.core;
 
-/** Peregrine's colors, matching the launcher's Dusk theme. 0xAARRGGBB. */
+/** DART Client's colors, matching the launcher's Dusk theme. 0xAARRGGBB. */
 public final class Theme {
 
     public static final int AMBER = 0xFFE8A33D;

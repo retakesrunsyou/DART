@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Custom crosshair: draws Peregrine's in place of Minecraft's when it's switched on. */
+/** Custom crosshair: draws DART Client's in place of Minecraft's when it's switched on. */
 @Mixin(Gui.class)
 public abstract class CrosshairMixin {
 

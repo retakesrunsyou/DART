@@ -318,7 +318,7 @@ public final class Recorder {
             int logged = 0;
             while ((line = r.readLine()) != null) {
                 if (logged++ < 30) {   // into the game log, so problems can be found
-                    System.out.println("[Peregrine] clips (ffmpeg): " + line);
+                    System.out.println("[DART Client] clips (ffmpeg): " + line);
                 }
                 errorLines.add(line);
                 if (errorLines.size() > 20) {

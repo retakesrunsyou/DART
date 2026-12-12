@@ -1,4 +1,4 @@
-"""Settings saved in ~/.config/peregrine/config.json."""
+"""Launcher settings saved in the DART Client configuration folder."""
 
 import json
 import os
@@ -11,7 +11,7 @@ DEFAULTS = {
     "max_memory_mb": 5120,
     "min_memory_mb": 1024,
     "use_gamemode": True,
-    "java_path": "",          # empty = let Peregrine pick (Mojang runtime, then system java)
+    "java_path": "",          # empty = let DART Client pick (Mojang runtime, then system java)
     "extra_jvm_args": "",
     "show_snapshots": False,
     # Appearance
@@ -31,7 +31,7 @@ DEFAULTS = {
     "fullscreen": False,
     # Launcher behavior
     "on_launch": "tray",      # keep, minimize, tray (hide to the system tray until the game closes)
-    "close_to_tray": True,    # closing the window keeps Peregrine in the system tray
+    "close_to_tray": True,    # closing the window keeps DART Client in the system tray
     "open_console": False,
     "check_updates": True,
     # Performance
@@ -46,14 +46,14 @@ DEFAULTS = {
     "game_priority": True,    # Windows: the game gets the CPU before background apps
     # Extras
     "discord": True,          # show what you're playing on Discord
-    "show_badge": True,       # other Peregrine players see the falcon by your name and your cape
+    "show_badge": True,       # other DART Client players see the falcon by your name and your cape
     "badge_sent": {},         # account id -> {"cape", "at"}: when it was last told to the service
     "ingame_menu": True,
     # Calls with friends
     "call_mic": "",           # microphone id ("" = the system's default)
     "call_noise": True,       # noise suppression on your microphone
     "call_ring": True,        # ring out loud for incoming calls
-    "share_game_settings": True,  # FOV, keys, sound... follow you to every instance      # install Peregrine Client (Right Shift menu) in Fabric instances
+    "share_game_settings": True,  # FOV, keys, sound... follow you to every instance      # install DART Client (Right Shift menu) in Fabric instances
 }
 
 

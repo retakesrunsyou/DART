@@ -109,7 +109,7 @@ public final class HdPass {
             GlStateManager._depthMask(true);
         } catch (Throwable e) {
             broken = true;
-            System.err.println("[Peregrine] HD look turned off: " + e);
+            System.err.println("[DART Client] HD look turned off: " + e);
         }
     }
 
@@ -126,7 +126,7 @@ public final class HdPass {
             net.peregrine.client.core.fx.HandGlow.run(((GlTexture) t.getColorTexture()).glId(), ((GlTexture) t.getDepthTexture()).glId(),
                     t.width, t.height);
         } catch (Throwable e) {
-            System.err.println("[Peregrine] hand glow: " + e);
+            System.err.println("[DART Client] hand glow: " + e);
         }
     }
 

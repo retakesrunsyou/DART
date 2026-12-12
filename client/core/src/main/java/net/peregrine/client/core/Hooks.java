@@ -107,7 +107,7 @@ public final class Hooks {
     // ---- Name tag
     public static volatile boolean ownNameTag;
     public static volatile boolean nameLogo;
-    /** The Peregrine logo, as a character from the mod's font (assets/minecraft/font/default.json). */
+    /** The DART Client logo, as a character from the mod's font (assets/minecraft/font/default.json). */
     public static final String LOGO = "\uE100";
     /** The falcon in high resolution, for drawing it big (the main menu). */
     public static final String BIG_LOGO = "\uE105";
@@ -173,7 +173,7 @@ public final class Hooks {
     public static volatile int oreRange = 12;
     public static volatile int oreHits;
     public static volatile int outlineHits;
-    /** True while Peregrine draws ore outlines through Minecraft's own outline code (keep their colors). */
+    /** True while DART Client draws ore outlines through Minecraft's own outline code (keep their colors). */
     public static volatile boolean drawingOres;
 
     /** Ore outline: which ores, their colors, and how thick (1 = normal, 1.21.11 and newer). */
@@ -612,7 +612,7 @@ public final class Hooks {
         return net.peregrine.client.core.modules.McTiers.overhead();
     }
 
-    // ---- Cosmetics: Peregrine capes and badges
+    // ---- Cosmetics: DART Client capes and badges
 
     public static int capeHits, badgeHits, clockHits, equipHits;
 

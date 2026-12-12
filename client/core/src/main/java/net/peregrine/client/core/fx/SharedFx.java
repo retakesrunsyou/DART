@@ -12,7 +12,7 @@ import net.peregrine.client.core.modules.Trail;
 
 /**
  * Halos and trails other DART Client players see on you, and you on them. Your halo and trail
- * (style and colour, nothing else) go to the Peregrine service along with your cape, as a short
+ * (style and colour, nothing else) go to the DART Client service along with your cape, as a short
  * code like "h0ffe08a;t01r"; other players' codes come back when the game asks about the players
  * it can see, and their halos and trails are drawn on them here.
  */

@@ -177,7 +177,7 @@ def text_of(component) -> str:
         if isinstance(c, list):
             return "".join(walk(x) for x in c)
         if isinstance(c, dict):
-            return walk(c.get("text", "")) + walk(c.get("translate", "") if "text" not in c else "") \
+            return walk(c.get("text", "")) + walk(c.get("translate", "") if "text" not in c else "")\
                 + "".join(walk(x) for x in c.get("extra", []))
         return ""
     raw = walk(component)
@@ -361,7 +361,7 @@ def recent_servers(instances) -> list:
     [{address, name, icon, last_played, inst}].
 
     Minecraft's log only keeps the last thing you played, so what it says is
-    added to Peregrine's own history each time."""
+    added to DART Client's own history each time."""
     by_folder = {str(Path(inst.folder)): inst for inst in instances}
     try:
         history = json.loads(_history_file().read_text())

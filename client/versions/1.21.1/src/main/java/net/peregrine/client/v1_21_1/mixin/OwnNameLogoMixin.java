@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import com.llamalad7.mixinextras.sugar.Local;
 
-/** Your name tag: the Peregrine logo, a divider, then your name. */
+/** Your name tag: the DART Client logo, a divider, then your name. */
 @Mixin(EntityRenderer.class)
 public abstract class OwnNameLogoMixin {
 

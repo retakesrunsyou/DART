@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # Installs or updates DART Client Launcher for the current user: a private Python
-# environment, a `peregrine` command, and an app menu entry.
+# environment, a `dart-client` command, and an app menu entry.
 # Run it again any time; your instances, worlds and settings are kept.
 set -euo pipefail
 
 SRC="$(cd "$(dirname "$0")" && pwd)"
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
-APP="$DATA/peregrine/app"
+CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
+APP="$DATA/dart-client/app"
+LEGACY_APP="$DATA/peregrine/app"
 BIN="$HOME/.local/bin"
 APPS="$DATA/applications"
 ICONS="$DATA/icons/hicolor/scalable/apps"
@@ -23,6 +25,7 @@ version_of() {
 }
 NEW="$(version_of "$SRC")"
 OLD="$(version_of "$APP")"
+if [ -z "$OLD" ]; then OLD="$(version_of "$LEGACY_APP")"; fi
 
 # ---- check system packages (Ubuntu / Mint / Debian names)
 command -v python3 >/dev/null || fail "Python 3 isn't installed. Run: sudo apt install python3"
@@ -76,16 +79,16 @@ echo "Installing dependencies (first time takes a minute)…"
   || fail "the Qt libraries didn't load. Try: sudo apt install libxcb-cursor0 libegl1"
 
 # ---- launcher command + menu entry
-cat > "$BIN/peregrine" <<EOF
+cat > "$BIN/dart-client" <<EOF
 #!/usr/bin/env bash
 cd "$APP" && exec "$APP/venv/bin/python" -m peregrine "\$@"
 EOF
-chmod +x "$BIN/peregrine"
-ln -sf "$BIN/peregrine" "$BIN/dart-client"   # the new name runs it too
+chmod +x "$BIN/dart-client"
+ln -sf "$BIN/dart-client" "$BIN/peregrine"   # keep the old command working for existing shortcuts
 
 # App icon: the SVG plus PNG sizes, since some docks and taskbars only use PNGs.
-cp "$SRC/peregrine.svg" "$ICONS/peregrine.svg"
-QT_QPA_PLATFORM=offscreen "$APP/venv/bin/python" - "$DATA/icons/hicolor" "$SRC/peregrine.svg" <<'PY' || true
+cp "$SRC/dart-client.svg" "$ICONS/dart-client.svg"
+QT_QPA_PLATFORM=offscreen "$APP/venv/bin/python" - "$DATA/icons/hicolor" "$SRC/dart-client.svg" <<'PY' || true
 import sys
 from pathlib import Path
 from PySide6.QtCore import Qt
@@ -102,18 +105,18 @@ for size in (16, 24, 32, 48, 64, 128, 256, 512):
     p.end()
     out = root / f"{size}x{size}" / "apps"
     out.mkdir(parents=True, exist_ok=True)
-    img.save(str(out / "peregrine.png"))
+    img.save(str(out / "dart-client.png"))
 PY
 
-cat > "$APPS/peregrine.desktop" <<EOF
+cat > "$APPS/dart-client.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=DART Client Launcher
 GenericName=Minecraft Launcher
 Comment=Launch and speed up Minecraft: Java Edition
-Exec="$BIN/peregrine"
-Icon=peregrine
-StartupWMClass=peregrine
+Exec="$BIN/dart-client"
+Icon=dart-client
+StartupWMClass=dartclient
 StartupNotify=true
 Categories=Game;
 Keywords=minecraft;launcher;mods;fabric;
@@ -122,10 +125,17 @@ EOF
 # A shortcut on the desktop too, so DART Client is always one double-click away.
 DESKTOP_DIR="$(command -v xdg-user-dir >/dev/null && xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")"
 if [ -d "$DESKTOP_DIR" ] && [ "$DESKTOP_DIR" != "$HOME" ]; then
-  cp "$APPS/peregrine.desktop" "$DESKTOP_DIR/peregrine.desktop"
-  chmod +x "$DESKTOP_DIR/peregrine.desktop"
-  command -v gio >/dev/null && gio set "$DESKTOP_DIR/peregrine.desktop" metadata::trusted true 2>/dev/null || true
+  cp "$APPS/dart-client.desktop" "$DESKTOP_DIR/DART Client.desktop"
+  chmod +x "$DESKTOP_DIR/DART Client.desktop"
+  command -v gio >/dev/null && gio set "$DESKTOP_DIR/DART Client.desktop" metadata::trusted true 2>/dev/null || true
 fi
+rm -f "$APPS/peregrine.desktop"
+if [ -f "$CONFIG/autostart/peregrine.desktop" ]; then
+  mkdir -p "$CONFIG/autostart"
+  cp "$APPS/dart-client.desktop" "$CONFIG/autostart/dart-client.desktop"
+  rm -f "$CONFIG/autostart/peregrine.desktop"
+fi
+if [ -d "$DESKTOP_DIR" ] && [ "$DESKTOP_DIR" != "$HOME" ]; then rm -f "$DESKTOP_DIR/peregrine.desktop"; fi
 command -v update-desktop-database >/dev/null && update-desktop-database "$APPS" 2>/dev/null || true
 command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -q -t "$DATA/icons/hicolor" 2>/dev/null || true
 

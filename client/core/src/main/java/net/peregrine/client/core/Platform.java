@@ -105,7 +105,7 @@ public interface Platform {
         return null;
     }
 
-    /** Plays one of Peregrine's interface sounds (e.g. "peregrine-client:click.letter.down"). */
+    /** Plays one of DART Client's interface sounds (e.g. "peregrine-client:click.letter.down"). */
     default void playUiSound(String id, float volume, float pitch) {
     }
 
@@ -198,7 +198,7 @@ public interface Platform {
     /** Turns an option on, or back to Minecraft's default when off. */
     void setOption(Option option, boolean on);
 
-    /** Writes Minecraft's options to options.txt now, so a setting Peregrine changed back stays changed. */
+    /** Writes Minecraft's options to options.txt now, so a setting DART Client changed back stays changed. */
     default void saveOptions() {
     }
 

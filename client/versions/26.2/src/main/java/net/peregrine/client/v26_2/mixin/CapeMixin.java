@@ -11,7 +11,7 @@ import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.world.entity.player.PlayerSkin;
 import net.peregrine.client.v26_2.Capes;
 
-/** Peregrine capes: your chosen cape, and the capes of players on the Peregrine cosmetics list. */
+/** DART Client capes: your chosen cape, and the capes of players on the DART Client cosmetics list. */
 @Mixin(AbstractClientPlayer.class)
 public abstract class CapeMixin {
 

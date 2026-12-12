@@ -2,7 +2,7 @@ package net.peregrine.client.core.knife;
 
 /**
  * How polished metal catches the light: it mirrors its surroundings, so the colour seen depends
- * on where the surface faces. Peregrine uses a soft "studio" around the viewer (bright overhead,
+ * on where the surface faces. DART Client uses a soft "studio" around the viewer (bright overhead,
  * a light band at eye level, darker ground, two soft lamps) tinted by the sky so knives look
  * right by day and at night. Directions are in view space (x right, y up, -z ahead).
  */

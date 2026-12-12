@@ -74,10 +74,10 @@ public final class Encoders {
                 continue;
             }
             if (works(ffmpeg, c)) {
-                System.out.println("[Peregrine] clips: encoding with " + c.name);
+                System.out.println("[DART Client] clips: encoding with " + c.name);
                 return c;
             }
-            System.out.println("[Peregrine] clips: " + c.name + " doesn't work here");
+            System.out.println("[DART Client] clips: " + c.name + " doesn't work here");
         }
         return null;
     }
@@ -125,11 +125,11 @@ public final class Encoders {
             reader.join(1000);
             if (p.exitValue() != 0 && c.codec.equals("libx264")) {
                 // even the processor encoder failed: say why in the game log
-                System.out.println("[Peregrine] clips: ffmpeg test failed (" + ffmpeg + "): " + out.toString().trim());
+                System.out.println("[DART Client] clips: ffmpeg test failed (" + ffmpeg + "): " + out.toString().trim());
             }
             return p.exitValue() == 0;
         } catch (Exception e) {
-            System.out.println("[Peregrine] clips: couldn't run ffmpeg (" + ffmpeg + "): " + e.getMessage());
+            System.out.println("[DART Client] clips: couldn't run ffmpeg (" + ffmpeg + "): " + e.getMessage());
             return false;
         }
     }
@@ -177,7 +177,7 @@ public final class Encoders {
                 }
             }
         } catch (Exception e) {
-            System.out.println("[Peregrine] clips: couldn't list sound devices: " + e.getMessage());
+            System.out.println("[DART Client] clips: couldn't list sound devices: " + e.getMessage());
         }
         return out;
     }

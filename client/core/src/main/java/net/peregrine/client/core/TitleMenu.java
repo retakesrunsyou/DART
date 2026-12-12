@@ -1,14 +1,14 @@
 package net.peregrine.client.core;
 
 /**
- * Peregrine's main menu, shown instead of Minecraft's title screen: the logo, your
+ * DART Client's main menu, shown instead of Minecraft's title screen: the logo, your
  * name and head, a column of buttons with icons (the first in the accent color),
  * small Realms / Language / Accessibility buttons at the bottom, and a "Jump back
  * in" card for the last server you played. Version adapters draw the panorama (unless
  * drawsBackground() says a picture replaces it), then call render().
  *
  * On the right, your player (the adapter draws it at playerBox()) and the Locker button. The
- * Locker slides in over the menu: pick your Peregrine cape and the main menu's background,
+ * Locker slides in over the menu: pick your DART Client cape and the main menu's background,
  * and your player glides across to model them.
  */
 public final class TitleMenu {
@@ -453,7 +453,7 @@ public final class TitleMenu {
         return Math.max(14, Math.round(sw * 0.06f));
     }
 
-    /** The game window's title: "Peregrine Client 1.2.0 - Minecraft 1.21.1 - Singleplayer". */
+    /** The game window's title: "DART Client 1.2.0 - Minecraft 1.21.1 - Singleplayer". */
     public static String windowTitle(String vanilla) {
         String rest = vanilla == null ? "Minecraft" : vanilla.replaceFirst("^Minecraft\\*", "Minecraft");
         return BRAND + " " + CLIENT_VERSION + " - " + rest;
@@ -997,7 +997,7 @@ public final class TitleMenu {
         return null;
     }
 
-    /** Your own picture: client/backgrounds/custom.png in Peregrine's data folder (the launcher puts it there). */
+    /** Your own picture: client/backgrounds/custom.png in DART Client's data folder (the launcher puts it there). */
     public static java.nio.file.Path customBackgroundFile() {
         String data = System.getProperty("peregrine.data");
         java.nio.file.Path base = data != null && !data.isEmpty() ? java.nio.file.Paths.get(data, "client")
@@ -1334,7 +1334,7 @@ public final class TitleMenu {
         return null;
     }
 
-    /** Whether to replace Minecraft's title screen (the "Peregrine main menu" toggle). */
+    /** Whether to replace Minecraft's title screen (the "DART Client main menu" toggle). */
     public boolean enabled() {
         Module m = pc.module("main_menu");
         return m == null || m.enabled();

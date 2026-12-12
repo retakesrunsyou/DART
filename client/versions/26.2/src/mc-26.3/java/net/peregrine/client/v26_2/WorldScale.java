@@ -66,7 +66,7 @@ public final class WorldScale {
     private static void off(Throwable e) {
         active = false;
         broken = true;
-        System.err.println("[Peregrine] world resolution turned off: " + e);
+        System.err.println("[DART Client] world resolution turned off: " + e);
     }
 
     /** Iris shader packs draw the world their own way: leave them alone. */

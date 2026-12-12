@@ -18,7 +18,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 /**
- * Peregrine's schematics: load a build from the instance's schematics folder, place it in the
+ * DART Client's schematics: load a build from the instance's schematics folder, place it in the
  * world as an outline you build into, move it, turn it, mirror it, show one layer at a time,
  * and see what's missing or wrong (and what blocks you still need).
  */

@@ -506,7 +506,7 @@ final class GamePlatform implements Platform {
             testInv.setItem(3, new ItemStack(net.minecraft.world.item.Items.ENDER_PEARL, 16));
             mc().gameRenderer.displayItemActivation(new ItemStack(net.minecraft.world.item.Items.TOTEM_OF_UNDYING));
         } catch (Throwable t) {
-            System.err.println("[Peregrine] test scene: " + t);
+            System.err.println("[DART Client] test scene: " + t);
         }
     }
 
@@ -675,7 +675,7 @@ final class GamePlatform implements Platform {
                 }
                 tex.upload();
             } catch (Throwable t) {
-                System.err.println("[Peregrine] Couldn't change the hit color: " + t);
+                System.err.println("[DART Client] Couldn't change the hit color: " + t);
             }
         });
     }

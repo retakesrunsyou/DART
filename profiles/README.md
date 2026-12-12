@@ -1,6 +1,6 @@
-# Peregrine profiles service
+# DART Client profiles service
 
-A tiny free service that lets Peregrine players share their setup under their Minecraft name
+A tiny free service that lets DART Client players share their setup under their Minecraft name
 and look up each other's. It runs on Cloudflare Workers' free plan (100,000 requests a day),
 so once it's set up there's nothing to pay or look after.
 
@@ -13,11 +13,11 @@ Only what a player chooses to share, and only after they press **Share** in the 
 
 **Stop sharing** deletes it.
 
-It also powers **Peregrine badges and capes**: when you press Play, the launcher tells the
-service that your account plays with Peregrine and which cape you picked in game (only your
-account id, the cape and the day; forgotten 60 days after you last play). In game, Peregrine
-asks about the players you can see, so everyone using Peregrine sees the falcon by each
-other's names and each other's capes. Switch it off in Settings → "Show my Peregrine badge
+It also powers **DART Client badges and capes**: when you press Play, the launcher tells the
+service that your account plays with DART Client and which cape you picked in game (only your
+account id, the cape and the day; forgotten 60 days after you last play). In game, DART Client
+asks about the players you can see, so everyone using DART Client sees the falcon by each
+other's names and each other's capes. Switch it off in Settings → "Show my DART Client badge
 to others". Nobody can post as someone else: Minecraft gives every account a chat-signing
 key that Mojang signs for that account, and the launcher signs a one-time challenge with it.
 The service checks both signatures itself (it never has to ask Mojang, which blocks

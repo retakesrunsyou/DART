@@ -66,7 +66,7 @@ import net.peregrine.client.core.modules.ToggleSprint;
 import net.peregrine.client.core.modules.Zoom;
 
 /**
- * The heart of Peregrine Client. Version adapters create it once with their
+ * The heart of DART Client. Version adapters create it once with their
  * Platform, then forward ticks, HUD rendering, clicks and menu input to it.
  */
 public final class Peregrine {
@@ -335,7 +335,7 @@ public final class Peregrine {
         }
         if (!now.equals(announced)) {
             announced = now;
-            System.out.println("[Peregrine] Playing: " + now);
+            System.out.println("[DART Client] Playing: " + now);
         }
     }
 
@@ -633,7 +633,7 @@ public final class Peregrine {
         joinScreen.render(d, platform, accent(), sj != null && sj.enabled());
     }
 
-    /** While F3 is open: Peregrine's own debug panel, if Better F3 is on. Returns true if it drew. */
+    /** While F3 is open: DART Client's own debug panel, if Better F3 is on. Returns true if it drew. */
     public boolean renderDebug(Draw d) {
         Module m = module("better_f3");
         if (m == null || !m.enabled() || !platform.inWorld()) {

@@ -3,8 +3,8 @@
 A release is a GitHub release tagged like v1.2.0. Its files are built by the
 release workflow:
 - peregrine-launcher.zip: for installs made with install.sh (runs it again),
-- Peregrine-Setup.exe: the Windows app (the installer runs quietly over the old one),
-- Peregrine-x86_64.AppImage: the Linux app (the file is swapped for the new one).
+- DART-Client-Setup.exe: the Windows app (the installer runs quietly over the old one),
+- DART-Client-x86_64.AppImage: the Linux app (the file is swapped for the new one).
 User data is never touched.
 """
 
@@ -115,7 +115,7 @@ def apply(update: dict, progress=None) -> None:
     if installed_app_dir() is None:
         raise RuntimeError("This copy wasn't installed with install.sh, so it can't update itself. "
                            "Download the new version and run install.sh.")
-    work = Path(tempfile.mkdtemp(prefix="peregrine-update-"))
+    work = Path(tempfile.mkdtemp(prefix="dart-client-update-"))
     try:
         zip_path = work / ASSET_NAME
         _download(update, zip_path, progress)
@@ -140,7 +140,7 @@ def apply(update: dict, progress=None) -> None:
 
 def _apply_windows(update: dict, progress=None) -> None:
     """Download the new installer and start it quietly; it closes this app and opens the new one."""
-    work = Path(tempfile.mkdtemp(prefix="peregrine-update-"))
+    work = Path(tempfile.mkdtemp(prefix="dart-client-update-"))
     setup = work / WINDOWS_ASSET
     if progress:
         progress(0, 1, f"Downloading DART Client {update['version']}")
@@ -185,4 +185,7 @@ def restart() -> None:
         os.execve(args[0], args, env)
     if getattr(sys, "frozen", False):
         os.execv(sys.executable, [sys.executable])
+    launcher = Path.home() / ".local" / "bin" / "dart-client"
+    if launcher.is_file():
+        os.execv(str(launcher), [str(launcher)])
     os.execv(sys.executable, [sys.executable, "-m", "peregrine"])

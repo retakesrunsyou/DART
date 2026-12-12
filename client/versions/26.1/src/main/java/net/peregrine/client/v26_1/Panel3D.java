@@ -18,7 +18,7 @@ import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GL45;
 
 /**
- * 3D menu in 26.1. While Peregrine's menu or pause menu is open, the menu layer is drawn into
+ * 3D menu in 26.1. While DART Client's menu or pause menu is open, the menu layer is drawn into
  * a picture of its own instead of onto the screen, and that picture is then drawn onto the
  * frame as a panel in perspective: tilting toward the mouse (the mouse is traced through the
  * tilt, so it points at what it's over), or standing still in the world where it opened while
@@ -48,7 +48,7 @@ public final class Panel3D {
 
     // ------------------------------------------------------------------ when
 
-    /** A Peregrine menu is open and should be in 3D. */
+    /** A DART Client menu is open and should be in 3D. */
     public static boolean active() {
         if (broken || Menu3D.get() == null) {
             return false;
@@ -387,7 +387,7 @@ public final class Panel3D {
         redirecting = false;
         if (!broken) {
             broken = true;
-            System.err.println("[Peregrine] 3D menu turned off: " + e);
+            System.err.println("[DART Client] 3D menu turned off: " + e);
         }
     }
 

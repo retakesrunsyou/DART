@@ -13,10 +13,10 @@ say() { printf '%s\n' "$*"; }
 fail() { say; say "Install failed: $1"; exit 1; }
 
 if [ "${1:-}" = "--uninstall" ]; then
-  rm -f "$APP" "$DATA/applications/peregrine.desktop"
+  rm -f "$APP" "$DATA/applications/dart-client.desktop" "$DATA/applications/peregrine.desktop"
   DESKTOP_DIR="$(command -v xdg-user-dir >/dev/null && xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")"
-  rm -f "$DESKTOP_DIR/peregrine.desktop"
-  say "DART Client Launcher was removed. Your games and settings are still in $DATA/peregrine"
+  rm -f "$DESKTOP_DIR/DART Client.desktop" "$DESKTOP_DIR/peregrine.desktop"
+  say "DART Client Launcher was removed. Your games and settings are still in $DATA/dart-client"
   say "(delete that folder too if you want them gone)."
   exit 0
 fi

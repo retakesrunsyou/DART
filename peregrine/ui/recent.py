@@ -212,7 +212,7 @@ class RecentPage(QWidget):
         try:
             self.entries = servers.recent_servers(insts)
         except Exception as e:  # never let a damaged file break the page
-            print(f"[peregrine] couldn't read recent servers: {e}")
+            print(f"[DART Client] couldn't read recent servers: {e}")
             self.entries = []
         # The featured server always leads: Home's Play button takes you straight into it.
         cfg = config.load()

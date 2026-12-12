@@ -55,7 +55,7 @@ public final class SchemGhosts {
     /** Turns ghosts off for this session after a failure. */
     public static void off(Throwable e) {
         broken = true;
-        System.err.println("[Peregrine] ghost blocks turned off: " + e);
+        System.err.println("[DART Client] ghost blocks turned off: " + e);
     }
 
     /** Draws every ghost into vc (pose: camera-relative, like the block outline). */
@@ -67,7 +67,7 @@ public final class SchemGhosts {
             draw(pose, vc, cx, cy, cz);
         } catch (RuntimeException e) {
             broken = true;
-            System.err.println("[Peregrine] ghost blocks turned off: " + e);
+            System.err.println("[DART Client] ghost blocks turned off: " + e);
         }
     }
 

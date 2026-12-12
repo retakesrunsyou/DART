@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Names the game window "Peregrine Client" instead of just "Minecraft". */
+/** Names the game window "DART Client" instead of just "Minecraft". */
 @Mixin(Minecraft.class)
 public abstract class WindowTitleMixin {
 

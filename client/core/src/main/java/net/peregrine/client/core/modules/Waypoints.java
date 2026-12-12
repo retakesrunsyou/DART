@@ -84,7 +84,7 @@ public final class Waypoints extends Module {
                     }
                 }
             } catch (Exception e) {
-                System.err.println("[Peregrine] couldn't read waypoints: " + e);
+                System.err.println("[DART Client] couldn't read waypoints: " + e);
             }
         }
         return points;
@@ -98,7 +98,7 @@ public final class Waypoints extends Module {
             Files.write(tmp, new GsonBuilder().setPrettyPrinting().create().toJson(points).getBytes(StandardCharsets.UTF_8));
             Files.move(tmp, f, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         } catch (Exception e) {
-            System.err.println("[Peregrine] couldn't save waypoints: " + e);
+            System.err.println("[DART Client] couldn't save waypoints: " + e);
         }
     }
 

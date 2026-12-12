@@ -1,5 +1,5 @@
 """Discord Rich Presence: shows "Playing Java 1.21.11 · On AquaMC" on your profile,
-with the Peregrine logo, for everyone who looks.
+with the DART Client logo, for everyone who looks.
 
 Talks to the Discord app over its local socket (a named pipe on Windows). Nothing is
 sent anywhere else, and if Discord isn't running this quietly does nothing.
@@ -20,7 +20,7 @@ from . import DISCORD_APP_ID, NAME
 OP_HANDSHAKE, OP_FRAME, OP_CLOSE = 0, 1, 2
 
 _ASSETS = "https://raw.githubusercontent.com/retakesrunsyou/DART/main/assets/discord/"
-LOGO = _ASSETS + "peregrine.png"
+LOGO = _ASSETS + "dart-client.png"
 GAME = _ASSETS + "minecraft.png"
 SITE = "https://github.com/retakesrunsyou/DART"
 
@@ -178,11 +178,11 @@ def update(kind: str, *args) -> None:
 
 
 def where_from_log(line: str):
-    """What Peregrine Client says you're doing ("[Peregrine] Playing: ..."), as Discord text, or None."""
-    i = line.find("[Peregrine] Playing: ")
+    """What DART Client says you're doing ("[DART Client] Playing: ..."), as Discord text, or None."""
+    i = line.find("[DART Client] Playing: ")
     if i < 0:
         return None
-    what = line[i + len("[Peregrine] Playing: "):].strip()
+    what = line[i + len("[DART Client] Playing: "):].strip()
     if what == "menu":
         return "In the menus"
     if what == "single":

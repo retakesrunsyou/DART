@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Knives and viewmodel effects: each hand Minecraft is about to draw in first person goes
- * through Peregrine first (a knife instead of the sword, see-through or glowing items, swing
+ * through DART Client first (a knife instead of the sword, see-through or glowing items, swing
  * afterimages).
  */
 @Mixin(targets = {"net.minecraft.client.renderer.ItemInHandRenderer"})

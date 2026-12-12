@@ -30,7 +30,7 @@ public final class ChunkFade extends Module {
 
     @Override
     protected void onDisable() {
-        platform().setChunkFade(0);  // Peregrine's fast settings keep it off
+        platform().setChunkFade(0);  // DART Client's fast settings keep it off
         applied = -1f;
     }
 }

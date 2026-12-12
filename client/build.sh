@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds Peregrine Client for every Minecraft version listed in the adapters'
-# targets.txt files, one jar per version: dist/peregrine-client-<version>.jar
+# Builds DART Client for every Minecraft version listed in the adapters'
+# targets.txt files, one jar per version: dist/dart-client-<version>.jar
 #
 #   ./build.sh            every version
 #   ./build.sh 1.21.4     just one version (or several: ./build.sh 26.1 26.3)
@@ -42,6 +42,8 @@ for adapter in versions/*/; do
     if ./gradlew -p "$adapter" clean build --quiet \
          -Pminecraft_version="$mc" -Pfabric_api_version="$api" > "$log" 2>&1; then
       jar="$(ls "$adapter/build/libs/"*.jar | grep -v -- '-sources' | head -1)"
+      cp "$jar" "dist/dart-client-$mc.jar"
+      # Keep this alias available while older launcher releases still request it.
       cp "$jar" "dist/peregrine-client-$mc.jar"
       built+=("$mc")
       rm -f "$log"

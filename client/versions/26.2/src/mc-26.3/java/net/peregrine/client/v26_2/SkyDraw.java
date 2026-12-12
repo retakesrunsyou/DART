@@ -15,7 +15,7 @@ import net.minecraft.resources.Identifier;
 import net.peregrine.client.core.Skies;
 
 /**
- * Draws Peregrine's custom sky right after Minecraft's sun, moon and stars. Its own buffer, its own
+ * Draws DART Client's custom sky right after Minecraft's sun, moon and stars. Its own buffer, its own
  * textures (never a resource pack's). If anything about it ever fails, it turns itself off for the
  * rest of the session and the game carries on with the normal sky.
  */

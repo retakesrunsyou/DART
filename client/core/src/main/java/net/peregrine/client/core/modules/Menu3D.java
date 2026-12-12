@@ -6,7 +6,7 @@ import net.peregrine.client.core.settings.ChoiceSetting;
 import net.peregrine.client.core.settings.SliderSetting;
 
 /**
- * 3D menu: Peregrine's menu (Right Shift) and pause menu drawn on a floating panel instead of
+ * 3D menu: DART Client's menu (Right Shift) and pause menu drawn on a floating panel instead of
  * flat on the screen. It either tilts toward your mouse, or stays put in the world where you
  * opened it while you walk and look around (aim with your crosshair and click). Move the panel
  * by holding Alt and dragging it (in the world: hold Alt and look where you want it), and

@@ -2,8 +2,8 @@
 
 On the left, your player turns around (click to spin) wearing what you've picked. On the
 right, your skin library and your capes. "Wear" puts a skin or official cape on your
-Minecraft account; Peregrine capes are picked here and show in game for you and other
-Peregrine players.
+Minecraft account; DART Client capes are picked here and show in game for you and other
+DART Client players.
 """
 
 import math
@@ -295,7 +295,7 @@ class SkinView(QWidget):
             self.cape_frames = [i.convertToFormat(QImage.Format_ARGB32) for i in imgs if not i.isNull()] or None
             self.cape_key = _file_key(frames[0])
         elif data_or_path:
-            img = QImage(str(data_or_path)) if not isinstance(data_or_path, (bytes, bytearray)) \
+            img = QImage(str(data_or_path)) if not isinstance(data_or_path, (bytes, bytearray))\
                 else QImage.fromData(data_or_path, "PNG")
             self.cape = img.convertToFormat(QImage.Format_ARGB32) if not img.isNull() else None
             self.cape_key = _file_key(data_or_path) if not isinstance(data_or_path, (bytes, bytearray)) else hash(data_or_path)

@@ -17,7 +17,7 @@ public final class ViewmodelHook {
     private ViewmodelHook() {
     }
 
-    /** Before Minecraft draws a hand: true when Peregrine drew it instead (a knife). */
+    /** Before Minecraft draws a hand: true when DART Client drew it instead (a knife). */
     public static boolean before(Object renderer, AbstractClientPlayer player, float partial, float pitch, InteractionHand hand,
                                  float swing, ItemStack stack, float equip, PoseStack pose, SubmitNodeCollector collector, int light) {
         if (inGhost) {
@@ -47,7 +47,7 @@ public final class ViewmodelHook {
             }
         } catch (Throwable e) {
             broken = true;
-            System.err.println("[Peregrine] swing afterimages turned off: " + e);
+            System.err.println("[DART Client] swing afterimages turned off: " + e);
         } finally {
             inGhost = false;
         }

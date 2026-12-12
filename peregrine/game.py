@@ -365,7 +365,7 @@ def find_java(profile: dict, override: str = "", progress=None) -> str:
         if java and java_major(str(java)) >= need:
             return str(java)
     except Exception as e:
-        print(f"[peregrine] Mojang's Java runtime didn't install, using Temurin: {e!r}")
+        print(f"[DART Client] Mojang's Java runtime didn't install, using Temurin: {e!r}")
     # 2. Eclipse Temurin, for Java versions Mojang hasn't published for Linux.
     try:
         java = install_adoptium(need, progress)
@@ -536,11 +536,11 @@ def build_command(profile: dict, info: dict, java: str, account: dict,
         pass
     from . import PROFILES_URL
     if PROFILES_URL:
-        tuned.append(f"-Dperegrine.service={PROFILES_URL}")  # in game: who else plays with Peregrine
+        tuned.append(f"-Dperegrine.service={PROFILES_URL}")  # in game: who else plays with DART Client
     from . import UPDATE_REPO
     tuned.append(f"-Dperegrine.version={VERSION}")
     if UPDATE_REPO and cfg.get("check_updates", True):
-        tuned.append(f"-Dperegrine.updates={UPDATE_REPO}")  # in game: "a new Peregrine is out"
+        tuned.append(f"-Dperegrine.updates={UPDATE_REPO}")  # in game: "a new DART Client is out"
     tuned += cfg.get("extra_jvm_args", "").split()
 
     cmd = [java] + tuned + jvm + [profile["mainClass"]] + game
@@ -575,7 +575,7 @@ def sync_accent(cfg: dict) -> None:
         saved["accent_synced"] = accent
         config.save(saved)
     except Exception as e:
-        print(f"[peregrine] couldn't share the accent colour with the game: {e}")
+        print(f"[DART Client] couldn't share the accent colour with the game: {e}")
 
 
 def accent_from_game() -> bool:

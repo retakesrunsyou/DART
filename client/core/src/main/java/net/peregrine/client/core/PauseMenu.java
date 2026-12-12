@@ -526,7 +526,7 @@ public final class PauseMenu {
         return null;
     }
 
-    /** Whether to replace Minecraft's pause menu (the "Peregrine pause menu" toggle). */
+    /** Whether to replace Minecraft's pause menu (the "DART Client pause menu" toggle). */
     public boolean enabled() {
         Module m = pc.module("pause_menu");
         return m == null || m.enabled();

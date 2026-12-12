@@ -1,7 +1,7 @@
 package net.peregrine.client.core;
 
 /**
- * Peregrine's look: frosted glass panels, a soft light along the top edge, the amber accent
+ * DART Client's look: frosted glass panels, a soft light along the top edge, the amber accent
  * glowing where things are active, and the falcon watermarked in the corner. Shared by the
  * Right Shift menu, the main menu and the pause menu.
  */

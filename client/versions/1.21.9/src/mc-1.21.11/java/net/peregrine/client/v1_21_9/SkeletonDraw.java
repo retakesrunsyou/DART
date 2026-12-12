@@ -71,7 +71,7 @@ public final class SkeletonDraw {
             return true;
         } catch (Throwable e) {
             broken = true;
-            System.err.println("[Peregrine] skeleton look turned off: " + e);
+            System.err.println("[DART Client] skeleton look turned off: " + e);
             return false;
         }
     }
@@ -114,7 +114,7 @@ public final class SkeletonDraw {
             return true;
         } catch (Throwable e) {
             broken = true;
-            System.err.println("[Peregrine] skeleton look turned off: " + e);
+            System.err.println("[DART Client] skeleton look turned off: " + e);
             return false;
         }
     }
@@ -163,7 +163,7 @@ public final class SkeletonDraw {
             return true;
         } catch (Throwable e) {
             toolBroken = true;
-            System.err.println("[Peregrine] pickaxe look turned off: " + e);
+            System.err.println("[DART Client] pickaxe look turned off: " + e);
             return false;
         }
     }

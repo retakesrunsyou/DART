@@ -3,7 +3,7 @@
 NAME = "DART Client"
 VERSION = "6.2.0"
 TAGLINE = "Fast to launch. Faster to play."
-USER_AGENT = f"peregrine-launcher/{VERSION} (Minecraft launcher)"
+USER_AGENT = f"DART-Client/{VERSION} (Minecraft launcher)"
 
 # Your Azure app's client ID, built into the launcher so players only have to
 # sign in. Get it once (see README), paste it here, and ship. It isn't a secret.

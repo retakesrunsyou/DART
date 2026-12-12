@@ -11,7 +11,7 @@ import net.minecraft.client.gui.components.PlayerTabOverlay;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.network.chat.Component;
 
-/** Peregrine badges before names in the tab list. */
+/** DART Client badges before names in the tab list. */
 @Mixin(PlayerTabOverlay.class)
 public abstract class TabBadgeMixin {
 

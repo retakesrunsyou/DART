@@ -1,6 +1,6 @@
 """RSA signatures (PKCS#1 v1.5 with SHA-256), small and dependency-free.
 
-Used to prove who you are to the Peregrine service with the key Minecraft itself gives your
+Used to prove who you are to the DART Client service with the key Minecraft itself gives your
 account for chat signing: the service checks Mojang's signature on that key, then yours on
 a one-time challenge. Nothing secret leaves your computer.
 """

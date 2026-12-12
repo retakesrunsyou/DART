@@ -6,7 +6,7 @@ import net.peregrine.client.core.settings.ChoiceSetting;
 import net.peregrine.client.core.settings.SliderSetting;
 
 /**
- * Performance boost: Peregrine's own speed-ups, each measured with the benchmark. Fewer frames
+ * Performance boost: DART Client's own speed-ups, each measured with the benchmark. Fewer frames
  * when the game isn't in front of you (cooler, quieter, more for other apps), a cap on
  * particles so explosions and crystal fights don't tank FPS, and chests, signs and other block
  * entities, and dropped items, XP orbs, item frames (maps!) and display entities, left out past

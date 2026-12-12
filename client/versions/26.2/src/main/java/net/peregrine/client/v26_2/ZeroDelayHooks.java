@@ -54,7 +54,7 @@ public final class ZeroDelayHooks {
             ((MinecraftInputAccessor) mc).peregrine$pick(1f);
         } catch (Throwable e) {
             crystalsBroken = true;
-            System.err.println("[Peregrine] zero delay crystals turned off: " + e);
+            System.err.println("[DART Client] zero delay crystals turned off: " + e);
         }
     }
 
@@ -91,7 +91,7 @@ public final class ZeroDelayHooks {
                     }
                 } catch (Throwable t) {
                     crystalsBroken = true;
-                    System.err.println("[Peregrine] zero delay crystals turned off: " + t);
+                    System.err.println("[DART Client] zero delay crystals turned off: " + t);
                 }
             }
             if (GONE.size() > 256) {
@@ -130,7 +130,7 @@ public final class ZeroDelayHooks {
             }
         } catch (Throwable t) {
             gpuBroken = true;
-            System.err.println("[Peregrine] lower GPU input lag turned off: " + t);
+            System.err.println("[DART Client] lower GPU input lag turned off: " + t);
         }
     }
 
@@ -191,7 +191,7 @@ public final class ZeroDelayHooks {
             level.setBlock(pos, Blocks.AIR.defaultBlockState(), 11);
         } catch (Throwable e) {
             anchorsBroken = true;
-            System.err.println("[Peregrine] zero delay anchors turned off: " + e);
+            System.err.println("[DART Client] zero delay anchors turned off: " + e);
         }
     }
 
@@ -224,7 +224,7 @@ public final class ZeroDelayHooks {
             }
         } catch (Throwable e) {
             inputBroken = true;
-            System.err.println("[Peregrine] instant clicks turned off: " + e);
+            System.err.println("[DART Client] instant clicks turned off: " + e);
         }
     }
 }

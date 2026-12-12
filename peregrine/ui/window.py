@@ -391,7 +391,7 @@ class MainWindow(QMainWindow):
 
     def setup_new(self, inst):
         """A new instance gets its default mods straight away (not only on first Play)."""
-        if not (inst.data.get("loader") == "fabric" or inst.performance) or \
+        if not (inst.data.get("loader") == "fabric" or inst.performance) or\
                 (self.game_task and self.game_task.isRunning()):
             return  # vanilla, or busy: Play adds them
         self.say(f"Adding the default mods to {inst.name}…")
@@ -461,7 +461,7 @@ class MainWindow(QMainWindow):
             if game_mod.accent_from_game():   # a colour picked in the game's menu: the launcher's too
                 self.apply_theme()
         except Exception as e:
-            print(f"[peregrine] couldn't read the game's colour: {e}")
+            print(f"[DART Client] couldn't read the game's colour: {e}")
         if code == 0:
             self.say("Minecraft closed")
             return
@@ -469,7 +469,7 @@ class MainWindow(QMainWindow):
             from .. import extras
             blamed = performance.after_crash(inst) + extras.after_crash(inst) + extras.iris_after_crash(inst)
         except Exception as e:
-            print(f"[peregrine] couldn't check the crash: {e}")
+            print(f"[DART Client] couldn't check the crash: {e}")
             blamed = []
         if blamed:
             names = ", ".join(blamed)
@@ -704,7 +704,7 @@ class MainWindow(QMainWindow):
         QApplication.instance().quit()
 
     def closeEvent(self, e):
-        if not getattr(self, "quitting", False) and getattr(self, "tray", None) is not None \
+        if not getattr(self, "quitting", False) and getattr(self, "tray", None) is not None\
                 and config.load().get("close_to_tray", True):
             e.ignore()
             self.hide()
@@ -730,8 +730,8 @@ class MainWindow(QMainWindow):
         if self.game_inst:
             instances.RUNNING.discard(str(self.game_inst.folder))
             self.home.set_state(self.game_inst.folder, "")
-            # Show what Play and installs added (Peregrine Client, Fabric API, mods).
-            if self.page == "content" and self.content.inst is not None \
+            # Show what Play and installs added (DART Client, Fabric API, mods).
+            if self.page == "content" and self.content.inst is not None\
                     and self.content.inst.folder == self.game_inst.folder:
                 self.content.refresh()
         if self.isHidden() or self.isMinimized():
@@ -843,7 +843,7 @@ def app_icon():
     from PySide6.QtGui import QIcon
     from .theme import render_app_icon
     base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
-    ico = base / "assets" / "peregrine.ico"
+    ico = base / "assets" / "dart-client.ico"
     if ico.is_file():
         ic = QIcon(str(ico))
         if not ic.isNull():
@@ -878,7 +878,7 @@ def install_crash_handler(app):
 
 
 def appimage_integration():
-    """Linux AppImage: put Peregrine in the app menu and on the desktop (once), pointing at
+    """Linux AppImage: put DART Client in the app menu and on the desktop (once), pointing at
     wherever the AppImage file is now, so it's always a click away."""
     appimage = os.environ.get("APPIMAGE")
     if not appimage:
@@ -892,7 +892,7 @@ def appimage_integration():
         if not cfg.get("desktop_shortcut_made"):
             config.save(dict(cfg, desktop_shortcut_made=True))
     except OSError as e:
-        print(f"[peregrine] couldn't add the app menu entry: {e}")
+        print(f"[DART Client] couldn't add the app menu entry: {e}")
 
 
 def main():
@@ -912,23 +912,22 @@ def main():
         # Its own taskbar button and icon, not Python's.
         try:
             import ctypes
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Peregrine.Launcher")
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("DARTClient.Launcher")
         except Exception:
             pass
     appimage_integration()
-    # "peregrine" as the program name lets the desktop match the window to
-    # peregrine.desktop, so the taskbar and dock show the right icon.
-    app = QApplication(["peregrine"] + sys.argv[1:])
-    app.setApplicationName("peregrine")
+    # Match the desktop entry so the taskbar and dock use the DART Client icon.
+    app = QApplication(["dart-client"] + sys.argv[1:])
+    app.setApplicationName("dart-client")
     app.setApplicationDisplayName(f"{NAME} Launcher")
-    app.setDesktopFileName("peregrine")
+    app.setDesktopFileName("dart-client")
     app.setWindowIcon(app_icon())
     from .theme import load_fonts
     load_fonts(app)
     from .. import single
     if "--smoke" not in sys.argv and single.already_running():
         # another launcher is open: it has been brought to the front instead
-        print("[peregrine] already open; showing that window")
+        print("[DART Client] already open; showing that window")
         sys.exit(0)
     install_crash_handler(app)
     def _share_copy():
@@ -936,27 +935,27 @@ def main():
             from .. import custom_cape
             custom_cape.ensure_share()   # capes made before the current shared copy get theirs (in the background)
         except Exception as e:
-            print(f"[peregrine] couldn't prepare your cape for sharing: {e}")
+            print(f"[DART Client] couldn't prepare your cape for sharing: {e}")
     import threading
     threading.Thread(target=_share_copy, name="cape share copy", daemon=True).start()
     try:
         from .. import game as game_mod
         game_mod.accent_from_game()   # a colour picked in game last time
     except Exception as e:
-        print(f"[peregrine] couldn't read the game's colour: {e}")
+        print(f"[DART Client] couldn't read the game's colour: {e}")
     cfg = config.load()
     from .sky import holiday_accent
     Theme.set(cfg["theme"], holiday_accent(cfg))
     try:
         instances.name_folders()  # folders named like their instances (they were codes before 1.5)
     except Exception as e:
-        print(f"[peregrine] couldn't rename instance folders: {e}")
+        print(f"[DART Client] couldn't rename instance folders: {e}")
     try:
         from .. import performance
         for inst in instances.all_instances():   # a new set of performance mods: switch over now
             performance.migrate(inst)            # (the new ones download on the next Play)
     except Exception as e:
-        print(f"[peregrine] couldn't update the performance mods: {e}")
+        print(f"[DART Client] couldn't update the performance mods: {e}")
     win = MainWindow()
     win.make_tray()
     guard = single.Guard(win.bring_back)  # later launches bring this window back  # noqa: F841

@@ -16,7 +16,7 @@ import net.peregrine.client.core.Skies;
 import org.joml.Matrix4f;
 
 /**
- * Draws Peregrine's custom sky at the end of Minecraft's sky (1.21 and 1.21.1), the way the game
+ * Draws DART Client's custom sky at the end of Minecraft's sky (1.21 and 1.21.1), the way the game
  * itself draws its sun: one batch per picture, blended over, never writing depth. If anything
  * about it ever fails, it turns itself off for the rest of the session.
  */
@@ -72,7 +72,7 @@ public final class SkyDraw {
             }
         } catch (Throwable e) {
             broken = true;
-            System.err.println("[Peregrine] custom sky turned off: " + e);
+            System.err.println("[DART Client] custom sky turned off: " + e);
         } finally {
             if (state) {
                 RenderSystem.enableCull();

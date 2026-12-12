@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Knives: in first person a held sword is drawn as Peregrine's knife (and arm) instead. */
+/** Knives: in first person a held sword is drawn as DART Client's knife (and arm) instead. */
 @Mixin(targets = {"net.minecraft.client.renderer.ItemInHandRenderer"})
 public abstract class KnifeHandMixin {
 

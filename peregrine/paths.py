@@ -1,8 +1,10 @@
-"""Where Peregrine keeps things: the XDG folders on Linux, AppData on Windows."""
+"""DART Client data and settings locations, with one-time migration from older folders."""
 
 import os
 import sys
 from pathlib import Path
+
+from .storage_migration import migrate as migrate_storage
 
 WINDOWS = sys.platform == "win32"
 
@@ -14,11 +16,19 @@ def _xdg(var: str, fallback: str) -> Path:
 
 if WINDOWS:
     # Games and downloads in Local (not synced between PCs), settings in Roaming.
-    DATA = _xdg("LOCALAPPDATA", "AppData/Local") / "Peregrine"
-    CONFIG = _xdg("APPDATA", "AppData/Roaming") / "Peregrine"
+    DATA_HOME = _xdg("LOCALAPPDATA", "AppData/Local")
+    CONFIG_HOME = _xdg("APPDATA", "AppData/Roaming")
+    DATA = DATA_HOME / "DART Client"
+    CONFIG = CONFIG_HOME / "DART Client"
+    LEGACY_DATA = DATA_HOME / "Peregrine"
+    LEGACY_CONFIG = CONFIG_HOME / "Peregrine"
 else:
-    DATA = _xdg("XDG_DATA_HOME", ".local/share") / "peregrine"
-    CONFIG = _xdg("XDG_CONFIG_HOME", ".config") / "peregrine"
+    DATA_HOME = _xdg("XDG_DATA_HOME", ".local/share")
+    CONFIG_HOME = _xdg("XDG_CONFIG_HOME", ".config")
+    DATA = DATA_HOME / "dart-client"
+    CONFIG = CONFIG_HOME / "dart-client"
+    LEGACY_DATA = DATA_HOME / "peregrine"
+    LEGACY_CONFIG = CONFIG_HOME / "peregrine"
 
 def _media_home(kind: str, fallback: str, registry_name: str) -> Path:
     home = Path.home()
@@ -48,8 +58,20 @@ def _media_home(kind: str, fallback: str, registry_name: str) -> Path:
     return home / fallback
 
 
-SCREENSHOT_ROOT = _media_home("PICTURES", "Pictures", "My Pictures") / "DART Client"
-CLIPS = _media_home("VIDEOS", "Videos", "My Video") / "DART Client"
+PICTURES = _media_home("PICTURES", "Pictures", "My Pictures")
+VIDEOS = _media_home("VIDEOS", "Videos", "My Video")
+SCREENSHOT_ROOT = PICTURES / "DART Client"
+CLIPS = VIDEOS / "DART Client"
+
+try:
+    migrate_storage(
+        DATA, CONFIG, LEGACY_DATA, LEGACY_CONFIG,
+        tuple((parent / old, parent / "DART Client")
+              for parent in (PICTURES, VIDEOS) for old in ("Light Client", "Peregrine")),
+    )
+except OSError as error:
+    # The migration only moves non-conflicting paths; leave the rest untouched for recovery.
+    print(f"[DART Client] Could not finish moving some files: {error}")
 
 LIBRARIES = DATA / "libraries"
 ASSETS = DATA / "assets"
@@ -61,9 +83,9 @@ CACHE = DATA / "cache"
 LOGS = DATA / "logs"
 
 CONFIG_FILE = CONFIG / "config.json"
-# Peregrine Client's settings (HUD layout, features, options), shared by every instance
+# DART Client settings (HUD layout, features, options), shared by every instance
 # so they follow the player to any Minecraft version.
-CLIENT_SETTINGS = DATA / "client" / "peregrine-client.json"
+CLIENT_SETTINGS = DATA / "client" / "dart-client.json"
 ACCOUNTS_FILE = CONFIG / "accounts.json"
 
 

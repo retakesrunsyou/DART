@@ -4,7 +4,7 @@
   and putting one on your Minecraft account (Mojang's own skin upload, the same thing
   minecraft.net does). Classic or slim arms.
 - Your official Minecraft capes (Migrator, Vanilla...), and which one you wear.
-- Your Peregrine cape (what other Peregrine players see), stored with the in-game settings.
+- Your DART Client cape (what other DART Client players see), stored with the in-game settings.
 """
 
 import base64
@@ -340,10 +340,10 @@ def fetch_image(url: str) -> bytes:
     return r.content
 
 
-# ---------------------------------------------------------------------- the Peregrine cape
+# ---------------------------------------------------------------------- the DART Client cape
 
 def peregrine_cape() -> int:
-    """Index into CAPE_FILES of the Peregrine cape you wear (0 = none)."""
+    """Index into CAPE_FILES of the DART Client cape you wear (0 = none)."""
     try:
         data = json.loads(paths.CLIENT_SETTINGS.read_text())
         m = (data.get("modules") or {}).get("cosmetics") or {}
@@ -388,7 +388,7 @@ def _set_module_setting(module: str, key: str, value) -> None:
 
 
 def set_peregrine_cape(index: int) -> None:
-    """Picks your Peregrine cape (also what the game shows next time it starts)."""
+    """Picks your DART Client cape (also what the game shows next time it starts)."""
     try:
         data = json.loads(paths.CLIENT_SETTINGS.read_text())
     except (OSError, ValueError):
@@ -410,7 +410,7 @@ def cape_frame_ms(index: int) -> int:
 
 
 def cape_asset(index: int):
-    """The bundled picture of a Peregrine cape (or your own's), or None."""
+    """The bundled picture of a DART Client cape (or your own's), or None."""
     import sys
     if index == CUSTOM_CAPE:
         from . import custom_cape

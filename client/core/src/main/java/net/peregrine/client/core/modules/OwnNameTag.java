@@ -5,7 +5,7 @@ import net.peregrine.client.core.Module;
 import net.peregrine.client.core.Platform;
 import net.peregrine.client.core.settings.BoolSetting;
 
-/** Shows your own name tag in third person, with the Peregrine logo in front of it. */
+/** Shows your own name tag in third person, with the DART Client logo in front of it. */
 public final class OwnNameTag extends Module {
 
     private final BoolSetting logo = add(new BoolSetting("logo", "Show logo", true));

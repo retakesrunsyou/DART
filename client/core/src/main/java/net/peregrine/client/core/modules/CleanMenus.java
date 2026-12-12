@@ -5,7 +5,7 @@ import net.peregrine.client.core.Module;
 
 /**
  * Resource packs only change the game, not the menus: the title screen, buttons,
- * menu backgrounds, fonts and splash texts stay as Minecraft (and Peregrine) draw
+ * menu backgrounds, fonts and splash texts stay as Minecraft (and DART Client) draw
  * them, so a pack can't make the menus hard to read. Switching it reloads packs.
  */
 public final class CleanMenus extends Module {

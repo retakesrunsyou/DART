@@ -9,7 +9,7 @@ import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
-/** Lets Peregrine draw a hand again (for swing afterimages). */
+/** Lets DART Client draw a hand again (for swing afterimages). */
 @Mixin(ItemInHandRenderer.class)
 public interface ItemInHandAccessor {
 

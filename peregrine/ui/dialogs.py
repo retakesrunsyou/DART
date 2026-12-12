@@ -270,7 +270,7 @@ class NewInstanceDialog(Sheet):
             try:
                 inst.copy_setup_from(instances.Instance(Path(src)))
             except (OSError, ValueError) as e:
-                print(f"[peregrine] couldn't copy the setup: {e}")
+                print(f"[DART Client] couldn't copy the setup: {e}")
         return inst
 
 

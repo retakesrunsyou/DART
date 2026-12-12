@@ -59,7 +59,7 @@ public abstract class ReconnectScreenMixin extends Screen implements ReconnectHo
                 b.setMessage(Component.literal(String.valueOf(Reconnect.label())));
             }).bounds(width / 2 - 120, height - 32, 240, 20).build());
         } catch (Throwable e) {
-            System.err.println("[Peregrine] auto reconnect: " + e);
+            System.err.println("[DART Client] auto reconnect: " + e);
         }
     }
 
@@ -77,7 +77,7 @@ public abstract class ReconnectScreenMixin extends Screen implements ReconnectHo
             }
         } catch (Throwable e) {
             Reconnect.cancel();
-            System.err.println("[Peregrine] auto reconnect: " + e);
+            System.err.println("[DART Client] auto reconnect: " + e);
         }
     }
 }

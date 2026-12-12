@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Peregrine's knives, modelled here in centimetres (real sizes). Knife space: the blade points
+ * DART Client's knives, modelled here in centimetres (real sizes). Knife space: the blade points
  * up (+y) from y = 0, the handle hangs below it, the sharp edge faces -x, z goes through the
  * blade's thickness. Each knife says where the hand grips it and how.
  */

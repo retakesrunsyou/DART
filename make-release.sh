@@ -9,10 +9,10 @@ cd "$(dirname "$0")"
 VERSION="$(sed -n 's/^VERSION = "\(.*\)"/\1/p' peregrine/__init__.py)"
 OUT="$(pwd)/../dart-client-launcher.zip"
 STAGE="$(mktemp -d)"
-mkdir "$STAGE/peregrine"
-cp -r peregrine assets .gitignore install.sh make-release.sh requirements.txt README.md peregrine.svg "$STAGE/peregrine/"
+mkdir "$STAGE/dart-client"
+cp -r peregrine assets .gitignore install.sh make-release.sh requirements.txt README.md dart-client.svg "$STAGE/dart-client/"
 find "$STAGE" -name __pycache__ -prune -exec rm -rf {} +
 rm -f "$OUT"
-(cd "$STAGE" && zip -qr "$OUT" peregrine)
+(cd "$STAGE" && zip -qr "$OUT" dart-client)
 rm -rf "$STAGE"
 echo "Built $OUT for v$VERSION. Tag the GitHub release v$VERSION and attach it."

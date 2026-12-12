@@ -967,7 +967,7 @@ class SettingsPage(QWidget):
         if not account or account.get("type") != "msa":
             return
         work = (lambda: profiles.announce(account, force=True)) if on else (lambda: profiles.hide(account))
-        workers.run(work, failed=lambda m: print(f"[peregrine] badge: {m}"))
+        workers.run(work, failed=lambda m: print(f"[DART Client] badge: {m}"))
 
     def _check(self, cfg, key) -> Toggle:
         c = Toggle(bool(cfg[key]))

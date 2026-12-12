@@ -107,7 +107,7 @@ public final class SelfTest {
     // ------------------------------------------------------------ the plans
 
     private static void titleSteps() {
-        waitFor("Peregrine main menu shows instead of Minecraft's", 2400, new Cond() {
+        waitFor("DART Client main menu shows instead of Minecraft's", 2400, new Cond() {
             public boolean ok() {
                 return p.showing(Platform.Screen.TITLE) && get("title") > 40;
             }
@@ -121,7 +121,7 @@ public final class SelfTest {
         shot("03-options");
         open("Back to the main menu", Platform.Screen.TITLE);
         lockerSteps();
-        clickTitle("clicking Peregrine on the main menu opens the menu", Platform.Screen.PEREGRINE_MENU);
+        clickTitle("clicking DART Client on the main menu opens the menu", Platform.Screen.PEREGRINE_MENU);
         check("menu draws on the main menu", new Cond() {
             public boolean ok() {
                 return get("menu") > 5;
@@ -146,12 +146,12 @@ public final class SelfTest {
 
     /** Quick check with no test script attached: main menu, Right Shift menu, quit. */
     private static void smokeSteps() {
-        waitFor("Peregrine main menu shows", 2400, new Cond() {
+        waitFor("DART Client main menu shows", 2400, new Cond() {
             public boolean ok() {
                 return p.showing(Platform.Screen.TITLE) && get("title") > 20;
             }
         });
-        open("Peregrine menu opens", Platform.Screen.PEREGRINE_MENU);
+        open("DART Client menu opens", Platform.Screen.PEREGRINE_MENU);
         check("menu draws", new Cond() {
             public boolean ok() {
                 return get("menu") > 5;
@@ -767,7 +767,7 @@ public final class SelfTest {
                         pc.module(id).setEnabled(true);
                     }
                 }
-                p.sendChat("Peregrine test: hello " + p.playerName());  // your name in chat, to be swapped
+                p.sendChat("DART Client test: hello " + p.playerName());  // your name in chat, to be swapped
             }
         });
         waitFor("your name shows as the nick", 200, new Cond() {
@@ -924,7 +924,7 @@ public final class SelfTest {
                 pc.menu().choose("cat:all");
             }
         });
-        run("Peregrine cape and item switch: third person, from behind", new Runnable() {
+        run("DART Client cape and item switch: third person, from behind", new Runnable() {
             public void run() {
                 if (p.supports("item_switch")) {
                     pc.module("item_switch").setEnabled(true);
@@ -932,7 +932,7 @@ public final class SelfTest {
                 p.setCameraMode(1);
             }
         });
-        waitFor("your Peregrine cape is on", 200, new Cond() {
+        waitFor("your DART Client cape is on", 200, new Cond() {
             public boolean ok() {
                 return Hooks.capeHits > 0;
             }
@@ -952,7 +952,7 @@ public final class SelfTest {
                     int cx = i % NowPlaying.ART, cy = i / NowPlaying.ART;
                     art[i] = 0xFF000000 | (40 + cx * 8) << 16 | (30 + cy * 4) << 8 | 160;
                 }
-                NowPlaying.show(new NowPlaying.Track("Peregrine Test Song", "The Falcons", "Spotify", "", 203000, 64000, true), art);
+                NowPlaying.show(new NowPlaying.Track("DART Client Test Song", "The Falcons", "Spotify", "", 203000, 64000, true), art);
                 pc.module("music").setEnabled(true);
             }
         });
@@ -1102,7 +1102,7 @@ public final class SelfTest {
             }
         });
         waitAck();
-        waitFor("Peregrine's pause menu shows", 100, new Cond() {
+        waitFor("DART Client's pause menu shows", 100, new Cond() {
             public boolean ok() {
                 return get("pause") > 0;
             }
@@ -1410,7 +1410,7 @@ public final class SelfTest {
             }
         });
         waitTicks(5);
-        run("pretend a new Peregrine is out", new Runnable() {
+        run("pretend a new DART Client is out", new Runnable() {
             public void run() {
                 UpdateNotice.pretend("9.9.9");
             }
@@ -1569,7 +1569,7 @@ public final class SelfTest {
         if (kind.equals("FAIL")) {
             failures++;
         }
-        System.out.println("[Peregrine self-test] " + kind + " " + text);
+        System.out.println("[DART Client self-test] " + kind + " " + text);
         write("results.txt", kind + " " + text + "\n", true);
     }
 
@@ -1590,7 +1590,7 @@ public final class SelfTest {
                 throw new IOException("rename failed");
             }
         } catch (IOException e) {
-            System.out.println("[Peregrine self-test] can't write " + f + ": " + e);
+            System.out.println("[DART Client self-test] can't write " + f + ": " + e);
         }
     }
 }

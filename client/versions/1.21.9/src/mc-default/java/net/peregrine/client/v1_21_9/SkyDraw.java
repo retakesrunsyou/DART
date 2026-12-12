@@ -17,7 +17,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.peregrine.client.core.Skies;
 
 /**
- * Draws Peregrine's custom sky right after Minecraft's sun, moon and stars (1.21.9 and 1.21.10).
+ * Draws DART Client's custom sky right after Minecraft's sun, moon and stars (1.21.9 and 1.21.10).
  * Its own buffer, its own textures (never a resource pack's). If anything about it ever fails,
  * it turns itself off for the rest of the session and the game carries on with the normal sky.
  */
@@ -108,7 +108,7 @@ public final class SkyDraw {
             }
         } catch (Throwable e) {
             broken = true;
-            System.err.println("[Peregrine] custom sky turned off: " + e);
+            System.err.println("[DART Client] custom sky turned off: " + e);
         }
     }
 }

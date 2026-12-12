@@ -15,7 +15,7 @@ import java.util.List;
  * (two laps, looking out over the world, rising and dipping), while every frame's time is
  * recorded. Then: average FPS, 1% and 0.1% lows, stutters, garbage-collector pauses. Results
  * are kept in peregrine-benchmarks.txt beside the config so runs can be compared (vanilla,
- * Sodium, Peregrine's own boosts, different settings). Only the camera moves: you stay put, so
+ * Sodium, DART Client's own boosts, different settings). Only the camera moves: you stay put, so
  * it's fine on servers.
  */
 public final class Benchmark {

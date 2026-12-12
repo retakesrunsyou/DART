@@ -38,7 +38,7 @@ public final class Skeleton {
                     MESH[lod] = build(lod);
                 }
             } catch (Throwable e) {
-                System.err.println("[Peregrine] couldn't build the skeleton: " + e);
+                System.err.println("[DART Client] couldn't build the skeleton: " + e);
             }
         }, "DART Client skeleton");
         t.setDaemon(true);

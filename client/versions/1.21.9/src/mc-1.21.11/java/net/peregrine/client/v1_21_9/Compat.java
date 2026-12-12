@@ -29,7 +29,7 @@ public final class Compat {
         mc.getTextureManager().release(net.minecraft.resources.Identifier.withDefaultNamespace(path));
     }
 
-    /** An id for a texture Peregrine makes (pictures from files). */
+    /** An id for a texture DART Client makes (pictures from files). */
     public static void releaseId(String id) {
         net.minecraft.client.Minecraft.getInstance().getTextureManager().release(net.minecraft.resources.Identifier.parse(id));
     }

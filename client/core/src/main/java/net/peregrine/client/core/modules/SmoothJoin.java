@@ -5,7 +5,7 @@ import net.peregrine.client.core.Module;
 /**
  * Smooth join: a short loading screen after joining a world, held until the chunks around you
  * have been built, so the first seconds of building happen behind it rather than while you play.
- * (Drawn by Peregrine itself; this module is the switch.)
+ * (Drawn by DART Client itself; this module is the switch.)
  */
 public final class SmoothJoin extends Module {
 

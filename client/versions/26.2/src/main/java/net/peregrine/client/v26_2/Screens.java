@@ -91,7 +91,7 @@ public final class Screens {
     }
 
     /**
-     * A key as GLFW numbers it (what Peregrine Client stores for keybinds). 26.3 uses
+     * A key as GLFW numbers it (what DART Client stores for keybinds). 26.3 uses
      * SDL's numbers, so translate through Minecraft's own key constants; on 26.2 this
      * gives the same number back. Returns -1 for keys it doesn't know.
      */

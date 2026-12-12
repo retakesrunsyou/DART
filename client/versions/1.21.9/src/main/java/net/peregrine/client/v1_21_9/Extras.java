@@ -12,7 +12,7 @@ public final class Extras {
     private Extras() {
     }
 
-    /** Returns true when Peregrine's crosshair replaces Minecraft's this frame. */
+    /** Returns true when DART Client's crosshair replaces Minecraft's this frame. */
     public static boolean crosshair(GuiGraphics graphics) {
         Peregrine pc = Peregrine.get();
         if (pc == null || !Hooks.customCrosshair) {

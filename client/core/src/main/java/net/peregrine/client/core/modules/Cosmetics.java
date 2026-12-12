@@ -24,12 +24,12 @@ import net.peregrine.client.core.settings.BoolSetting;
 import net.peregrine.client.core.settings.ChoiceSetting;
 
 /**
- * Peregrine capes and badges. Your own cape is always shown to you. Other players'
- * capes and badges come from the Peregrine cosmetics list (cosmetics.json in the
+ * DART Client capes and badges. Your own cape is always shown to you. Other players'
+ * capes and badges come from the DART Client cosmetics list (cosmetics.json in the
  * project), read every half hour, so friends who are on the list see each other's.
  *
- * Everyone else who plays with Peregrine shows up by themselves: the launcher tells the
- * Peregrine service which cape you picked when you press Play, and the game asks the
+ * Everyone else who plays with DART Client shows up by themselves: the launcher tells the
+ * DART Client service which cape you picked when you press Play, and the game asks the
  * service about the players it can see (a few at a time, remembered for ten minutes), then
  * shows the falcon by their name and their cape.
  */
@@ -39,7 +39,7 @@ public final class Cosmetics extends Module {
     /** Texture names, under assets/peregrine-client/textures/cape/ ("custom" is your own, made in the launcher). */
     public static final String[] FILES = {null, "light", "violet", "ember", "starry", "pumpkin", "frost", "custom", "prism", "lightspeed", "aurora", "fragments", "dawn", "mint", "rose", "midnight", "sunbeam", "obsidian"};
     /** "Your own" cape: a picture, GIF or video made into a cape in the launcher's Locker. Shared with other
-     *  Peregrine players once the service's safety check has passed it. */
+     *  DART Client players once the service's safety check has passed it. */
     public static final int CUSTOM = 7;
     /** Animated capes: frames (files name_0.png ...) and how long each shows. */
     static final java.util.Map<String, Integer> FRAMES = new java.util.HashMap<String, Integer>();
@@ -227,16 +227,16 @@ public final class Cosmetics extends Module {
     public static final String REGISTRY =
             "https://raw.githubusercontent.com/retakesrunsyou/DART/main/cosmetics.json";
     static final long REFRESH_MS = 30 * 60_000L;
-    /** The Peregrine service (passed in by the launcher), or null. */
+    /** The DART Client service (passed in by the launcher), or null. */
     public static final String SERVICE = System.getProperty("peregrine.service");
     static final long LIVE_MS = 10 * 60_000L;
-    /** uuid -> {cape file or "" (a Peregrine player), or null (not one), time asked}. */
+    /** uuid -> {cape file or "" (a DART Client player), or null (not one), time asked}. */
     private static final Map<String, Object[]> LIVE = new ConcurrentHashMap<String, Object[]>();
     private static final Set<String> WANTED = ConcurrentHashMap.newKeySet();
     private static volatile boolean asking;
     private static volatile long askedAt;
 
-    /** Badge names in the list, and their glyph in the Peregrine font. */
+    /** Badge names in the list, and their glyph in the DART Client font. */
     public static final String[][] BADGES = {
         {"peregrine", Hooks.LOGO}, {"dev", ""}, {"staff", ""}, {"supporter", ""}, {"early", ""},
     };
@@ -379,14 +379,14 @@ public final class Cosmetics extends Module {
                 http("POST", base + "/v1/cape/report", body.toString(), null);
                 p.showMessage("DART Client: thanks, that cape is reported and hidden for you.");
             } catch (Exception e) {
-                System.out.println("[Peregrine] cape report not sent: " + e.getMessage());
+                System.out.println("[DART Client] cape report not sent: " + e.getMessage());
             }
         }, "DART Client report");
         t.setDaemon(true);
         t.start();
     }
 
-    /** What the service said about this player: their cape file, "" (Peregrine, no cape) or null. */
+    /** What the service said about this player: their cape file, "" (DART Client, no cape) or null. */
     static String live(String uuid) {
         if (SERVICE == null || SERVICE.isEmpty()) {
             return null;
@@ -404,13 +404,13 @@ public final class Cosmetics extends Module {
         return e == null ? null : (String) e[0];
     }
 
-    /** The Peregrine cape you wear (index into CAPES, 0 = none). */
+    /** The DART Client cape you wear (index into CAPES, 0 = none). */
     public static int capeIndex() {
         Cosmetics m = instance;
         return m == null || !m.enabled() ? 0 : m.cape.index;
     }
 
-    /** Puts on a Peregrine cape (from the Locker), saves it, and lets other Peregrine players know. */
+    /** Puts on a DART Client cape (from the Locker), saves it, and lets other DART Client players know. */
     public static void setCape(int index) {
         Cosmetics m = instance;
         if (m == null || index < 0 || index >= CAPES.length || locked(index)) {
@@ -424,7 +424,7 @@ public final class Cosmetics extends Module {
         announce(index);
     }
 
-    /** Tells the Peregrine service your new cape. It's proven to be you with the chat-signing
+    /** Tells the DART Client service your new cape. It's proven to be you with the chat-signing
      *  key Minecraft gives your account: Mojang signs that key, and this signs a one-time
      *  challenge with it. Your login never leaves the game. Quietly does nothing offline. */
     private static void announce(final int index) {
@@ -445,7 +445,7 @@ public final class Cosmetics extends Module {
                 http("PUT", base + "/v1/presence", body.toString(), null);
                 heard(uuid, file);
             } catch (Exception e) {
-                System.out.println("[Peregrine] cape not shared: " + e.getMessage());
+                System.out.println("[DART Client] cape not shared: " + e.getMessage());
             }
         }, "DART Client cape");
         t.setDaemon(true);
@@ -543,7 +543,7 @@ public final class Cosmetics extends Module {
         c.setRequestMethod(method);
         c.setDoOutput(true);
         c.setRequestProperty("Content-Type", "application/json");
-        c.setRequestProperty("User-Agent", "PeregrineClient");
+        c.setRequestProperty("User-Agent", "DART-Client");
         if (auth != null) {
             c.setRequestProperty("Authorization", auth);
         }
@@ -605,7 +605,7 @@ public final class Cosmetics extends Module {
                 c.setRequestMethod("POST");
                 c.setDoOutput(true);
                 c.setRequestProperty("Content-Type", "application/json");
-                c.setRequestProperty("User-Agent", "PeregrineClient");
+                c.setRequestProperty("User-Agent", "DART-Client");
                 c.getOutputStream().write(body.toString().getBytes(StandardCharsets.UTF_8));
                 if (c.getResponseCode() == 200) {
                     String json;
@@ -731,8 +731,8 @@ public final class Cosmetics extends Module {
                 h.setRequestMethod("PUT");
                 h.setDoOutput(true);
                 h.setRequestProperty("Content-Type", "application/octet-stream");
-                h.setRequestProperty("User-Agent", "PeregrineClient");
-                h.setRequestProperty("X-Peregrine-Proof", java.util.Base64.getEncoder().encodeToString(
+                h.setRequestProperty("User-Agent", "DART-Client");
+                h.setRequestProperty("X-DART Client-Proof", java.util.Base64.getEncoder().encodeToString(
                         proof.toString().getBytes(StandardCharsets.UTF_8)));
                 h.getOutputStream().write(net.peregrine.client.core.RemoteCapes.join(pngs, ms));
                 int code = h.getResponseCode();
@@ -750,7 +750,7 @@ public final class Cosmetics extends Module {
                 } else if (code == 400 || code == 413) {
                     // turned away for its size or shape (e.g. the service isn't updated yet): try again in a while
                     shareWait = 6 * 3600_000L;
-                    System.out.println("[Peregrine] cape not shared (" + code + "): " + said);
+                    System.out.println("[DART Client] cape not shared (" + code + "): " + said);
                 } else if (code == 422) {
                     remember(dir, "refused.txt", version);   // flagged by the safety check: don't send the same one again
                     refusedVersion = version;
@@ -758,7 +758,7 @@ public final class Cosmetics extends Module {
                             : "it wasn't accepted";
                     p.showMessage("DART Client: your cape isn't shared with others: " + why + " You still see it yourself.");
                 } else {
-                    System.out.println("[Peregrine] cape not shared yet (" + code + "): " + said);
+                    System.out.println("[DART Client] cape not shared yet (" + code + "): " + said);
                     // the check is down (503) or today's uploads are used up (429): wait longer, say so once
                     shareWait = code == 429 ? 6 * 3600_000L : 10 * 60_000L;
                     if (!toldWaiting && (code == 503 || code == 429)) {
@@ -768,7 +768,7 @@ public final class Cosmetics extends Module {
                     }
                 }
             } catch (Exception e) {
-                System.out.println("[Peregrine] cape not shared yet: " + e.getMessage());
+                System.out.println("[DART Client] cape not shared yet: " + e.getMessage());
             } finally {
                 sharing = false;
             }
@@ -870,7 +870,7 @@ public final class Cosmetics extends Module {
                 HttpURLConnection c = (HttpURLConnection) new URL(REGISTRY).openConnection();
                 c.setConnectTimeout(5000);
                 c.setReadTimeout(8000);
-                c.setRequestProperty("User-Agent", "PeregrineClient");
+                c.setRequestProperty("User-Agent", "DART-Client");
                 if (c.getResponseCode() == 200) {
                     try (InputStream in = c.getInputStream()) {
                         ByteArrayOutputStream b = new ByteArrayOutputStream();

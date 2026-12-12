@@ -472,7 +472,7 @@ public final class NowPlaying {
                 HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
                 c.setConnectTimeout(4000);
                 c.setReadTimeout(6000);
-                c.setRequestProperty("User-Agent", "PeregrineClient");
+                c.setRequestProperty("User-Agent", "DART-Client");
                 try (InputStream in = c.getInputStream()) {
                     img = ImageIO.read(in);
                 }

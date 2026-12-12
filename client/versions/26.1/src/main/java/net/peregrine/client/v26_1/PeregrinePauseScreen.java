@@ -7,7 +7,7 @@ import net.minecraft.network.chat.Component;
 import net.peregrine.client.core.PauseMenu;
 import net.peregrine.client.core.Peregrine;
 
-/** Peregrine's pause menu over the game. Layout lives in the core's PauseMenu. */
+/** DART Client's pause menu over the game. Layout lives in the core's PauseMenu. */
 public final class PeregrinePauseScreen extends Screen {
 
     /** Set to let Minecraft's own pause menu through once ("Advancements, stats & more"). */

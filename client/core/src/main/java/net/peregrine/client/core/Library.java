@@ -130,7 +130,7 @@ public final class Library {
                     : os.contains("mac") ? new String[] {"open", dir.toString()} : new String[] {"xdg-open", dir.toString()};
             new ProcessBuilder(cmd).start();
         } catch (IOException e) {
-            System.out.println("[Peregrine] couldn't open " + dir + ": " + e.getMessage());
+            System.out.println("[DART Client] couldn't open " + dir + ": " + e.getMessage());
         }
     }
 
@@ -144,7 +144,7 @@ public final class Library {
                 try {
                     INSTALLED.put(k, scan(k));
                 } catch (Exception e) {
-                    System.out.println("[Peregrine] couldn't list " + k.folder + ": " + e);
+                    System.out.println("[DART Client] couldn't list " + k.folder + ": " + e);
                 } finally {
                     SCANNED.put(k, System.currentTimeMillis());
                     SCANNING.remove(k);
@@ -328,7 +328,7 @@ public final class Library {
             rescan(k);
             return true;
         } catch (IOException e) {
-            System.out.println("[Peregrine] couldn't switch " + it.file + ": " + e.getMessage());
+            System.out.println("[DART Client] couldn't switch " + it.file + ": " + e.getMessage());
             return false;
         }
     }
@@ -352,7 +352,7 @@ public final class Library {
             rescan(k);
             return true;
         } catch (IOException e) {
-            System.out.println("[Peregrine] couldn't remove " + it.file + ": " + e.getMessage());
+            System.out.println("[DART Client] couldn't remove " + it.file + ": " + e.getMessage());
             return false;
         }
     }

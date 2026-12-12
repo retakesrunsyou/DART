@@ -1,4 +1,4 @@
-// Peregrine profiles: a tiny free service (Cloudflare Workers + KV) where players can share
+// DART Client profiles: a tiny free service (Cloudflare Workers + KV) where players can share
 // their setup (mods, resource packs and shaders from Modrinth, and their in-game mod
 // settings) under their Minecraft account, so friends can look it up in the launcher.
 //
@@ -96,7 +96,7 @@ function challengeText(nonce, uuid) {
 // Who sent this? Returns the account id (no dashes), or a Response saying why not.
 async function proven(env, body) {
   if (body.serverId && !body.nonce)
-    return reply({ error: "Update Peregrine to the newest version to share and show your badge." }, 426);
+    return reply({ error: "Update DART Client to the newest version to share and show your badge." }, 426);
   const uuid = String(body.uuid || "").replace(/-/g, "").toLowerCase();
   if (!UUID.test(uuid)) return reply({ error: "bad account id" }, 400);
   const nonce = String(body.nonce || "");
@@ -464,7 +464,7 @@ export default {
       return reply({ ok: true, uuid });
     }
 
-    // 3. "I play with Peregrine": other Peregrine players then see the falcon next to your
+    // 3. "I play with DART Client": other DART Client players then see the falcon next to your
     //    name and the cape you picked. Only your account id, cape and the day you last played
     //    are kept, for 60 days after you last play.
     if (path === "/v1/presence" && (request.method === "PUT" || request.method === "DELETE")) {
@@ -489,7 +489,7 @@ export default {
       return reply({ ok: true, uuid, cape, fx });
     }
 
-    // 4. Which of these players use Peregrine? (the game asks about players it can see)
+    // 4. Which of these players use DART Client? (the game asks about players it can see)
     if (path === "/v1/players" && request.method === "POST") {
       const body = await request.json().catch(() => ({}));
       const ids = [...new Set((body.uuids || []).map((u) => String(u).replace(/-/g, "").toLowerCase()))]

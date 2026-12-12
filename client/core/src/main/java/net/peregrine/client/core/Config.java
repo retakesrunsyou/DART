@@ -72,12 +72,12 @@ public final class Config {
                     loadModule(m, e.getValue().getAsJsonObject(), current);
                 } catch (Exception bad) {
                     // One odd value only resets that one feature, never everything else.
-                    System.err.println("[Peregrine] Couldn't read the settings of " + e.getKey() + ": " + bad);
+                    System.err.println("[DART Client] Couldn't read the settings of " + e.getKey() + ": " + bad);
                 }
             }
         } catch (Exception e) {
             // A broken file shouldn't stop the game; start from defaults instead.
-            System.err.println("[Peregrine] Couldn't read " + file + ", using defaults: " + e);
+            System.err.println("[DART Client] Couldn't read " + file + ", using defaults: " + e);
         }
     }
 
@@ -304,7 +304,7 @@ public final class Config {
             }
             Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
         } catch (Exception e) {
-            System.err.println("[Peregrine] Couldn't save settings: " + e);
+            System.err.println("[DART Client] Couldn't save settings: " + e);
         }
     }
 }

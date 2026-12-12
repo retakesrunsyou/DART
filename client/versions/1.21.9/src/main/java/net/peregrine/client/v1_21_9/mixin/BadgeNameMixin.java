@@ -13,7 +13,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Unique;
 
-/** Peregrine badges before other players' names above their heads (yours has the logo already). */
+/** DART Client badges before other players' names above their heads (yours has the logo already). */
 @Mixin(EntityRenderer.class)
 public abstract class BadgeNameMixin {
 

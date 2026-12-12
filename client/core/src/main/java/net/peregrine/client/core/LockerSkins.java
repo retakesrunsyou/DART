@@ -133,7 +133,7 @@ final class LockerSkins {
                 c.setDoOutput(true);
                 c.setRequestProperty("Authorization", "Bearer " + token);
                 c.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
-                c.setRequestProperty("User-Agent", "PeregrineClient");
+                c.setRequestProperty("User-Agent", "DART-Client");
                 try (OutputStream out = c.getOutputStream()) {
                     String head = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"variant\"\r\n\r\n"
                             + (s.slim ? "slim" : "classic") + "\r\n--" + boundary
@@ -166,7 +166,7 @@ final class LockerSkins {
                         while ((n = err.read(buf)) > 0 && b.size() < 4096) {
                             b.write(buf, 0, n);
                         }
-                        System.out.println("[Peregrine] skin upload: " + b);
+                        System.out.println("[DART Client] skin upload: " + b);
                     }
                 }
             } catch (Exception e) {

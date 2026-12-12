@@ -5,11 +5,11 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 
 /**
- * Your player on the main menu and in the Locker, drawn from your skin and Peregrine cape.
+ * Your player on the main menu and in the Locker, drawn from your skin and DART Client cape.
  * It turns (drag it, or click to spin it round), sways gently when left alone, and shows the
  * cape from behind. Drawn the same way as the launcher's Locker, so both look alike.
  *
- * The skin comes from the launcher's copy (skins/<your id>.png in Peregrine's data folder).
+ * The skin comes from the launcher's copy (skins/<your id>.png in DART Client's data folder).
  */
 public final class PlayerPreview {
 

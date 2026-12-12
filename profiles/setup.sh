@@ -18,5 +18,5 @@ echo "     (the first time, Cloudflare asks you to pick a workers.dev name: type
 npx --yes wrangler@3 deploy
 echo
 echo "Done! Your service's address is the https://...workers.dev line just above."
-echo "Put it in peregrine/__init__.py as PROFILES_URL (or send it to whoever builds Peregrine)."
+echo "Put it in peregrine/__init__.py as PROFILES_URL (or send it to whoever builds DART Client)."
 echo "After changing profiles/worker.js later, update the service with:  cd profiles && npx --yes wrangler@3 deploy"

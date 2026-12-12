@@ -238,7 +238,7 @@ final class LibraryPanel extends MenuPanel {
             } catch (Exception e) {
                 if (id == requestId) {
                     error = "Couldn't reach Modrinth. Check your internet and try again.";
-                    System.out.println("[Peregrine] Modrinth search failed: " + e);
+                    System.out.println("[DART Client] Modrinth search failed: " + e);
                 }
             } finally {
                 if (id == requestId) {

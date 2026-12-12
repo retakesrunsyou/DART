@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Toggle sneak stays on: Minecraft lets go of every key when a menu opens (Esc, Right Shift,
- * your inventory...) or the window loses focus, which made you stand up. With Peregrine's toggle
+ * your inventory...) or the window loses focus, which made you stand up. With DART Client's toggle
  * sneak on, a crouch you toggled stays toggled through all of that, until you press sneak again.
  */
 @Mixin(KeyMapping.class)

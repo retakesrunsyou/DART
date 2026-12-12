@@ -5,7 +5,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.ClientAsset;
 import net.minecraft.resources.ResourceLocation;
 
-/** Peregrine cape textures (assets/peregrine-client/textures/cape/), your own cape and other players' own capes. */
+/** DART Client cape textures (assets/peregrine-client/textures/cape/), your own cape and other players' own capes. */
 public final class Capes {
 
     private static final Map<String, ClientAsset.Texture> IDS = new ConcurrentHashMap<>();

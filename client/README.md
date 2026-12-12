@@ -1,9 +1,9 @@
-# Peregrine Client
+# DART Client
 
-The in-game part of Peregrine: press **Right Shift** in game for a see-through
+The in-game part of DART Client: press **Right Shift** in game for a see-through
 menu where you search and turn features on and off.
 
-**Main menu:** replaces Minecraft's title screen with Peregrine's (can be switched off).
+**Main menu:** replaces Minecraft's title screen with DART Client's (can be switched off).
 
 Out of the box only **FPS**, **Coordinates** and **Armor status** are on, at
 half size. Everything else is one click away.
@@ -69,7 +69,7 @@ hit color, item physics (dropped items lie flat), static FOV, steady camera,
 no menu blur, chunk borders, hitboxes, clean edges (no
 vignette), clear weather.
 
-Settings save to `config/peregrine-client.json`.
+Settings save to `config/dart-client.json`.
 
 ## Supported Minecraft versions
 
@@ -111,7 +111,7 @@ that one feature switches off instead of crashing the game.
 
 Java 21 builds 1.21.x; Java 25 builds everything including 26.x
 (`sudo apt install openjdk-25-jdk`). Jars land in `dist/` as
-`peregrine-client-<version>.jar`.
+`dart-client-<version>.jar`.
 
 You don't usually need to run this: publishing a GitHub release builds every
 version automatically and attaches the jars, and the launcher installs the
@@ -121,4 +121,4 @@ right one into each Fabric instance along with Fabric API.
 
 Make a class in `core/src/main/java/net/peregrine/client/core/modules/`
 (extend `Module`, or `HudModule` for something drawn on screen) and add it to
-the list in `Peregrine.java`. It appears in the menu, searchable, on every version.
+the list in `client class`. It appears in the menu, searchable, on every version.

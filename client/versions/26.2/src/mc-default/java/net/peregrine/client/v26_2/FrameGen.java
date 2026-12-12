@@ -115,7 +115,7 @@ public final class FrameGen {
             GLFW.glfwWindowHint(GLFW.GLFW_OPENGL_FORWARD_COMPAT, GLFW.GLFW_TRUE);
             GLFW.glfwWindowHint(GLFW.GLFW_VISIBLE, GLFW.GLFW_FALSE);
             GLFW.glfwWindowHint(GLFW.GLFW_FOCUSED, GLFW.GLFW_FALSE);
-            h = GLFW.glfwCreateWindow(16, 16, "Peregrine", 0L, w);
+            h = GLFW.glfwCreateWindow(16, 16, "DART Client", 0L, w);
             if (h == 0) {
                 throw new IllegalStateException("no shared context");
             }
@@ -127,9 +127,9 @@ public final class FrameGen {
             window = w;
             hidden = h;
             active = true;
-            System.out.println("[Peregrine] frame generation ready (the game draws on a shared context)");
+            System.out.println("[DART Client] frame generation ready (the game draws on a shared context)");
         } catch (Throwable e) {
-            System.err.println("[Peregrine] frame generation off: " + e.getMessage());
+            System.err.println("[DART Client] frame generation off: " + e.getMessage());
             GLFW.glfwMakeContextCurrent(w);
             if (h != 0) {
                 GLFW.glfwDestroyWindow(h);
@@ -355,7 +355,7 @@ public final class FrameGen {
             GL45.glBlitNamedFramebuffer(fallbackFbo, 0, 0, 0, s.w, s.h, 0, 0, s.w, s.h, GL11.GL_COLOR_BUFFER_BIT, GL11.GL_NEAREST);
             GLFW.glfwSwapBuffers(window);
         } catch (Throwable e) {
-            System.err.println("[Peregrine] couldn't show a frame: " + e);
+            System.err.println("[DART Client] couldn't show a frame: " + e);
         } finally {
             GLFW.glfwMakeContextCurrent(hidden);
             GL.setCapabilities(gameCaps);
@@ -365,7 +365,7 @@ public final class FrameGen {
     private static void fail(Throwable e) {
         if (!broken) {
             broken = true;
-            System.err.println("[Peregrine] frame generation stopped adding frames: " + e);
+            System.err.println("[DART Client] frame generation stopped adding frames: " + e);
         }
     }
 
@@ -493,7 +493,7 @@ public final class FrameGen {
                 }
             }
         } catch (Throwable e) {
-            System.err.println("[Peregrine] frame generation presenter stopped: " + e);
+            System.err.println("[DART Client] frame generation presenter stopped: " + e);
             broken = true;
             running = false;
             dead = true;

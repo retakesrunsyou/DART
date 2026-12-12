@@ -1,4 +1,4 @@
-"""Peregrine's bundled extras: a few popular, well-made Fabric mods that every Fabric
+"""DART Client's bundled extras: a few popular, well-made Fabric mods that every Fabric
 instance gets by default (food values, what you're looking at, voice chat, shaders...),
 plus a shader pack ready to switch on.
 
@@ -27,7 +27,7 @@ SET_VERSION = 2
 # The shader pack set up (switched off) the first time: MakeUp Ultra Fast, light and quick;
 # or Complementary Reimagined if that can't be had.
 SHADERS = ["makeup-ultra-fast-shaders", "complementary-reimagined"]
-# Packs an older Peregrine set up that Iris can't load: replaced with the one above.
+# Packs an older DART Client set up that Iris can't load: replaced with the one above.
 OLD_SHADERS = ("e-lite",)
 
 # Extras we used to add and no longer do: taken back out of instances we put them in
@@ -84,7 +84,7 @@ def sync(inst, progress=None, force: bool = False) -> dict:
         try:
             setup_shader(inst, progress)
         except Exception as e:  # offline: try again next launch
-            print(f"[peregrine] shader pack not set up: {e}")
+            print(f"[DART Client] shader pack not set up: {e}")
     return summary
 
 
@@ -108,7 +108,7 @@ def setup_shader(inst, progress=None) -> str:
             name = modrinth.install_pack(project, inst.data["mc_version"], folder, progress)
             break
         except Exception as e:
-            print(f"[peregrine] {project}: {e}")
+            print(f"[DART Client] {project}: {e}")
     if not name:
         return ""
     cfg = inst.game_dir / "config" / "iris.properties"

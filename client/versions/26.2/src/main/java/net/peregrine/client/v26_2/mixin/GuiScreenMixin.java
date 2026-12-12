@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
-/** Swaps Minecraft's title screen and pause menu for Peregrine's whenever the game opens them. */
+/** Swaps Minecraft's title screen and pause menu for DART Client's whenever the game opens them. */
 @Mixin(Gui.class)
 public abstract class GuiScreenMixin {
 

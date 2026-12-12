@@ -15,7 +15,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Other players' own capes: downloaded once from the Peregrine service (as checked when they were
+ * Other players' own capes: downloaded once from the DART Client service (as checked when they were
  * shared) and kept in <data>/capes/remote/<hash>/, at most 60 of them.
  */
 public final class RemoteCapes {
@@ -61,7 +61,7 @@ public final class RemoteCapes {
                 HttpURLConnection c = (HttpURLConnection) new URL(service.replaceAll("/+$", "") + "/v1/cape/" + hash).openConnection();
                 c.setConnectTimeout(8000);
                 c.setReadTimeout(60000);
-                c.setRequestProperty("User-Agent", "PeregrineClient");
+                c.setRequestProperty("User-Agent", "DART-Client");
                 if (c.getResponseCode() != 200) {
                     throw new java.io.IOException("answered " + c.getResponseCode());
                 }

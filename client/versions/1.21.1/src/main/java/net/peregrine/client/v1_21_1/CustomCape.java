@@ -62,7 +62,7 @@ final class CustomCape {
                 return id;
             } catch (Throwable t) {
                 img.close();
-                System.err.println("[Peregrine] couldn't show your cape: " + t);
+                System.err.println("[DART Client] couldn't show your cape: " + t);
             }
         } else if (img != null) {
             READ.put(name, img);   // not the render thread: later
@@ -115,7 +115,7 @@ final class CustomCape {
                         img.close();
                     }
                 } catch (Throwable e) {
-                    System.err.println("[Peregrine] couldn't read your cape (" + f.getFileName() + "): " + e);
+                    System.err.println("[DART Client] couldn't read your cape (" + f.getFileName() + "): " + e);
                     break;
                 }
             }
