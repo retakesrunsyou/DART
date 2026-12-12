@@ -63,7 +63,7 @@ public final class PeregrineClientMod implements ClientModInitializer {
             Peregrine.get().renderHud(new GuiDraw(graphics));
         });
 
-        ClientLifecycleEvents.CLIENT_STARTED.register(mc -> WindowBrand.apply(mc.getWindow().getWindow()));
+        ClientLifecycleEvents.CLIENT_STARTED.register(mc -> WindowBrand.apply(mc.getWindow()));
         ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> Peregrine.get().shutdown());
     }
 

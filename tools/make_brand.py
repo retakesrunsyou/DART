@@ -81,6 +81,12 @@ def main():
     icon.save(ASSETS / "dart-client.ico", sizes=[(n, n) for n in (16, 24, 32, 48, 64, 128, 256)])
     raster(svg, 128, 128).save(GAME / "icon.png", optimize=True)
 
+    window_icons = GAME / "window-icon/icons"
+    window_icons.mkdir(parents=True, exist_ok=True)
+    for size in (16, 32, 48, 128, 256):
+        raster(svg, size, size).save(window_icons / f"icon_{size}x{size}.png", optimize=True)
+    icon.save(window_icons / "minecraft.icns")
+
     textures = GAME / "textures"
     # The bitmap font scales a 32px high cell to eight GUI pixels.
     inset_mark(56, 32, 52, 26).save(textures / "font/logo.png")
