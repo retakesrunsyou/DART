@@ -1,7 +1,9 @@
 package net.peregrine.client.core.modules;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Random;
 
 import net.peregrine.client.core.Draw;
@@ -40,7 +42,7 @@ public final class Lyrics extends Module {
     public final SliderSetting distance = add(new SliderSetting("distance", "Distance", 2f, 30f, 0.5f, 7f, "%.1f blocks"));
     public final SliderSetting height = add(new SliderSetting("height", "Height", -3f, 6f, 0.25f, 0.5f, "%+.2f blocks"));
     // look
-    public final ChoiceSetting font = add(new ChoiceSetting("font", "Font", 1, "Lexend", "Lexend Medium", "Lexend Bold", "Lexend Italic"));
+    public final ChoiceSetting font = add(new ChoiceSetting("font", "Font", 1, "Minecraft", "Plex Sans Medium", "Plex Sans Bold", "Plex Sans Italic"));
     public final ChoiceSetting colors = add(new ChoiceSetting("colors", "Colors", HIGHLIGHT,
             "Highlight as sung", "Solid", "Gradient", "Rainbow", "Glitch"));
     public final ColorSetting color = add(new ColorSetting("color", "Text color", 0xFFFFFFFF, false));
@@ -79,13 +81,19 @@ public final class Lyrics extends Module {
         double fromX, fromY, fromZ;   // where "zoom from far" starts
     }
 
+    private static final WorldText[] EMPTY = new WorldText[0];
     private final List<Word> words = new ArrayList<Word>();
     private final Random rnd = new Random();
+    private WeakReference<Object> world = new WeakReference<>(null);
+    private int lastMode = -1;
+    private boolean lastSeeThrough;
     private String songKey = "";
     private int lastLine = Integer.MIN_VALUE;
     private int spawnedUpTo = -1;   // words of the current line already put up
     private double ax, ay, az, aYaw = Double.NaN, aPitch;
     private boolean anchored;
+    private long nextBlockCheck;
+    private double clearance = 1;
 
     public Lyrics() {
         super("lyrics", "Lyrics", "The song you're playing, as 3D words in the world", Category.VISUALS, false);
@@ -93,8 +101,19 @@ public final class Lyrics extends Module {
 
     @Override
     protected void onDisable() {
-        Hooks.worldTexts = new WorldText[0];
+        reset();
+    }
+
+    private void reset() {
+        Hooks.worldTexts = EMPTY;
         words.clear();
+        songKey = "";
+        lastLine = Integer.MIN_VALUE;
+        spawnedUpTo = -1;
+        anchored = false;
+        aYaw = Double.NaN;
+        nextBlockCheck = 0;
+        clearance = 1;
     }
 
     private int second() {
@@ -107,28 +126,39 @@ public final class Lyrics extends Module {
     @Override
     public void renderWorld(Draw d, Platform p) {
         if (!p.inWorld() || !Hooks.canDrawWorldText) {
-            Hooks.worldTexts = new WorldText[0];
+            reset();
             return;
+        }
+        Object level = p.worldIdentity();
+        if (world.get() != level || lastMode != mode.index || lastSeeThrough != seeThrough.value) {
+            world = new WeakReference<>(level);
+            lastMode = mode.index;
+            lastSeeThrough = seeThrough.value;
+            reset();
         }
         long now = System.currentTimeMillis();
         NowPlaying.Track t = NowPlaying.get();
         LyricsSource.Song song = t == null || t.title.isEmpty() ? null : LyricsSource.get(t);
-        List<WorldText> out = new ArrayList<WorldText>();
+        int i = -1;
+        float sung = 0;
         if (song == null || song.lines.isEmpty()) {
             leaveAll(now);
+            songKey = "";
         } else {
             if (!song.key.equals(songKey)) {
                 songKey = song.key;
                 leaveAll(now);
                 anchored = false;
+                aYaw = Double.NaN;
+                nextBlockCheck = 0;
                 lastLine = Integer.MIN_VALUE;
             }
             long ms = t.positionNow() + Math.round(timing.value);
             List<LyricsSource.Line> lines = song.lines;
-            int i = LyricsSource.lineAt(lines, ms);
+            i = LyricsSource.lineAt(lines, ms);
             long next = i + 1 < lines.size() ? lines.get(i + 1).at : (i >= 0 ? lines.get(i).at + 5000 : 0);
             String text = i >= 0 ? lines.get(i).text : "";
-            float sung = i >= 0 ? lines.get(i).sungChars(ms, next) : 0;
+            sung = i >= 0 ? lines.get(i).sungChars(ms, next) : 0;
             if (i != lastLine) {
                 lineChanged(p, i, text, now);
                 lastLine = i;
@@ -136,9 +166,6 @@ public final class Lyrics extends Module {
             }
             if (mode.index == AROUND) {
                 spawnWords(p, i, text, sung, now);
-            }
-            for (Word w : words) {
-                emit(p, w, i, sung, now, out);
             }
         }
         // words that have been up long enough start going
@@ -150,7 +177,15 @@ public final class Lyrics extends Module {
         // finished words go
         float outLen = 500f / speed.value;
         words.removeIf(w -> w.leaving >= 0 && now - w.leaving > outLen);
-        Hooks.worldTexts = out.toArray(new WorldText[0]);
+        if (words.isEmpty()) {
+            Hooks.worldTexts = EMPTY;
+            return;
+        }
+        List<WorldText> out = new ArrayList<>(words.size());
+        for (Word w : words) {
+            emit(p, w, i, sung, now, out);
+        }
+        Hooks.worldTexts = out.isEmpty() ? EMPTY : out.toArray(new WorldText[0]);
     }
 
     private void leaveAll(long now) {
@@ -167,21 +202,26 @@ public final class Lyrics extends Module {
             leaveAll(now);
             if (line >= 0 && !text.isEmpty()) {
                 Word w = new Word();
-                w.text = caps.value ? text.toUpperCase() : text;
+                w.text = caps.value ? text.toUpperCase(Locale.ROOT) : text;
                 w.line = line;
                 w.wholeLine = true;
                 w.born = now;
                 w.seed = rnd.nextFloat() * 10f;
-                place(p, w, true);
+                place(p, w);
                 if (mode.index == FIXED) {   // every line where the song's first line went
                     if (anchored) {
                         w.x = ax;
                         w.y = ay;
                         w.z = az;
+                        w.fit = (float) clearance;
                     } else {
+                        if (w.fit == 0) {
+                            return;
+                        }
                         ax = w.x;
                         ay = w.y;
                         az = w.z;
+                        clearance = w.fit;
                         anchored = true;
                     }
                 }
@@ -200,14 +240,16 @@ public final class Lyrics extends Module {
         for (String part : parts) {
             if (!part.isEmpty() && index > spawnedUpTo && sung > at) {
                 Word w = new Word();
-                w.text = caps.value ? part.toUpperCase() : part;
+                w.text = caps.value ? part.toUpperCase(Locale.ROOT) : part;
                 w.line = line;
                 w.firstChar = at;
                 w.born = now;
                 w.seed = rnd.nextFloat() * 10f;
-                place(p, w, false);
-                words.add(w);
+                place(p, w);
                 spawnedUpTo = index;
+                if (w.fit > 0) {
+                    words.add(w);
+                }
                 // too many: the oldest still up starts going
                 int up = 0;
                 for (Word o : words) {
@@ -231,8 +273,8 @@ public final class Lyrics extends Module {
     }
 
     /** Where a new word or line goes, and how big. */
-    private void place(Platform p, Word w, boolean line) {
-        double eyeY = p.y() + 1.62;
+    private void place(Platform p, Word w) {
+        double eyeY = p.eyeY();
         double yaw = Math.toRadians(p.yaw()), pitch = Math.toRadians(p.pitch());
         double dist;
         if (mode.index == AROUND) {
@@ -257,12 +299,19 @@ public final class Lyrics extends Module {
         w.x = p.x() - Math.sin(yaw) * cp * dist;
         w.y = eyeY - Math.sin(pitch) * dist + (mode.index == AROUND ? 0 : height.value);
         w.z = p.z() + Math.cos(yaw) * cp * dist;
+        if (!seeThrough.value && (mode.index == AROUND || mode.index == FIXED && !anchored)) {
+            double clear = p.lyricClearance(w.x, w.y, w.z);
+            w.x = lerp(p.x(), w.x, clear);
+            w.y = lerp(eyeY, w.y, clear);
+            w.z = lerp(p.z(), w.z, clear);
+            w.fit = clear * dist < 0.65 ? 0 : (float) clear;
+        }
         // the same size on screen at any distance, a little varied when they're all around
         float base = 0.05f * textSize.value * (float) (dist / 7.0) * (font.index == WorldText.FONT_INTER ? 1.5f : 1f);
         w.size = mode.index == SKY ? base * 1.6f : mode.index == AROUND ? base * (0.85f + rnd.nextFloat() * 0.3f) : base;
-        w.fromX = p.x() - Math.sin(yaw) * cp * dist * 3;
-        w.fromY = w.y + 4;
-        w.fromZ = p.z() + Math.cos(yaw) * cp * dist * 3;
+        w.fromX = w.fit < 1f ? w.x : p.x() - Math.sin(yaw) * cp * dist * 3;
+        w.fromY = w.fit < 1f ? w.y : w.y + 4;
+        w.fromZ = w.fit < 1f ? w.z : p.z() + Math.cos(yaw) * cp * dist * 3;
     }
 
     // ------------------------------------------------------------------ drawing one word
@@ -277,22 +326,21 @@ public final class Lyrics extends Module {
             }
             aYaw += Math.atan2(Math.sin(yaw - aYaw), Math.cos(yaw - aYaw)) * (mode.index == SKY ? 0.02 : 0.08);
             double dist = mode.index == SKY ? 45 : distance.value;
-            double eye = p.y() + 1.62;
+            double eye = p.eyeY();
             double tx, ty, tz;
+            double d = dist;
             if (mode.index == FOLLOW) {
                 // up and down too: look up and the words hang over you looking down, look down
                 // and they lie on the ground at your feet
                 double pitch = Math.toRadians(Math.max(-82, Math.min(82, p.pitch())));
                 aPitch = anchored ? aPitch + (pitch - aPitch) * 0.08 : pitch;
                 double sp = Math.sin(aPitch), cp = Math.cos(aPitch);
-                double d = dist;
                 if (sp > 0) {   // looking down: stop at the floor
-                    d = Math.min(d, Math.max(0.6, (1.62 + height.value * cp - 0.08) / sp));
+                    d = Math.min(d, Math.max(0.6, (eye - p.y() + height.value * cp - 0.08) / sp));
                 }
                 tx = p.x() - Math.sin(aYaw) * cp * d;
                 tz = p.z() + Math.cos(aYaw) * cp * d;
                 ty = eye - sp * d + height.value * cp;
-                w.fit = (float) (d / dist);   // closer on the floor, so smaller to look the same
             } else {
                 tx = p.x() - Math.sin(aYaw) * dist;
                 tz = p.z() + Math.cos(aYaw) * dist;
@@ -307,9 +355,17 @@ public final class Lyrics extends Module {
             ax += (tx - ax) * 0.15;
             ay += (ty - ay) * 0.15;
             az += (tz - az) * 0.15;
-            w.x = wx = ax;
-            w.y = wy = ay;
-            w.z = wz = az;
+            if (!seeThrough.value && now >= nextBlockCheck) {
+                clearance = p.lyricClearance(ax, ay, az);
+                nextBlockCheck = now + 50;
+            }
+            w.x = wx = lerp(p.x(), ax, clearance);
+            w.y = wy = lerp(eye, ay, clearance);
+            w.z = wz = lerp(p.z(), az, clearance);
+            w.fit = (float) (clearance * d / dist);
+            if (clearance * d < 0.65) {
+                return;
+            }
         }
         float sp = speed.value;
         float tIn = Math.min(1f, (now - w.born) / (420f / sp));
@@ -435,9 +491,7 @@ public final class Lyrics extends Module {
         int a = Math.round(alpha * 255);
         t.color = argb(base, a);
         t.sideColor = sides.index == 1 ? 0xFF101014 : sides.index == 2 ? sec : base;
-        if (outline.value > 0) {
-            t.outlineColor = argb(0x000000, Math.round(outline.value * 255));
-        }
+        t.outlineColor = argb(0x000000, Math.round(outline.value * a));
         if (glow.value > 0) {
             float g = idle.index == BREATHE && q == 0 ? glow.value * (0.55f + 0.45f * (float) Math.sin(life * 2.4 * sp + w.seed)) : glow.value;
             t.glowColor = argb(colors.index == HIGHLIGHT ? sec : base, Math.round(g * 140));
@@ -509,8 +563,11 @@ public final class Lyrics extends Module {
             widths[k] = p.worldTextWidth(parts[k], line.font);
             total += widths[k] + (k > 0 ? space : 0);
         }
-        double r = distance.value;
         double cx = p.x(), cz = p.z();
+        double r = Math.hypot(line.x - cx, line.z - cz);
+        if (r < 0.05) {
+            return;
+        }
         double baseYaw = Math.atan2(-(line.x - cx), line.z - cz);
         float pos = -total / 2f;
         int at = 0;
@@ -546,6 +603,9 @@ public final class Lyrics extends Module {
                 w.dy = java.util.Arrays.copyOfRange(line.dy, Math.min(at, line.dy.length), Math.min(at + len, line.dy.length));
                 if (line.rot != null) {
                     w.rot = java.util.Arrays.copyOfRange(line.rot, Math.min(at, line.rot.length), Math.min(at + len, line.rot.length));
+                }
+                if (line.scale != null) {
+                    w.scale = java.util.Arrays.copyOfRange(line.scale, Math.min(at, line.scale.length), Math.min(at + len, line.scale.length));
                 }
             }
             at += len + 1;

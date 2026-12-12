@@ -3,15 +3,13 @@ package net.peregrine.client.core;
 import java.util.List;
 
 /**
- * The HUD editor (Edit HUD in the Right Shift menu), like Lunar's:
+ * The HUD editor (Edit HUD in the Right Shift menu):
  *
  *  - drag any HUD item anywhere; it snaps to the screen's centre lines and edges
  *  - drag the corner handle, or scroll over an item, to make it bigger or smaller
  *  - right-click an item for its style: size, text and label colours, RGB text,
  *    background on/off and how see-through it is, text shadow, reset or hide
  *  - right-click empty space for Reset all and Done; Esc or Enter saves and leaves
- *
- * Nothing sits across the top of the screen, so every spot can be used.
  *
  * HUD items live in screen (GUI) pixels. The editor's own buttons and panel are
  * drawn at the menu's finer scale (k), so they stay small and tidy.
@@ -27,6 +25,7 @@ final class HudEditor {
     };
 
     private static final int SNAP = 4;
+    private static final int TOOL_W = 49, TOOL_H = 18, TOOL_GAP = 4;
     private static final int HANDLE = 6;
     private static final int PANEL_W = 136;
     private static final int SW = 9;       // colour swatch size (the last one opens the colour picker)
@@ -40,6 +39,8 @@ final class HudEditor {
     private float baseW, baseH;   // the selected item's size at 100%, while resizing
     private int anchorX, anchorY; // its top-left, kept still while resizing
     private int guideX = -1, guideY = -1;
+    private int snapGuide;
+    private boolean grid = true;
     private boolean exit;
     private float k = 1f;
 
@@ -66,6 +67,7 @@ final class HudEditor {
         selected = null;
         styleOpen = false;
         menuOpen = false;
+        picking = null;
         drag = Drag.NONE;
         exit = false;
         guideX = guideY = -1;
@@ -78,8 +80,8 @@ final class HudEditor {
     private float pickH, pickS = 1f, pickV = 1f;
     private int pickX, pickY;
     private static final int PICK_W = 112, PICK_H = 92, SV_W = 80, SV_H = 60;
-    private float modsGlow;
-    private int modsX, modsY, modsW, modsH;   // the "Mods" button in the middle (UI units)
+    private int toolsX, toolsY;
+    private boolean toolsVisible;
 
     /** Opens with one item picked and its style panel showing (from its settings page). */
     void openFor(HudModule h) {
@@ -133,14 +135,21 @@ final class HudEditor {
             styleOpen = false;
         }
 
-        // Faint centre lines help line things up; brighter while something snaps to them.
-        d.rect(sw / 2, 0, 1, sh, guideX == sw / 2 ? Theme.withAlpha(a, 0xC0) : 0x14FFFFFF);
-        d.rect(0, sh / 2, sw, 1, guideY == sh / 2 ? Theme.withAlpha(a, 0xC0) : 0x14FFFFFF);
-        if (guideX >= 0 && guideX != sw / 2) {
-            d.rect(guideX, 0, 1, sh, Theme.withAlpha(a, 0xC0));
+        if (grid) {
+            int step = Math.max(12, Math.round(16 * k));
+            int cx = sw / 2, cy = sh / 2;
+            for (int x = cx % step; x < sw; x += step) {
+                d.rect(x, 0, 1, sh, x == cx ? 0x46FFFFFF : (x - cx) % (step * 4) == 0 ? 0x23FFFFFF : 0x11FFFFFF);
+            }
+            for (int y = cy % step; y < sh; y += step) {
+                d.rect(0, y, sw, 1, y == cy ? 0x46FFFFFF : (y - cy) % (step * 4) == 0 ? 0x23FFFFFF : 0x11FFFFFF);
+            }
         }
-        if (guideY >= 0 && guideY != sh / 2) {
-            d.rect(0, guideY, sw, 1, Theme.withAlpha(a, 0xC0));
+        if (guideX >= 0) {
+            d.rect(Math.min(guideX, sw - 1), 0, 1, sh, Theme.withAlpha(a, 0xDC));
+        }
+        if (guideY >= 0) {
+            d.rect(0, Math.min(guideY, sh - 1), sw, 1, Theme.withAlpha(a, 0xDC));
         }
 
         HudModule hover = itemAt(mx, my);
@@ -180,35 +189,28 @@ final class HudEditor {
         if (tag != null && tag.lastX >= 0) {
             String text = tag.name + (tag.scale != 1f ? "  " + Math.round(tag.scale * 100) + "%" : "");
             int tw = d.width(text) + 8;
-            int tx = ui(tag.lastX);
+            int tx = Math.max(2, Math.min(ui(tag.lastX), ui(sw) - tw - 2));
             int ty = ui(tag.lastY) - 13;
             if (ty < 2) {
                 ty = ui(tag.lastY + tag.lastH) + 2;
             }
-            d.roundRect(tx, ty, tw, 11, Theme.withAlpha(a, 0xEE));
-            d.text(text, tx + 4, ty + 2, 0xFF15171C, false);
+            ty = Math.max(2, Math.min(ty, ui(sh) - 13));
+            d.roundRect(tx, ty, tw, 11, a);
+            d.text(text, tx + 4, ty + 2, Theme.onColor(a), false);
         }
-        // In the middle, like Lunar's: a button back to the mods menu (hidden while dragging).
-        modsW = 0;
-        if (drag == Drag.NONE) {
+        toolsVisible = drag == Drag.NONE && !menuOpen && !styleOpen();
+        if (toolsVisible) {
             int usw = ui(sw), ush = ui(sh);
-            modsW = 70;
-            modsH = 22;
-            modsX = (usw - modsW) / 2;
-            modsY = (ush - modsH) / 2;
-            boolean mh = in(ui(mx), ui(my), modsX, modsY, modsW, modsH);
-            modsGlow += ((mh ? 1f : 0f) - modsGlow) * 0.25f;
-            MenuStyle.panel(d, modsX, modsY, modsW, modsH, Theme.mix(MenuStyle.ROW, MenuStyle.ROW_HOVER, modsGlow));
-            int fg = Theme.TEXT;
-            Glass.logo(d, modsX + 9, modsY + 3, 1.3f, Theme.MUTED);
-            d.text("Mods", modsX + 28, modsY + 7, fg, false);
-            // a short how-to that fades away after a few seconds
+            toolsX = (usw - 2 * TOOL_W - TOOL_GAP) / 2;
+            toolsY = ush - TOOL_H - 8;
+            tool(d, grid ? "Grid on" : "Grid off", toolsX, mx, my, false, a);
+            tool(d, "Done", toolsX + TOOL_W + TOOL_GAP, mx, my, true, a);
             long age = System.currentTimeMillis() - openedAt;
             if (age < 7000) {
                 float t = age < 5500 ? 1f : 1f - (age - 5500) / 1500f;
-                String tip = "Drag to move  ·  Scroll to resize  ·  Right-click for style  ·  Esc to finish";
+                String tip = d.trim("Drag to move  ·  Scroll to resize  ·  Right-click for style", usw - 24);
                 int tw = d.width(tip) + 14;
-                int ty = modsY + modsH + 8;
+                int ty = toolsY - 17;
                 d.roundRect((usw - tw) / 2, ty, tw, 13, 6, Theme.withAlpha(0xFF0B0D11, Math.round(0xB0 * t)));
                 d.text(tip, (usw - tw) / 2 + 7, ty + 3, Theme.withAlpha(Theme.MUTED, Math.max(4, Math.round(0xFF * t))), false);
             }
@@ -225,6 +227,13 @@ final class HudEditor {
             renderMenu(d, mx, my, a);
         }
         d.popScale();
+    }
+
+    private void tool(Draw d, String label, int x, int mx, int my, boolean primary, int accent) {
+        boolean hover = in(ui(mx), ui(my), x, toolsY, TOOL_W, TOOL_H);
+        MenuStyle.button(d, x, toolsY, TOOL_W, TOOL_H, primary, hover ? 1f : 0f, accent);
+        d.text(label, x + (TOOL_W - d.width(label)) / 2, toolsY + (TOOL_H - d.lineHeight()) / 2,
+                primary ? Theme.onColor(accent) : Theme.TEXT, false);
     }
 
     private void renderNoWorld(Draw d, int mx, int my, int a) {
@@ -398,15 +407,7 @@ final class HudEditor {
     }
 
     private void slider(Draw d, int y, float t, int a) {
-        t = Math.max(0f, Math.min(1f, t));
-        d.roundRect(sliderX, y, sliderW, 3, 0xFF343434);
-        int fill = Math.round(sliderW * t);
-        if (fill > 0) {
-            d.roundRect(sliderX, y, Math.max(3, fill), 3, a);
-        }
-        int kx = sliderX + fill - 3;
-        d.rect(kx + 1, y - 2, 5, 7, 0xFFFFFFFF);
-        d.rect(kx, y - 1, 7, 5, 0xFFFFFFFF);
+        MenuStyle.slider(d, sliderX, y + 1, sliderW, t, a, false);
     }
 
     private void swatchRow(Draw d, String label, int y, int current, int def, int umx, int umy, int a) {
@@ -553,9 +554,7 @@ final class HudEditor {
     private void toggleRow(Draw d, String label, int y, boolean on, int a) {
         d.text(label, panelX + 8, y, Theme.MUTED, false);
         int tx = panelX + PANEL_W - 8 - 18;
-        d.roundRect(tx, y - 1, 18, 9, on ? a : 0xFF343434);
-        int kx = tx + (on ? 10 : 2);
-        d.rect(kx, y + 1, 6, 5, 0xFFFFFFFF);
+        MenuStyle.toggle(d, tx, y - 2, 18, 10, on ? 1f : 0f, a, false);
     }
 
     // ------------------------------------------------------------ input (screen coordinates)
@@ -617,10 +616,6 @@ final class HudEditor {
             }
             return true;
         }
-        if (button == 0 && modsW > 0 && in(umx, umy, modsX, modsY, modsW, modsH)) {
-            exit = true;   // back to the mods menu
-            return true;
-        }
         if (button == 0 && onHandle(mx, my)) {
             drag = Drag.RESIZE;
             baseW = selected.lastW / selected.scale;
@@ -630,6 +625,16 @@ final class HudEditor {
             return true;
         }
         HudModule h = itemAt(mx, my);
+        if (h == null && button == 0 && toolsVisible) {
+            if (in(umx, umy, toolsX, toolsY, TOOL_W, TOOL_H)) {
+                grid = !grid;
+                return true;
+            }
+            if (in(umx, umy, toolsX + TOOL_W + TOOL_GAP, toolsY, TOOL_W, TOOL_H)) {
+                exit = true;
+                return true;
+            }
+        }
         if (h != null) {
             if (h != selected) {
                 styleOpen = false;
@@ -807,40 +812,13 @@ final class HudEditor {
             int sw = p.screenWidth(), sh = p.screenHeight();
             int x = mx - dragDX, y = my - dragDY;
             guideX = guideY = -1;
-            // Snap to the centre lines and the screen edges.
-            if (Math.abs(x + w / 2 - sw / 2) <= SNAP) {
-                x = sw / 2 - w / 2;
-                guideX = sw / 2;
-            } else if (Math.abs(x) <= SNAP) {
-                x = 0;
-            } else if (Math.abs(x + w - sw) <= SNAP) {
-                x = sw - w;
+            if (!p.keyDown(341) && !p.keyDown(345)) {   // Ctrl temporarily disables snapping.
+                x = snapTo(x, w, sw, true);
+                guideX = snapGuide;
+                y = snapTo(y, h, sh, false);
+                guideY = snapGuide;
             }
-            if (Math.abs(y + h / 2 - sh / 2) <= SNAP) {
-                y = sh / 2 - h / 2;
-                guideY = sh / 2;
-            } else if (Math.abs(y) <= SNAP) {
-                y = 0;
-            } else if (Math.abs(y + h - sh) <= SNAP) {
-                y = sh - h;
-            }
-            // Line up with the other HUD items: their edges and centres.
-            if (guideX < 0) {
-                int[] snapped = snapTo(x, w, true);
-                if (snapped != null) {
-                    x = snapped[0];
-                    guideX = snapped[1];
-                }
-            }
-            if (guideY < 0) {
-                int[] snapped = snapTo(y, h, false);
-                if (snapped != null) {
-                    y = snapped[0];
-                    guideY = snapped[1];
-                }
-            }
-            selected.moveTo(x, y, p);
-            pc.markDirty();
+            moveSelected(x, y);
             return true;
         }
         if (drag == Drag.RESIZE && selected != null) {
@@ -871,13 +849,18 @@ final class HudEditor {
         return false;
     }
 
-    /**
-     * Snaps a position (x or y) so the dragged item's start, middle or end lines up
-     * with another item's. Returns {new position, guide line} or null.
-     */
-    private int[] snapTo(int pos, int size, boolean horizontal) {
-        int best = SNAP + 1;
-        int[] out = null;
+    /** Aligns the nearest matching edge or centre, preferring screen guides on ties. */
+    private int snapTo(int pos, int size, int span, boolean horizontal) {
+        snapGuide = -1;
+        int bestDelta = SNAP + 1;
+        for (int i = 0; i < 3; i++) {
+            int line = span * i / 2;
+            int delta = line - (pos + size * i / 2);
+            if (Math.abs(delta) < Math.abs(bestDelta)) {
+                bestDelta = delta;
+                snapGuide = line;
+            }
+        }
         for (Module m : pc.modules()) {
             if (!(m instanceof HudModule) || m == selected || !m.enabled()) {
                 continue;
@@ -888,19 +871,48 @@ final class HudEditor {
             }
             int start = horizontal ? o.lastX : o.lastY;
             int len = horizontal ? o.lastW : o.lastH;
-            int[] lines = {start, start + len / 2, start + len};
-            for (int line : lines) {
-                int[] mine = {pos, pos + size / 2, pos + size};
+            for (int i = 0; i < 3; i++) {
+                int line = start + len * i / 2;
                 for (int k = 0; k < 3; k++) {
-                    int dist = Math.abs(mine[k] - line);
-                    if (dist < best) {
-                        best = dist;
-                        out = new int[] {pos + (line - mine[k]), line};
+                    int delta = line - (pos + size * k / 2);
+                    if (Math.abs(delta) < Math.abs(bestDelta) && pos + delta >= 0 && pos + delta + size <= span) {
+                        bestDelta = delta;
+                        snapGuide = line;
                     }
                 }
             }
         }
-        return out;
+        return snapGuide >= 0 ? pos + bestDelta : pos;
+    }
+
+    private void moveSelected(int x, int y) {
+        Platform p = pc.platform();
+        int nextX = Math.max(0, Math.min(p.screenWidth() - selected.lastW, x));
+        int nextY = Math.max(0, Math.min(p.screenHeight() - selected.lastH, y));
+        if (nextX == selected.lastX && nextY == selected.lastY) {
+            return;
+        }
+        selected.lastX = nextX;
+        selected.lastY = nextY;
+        selected.moveTo(nextX, nextY, p);
+        pc.markDirty();
+    }
+
+    boolean keyPressed(int key) {
+        if (!pc.platform().inWorld() || drag != Drag.NONE) {
+            return false;
+        }
+        if (key == 'G') {
+            grid = !grid;
+            return true;
+        }
+        if (selected == null || key < 262 || key > 265) {
+            return false;
+        }
+        int dx = key == 262 ? 1 : key == 263 ? -1 : 0;
+        int dy = key == 264 ? 1 : key == 265 ? -1 : 0;
+        moveSelected(selected.lastX + dx, selected.lastY + dy);
+        return true;
     }
 
     boolean mouseReleased() {
@@ -912,6 +924,10 @@ final class HudEditor {
 
     /** Scrolling over an item (or with one selected) changes its size in 5% steps. */
     boolean mouseScrolled(double amount, int mx, int my) {
+        if (amount == 0 || drag != Drag.NONE || menuOpen || picking != null
+                || styleOpen() && in(ui(mx), ui(my), panelX, panelY, PANEL_W, panelH)) {
+            return false;
+        }
         HudModule h = itemAt(mx, my);
         if (h == null) {
             h = selected;

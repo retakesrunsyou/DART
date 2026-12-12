@@ -524,7 +524,7 @@ def all_instances() -> list:
 
 
 def _announce_later(account: dict) -> None:
-    """In the background while the game starts: let other DART Client players see the falcon
+    """In the background while the game starts: let other DART Client players see the DC badge
     by this player's name, and their cape (see profiles.announce)."""
     import threading
 

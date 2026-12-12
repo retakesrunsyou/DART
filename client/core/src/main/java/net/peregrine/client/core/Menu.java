@@ -2856,10 +2856,12 @@ public final class Menu {
         }
         if (editingHud) {
             if (key == KEY_ESCAPE || key == KEY_ENTER) {
+                editor.mouseReleased();
                 editingHud = false;
+                pc.markDirty();
                 return true;
             }
-            return false;
+            return editor.keyPressed(key);
         }
         if (page != null) {
             if (key == KEY_ESCAPE && picker.open()) {

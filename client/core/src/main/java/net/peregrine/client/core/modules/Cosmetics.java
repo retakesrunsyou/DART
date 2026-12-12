@@ -31,11 +31,11 @@ import net.peregrine.client.core.settings.ChoiceSetting;
  * Everyone else who plays with DART Client shows up by themselves: the launcher tells the
  * DART Client service which cape you picked when you press Play, and the game asks the
  * service about the players it can see (a few at a time, remembered for ten minutes), then
- * shows the falcon by their name and their cape.
+ * shows the DC badge by their name and renders their cape.
  */
 public final class Cosmetics extends Module {
 
-    public static final String[] CAPES = {"None", "Light", "Violet", "Ember", "Starry night", "Pumpkin", "Frost", "Your own", "Prism", "Lightspeed", "Aurora", "Fragments", "Dawn", "Mint", "Rose", "Midnight", "Sunbeam", "Obsidian"};
+    public static final String[] CAPES = {"None", "DC", "Violet", "Ember", "Starry night", "Pumpkin", "Frost", "Your own", "Prism", "Lightspeed", "Aurora", "Fragments", "Dawn", "Mint", "Rose", "Midnight", "Sunbeam", "Obsidian"};
     /** Texture names, under assets/peregrine-client/textures/cape/ ("custom" is your own, made in the launcher). */
     public static final String[] FILES = {null, "light", "violet", "ember", "starry", "pumpkin", "frost", "custom", "prism", "lightspeed", "aurora", "fragments", "dawn", "mint", "rose", "midnight", "sunbeam", "obsidian"};
     /** "Your own" cape: a picture, GIF or video made into a cape in the launcher's Locker. Shared with other

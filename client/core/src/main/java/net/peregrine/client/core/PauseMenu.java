@@ -234,12 +234,7 @@ public final class PauseMenu {
         int rise = 0;
         int slide = -Math.round((1f - Glass.backOut(t)) * 10);
 
-        // the mark and the name
-        float pulse = 0.5f + 0.5f * (float) Math.sin((System.currentTimeMillis() % 4000) / 4000.0 * Math.PI * 2);
-        d.glow(left - 4 + slide, logoY - 2, 26, 26, Theme.withAlpha(a, Math.round(0x30 + 0x20 * pulse)));
-        TitleMenu.lightMark(d, left + 1 + slide, logoY + 3, a);
-        d.textScaled(TitleMenu.BRAND, left + 26 + slide, logoY, Theme.TEXT, 1.6f, true);
-        d.text("Game menu  \u00B7  Minecraft " + p.minecraftVersion(), left + 27 + slide, logoY + 17, Theme.MUTED, true);
+        TitleMenu.drawBrand(d, left + slide, logoY, sw - left - 12, TitleMenu.minecraftVersion(p));
 
         // you, and where you are
         if (who[2] > 0) {

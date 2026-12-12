@@ -17,6 +17,8 @@ public final class TitleMenu {
 
     static final String BRAND = "DART Client";
     static final int H = 20, GAP = 4, SMALL_H = 15;
+    private static final float BRAND_SCALE = 1.45f;
+    private static final int BRAND_MARK = 24, BRAND_GAP = 7;
 
     /** A menu button: label, icon, what it opens. Shared with the pause menu. */
     static final class Button {
@@ -112,12 +114,10 @@ public final class TitleMenu {
     private final int[] card = new int[4];  // the "Jump back in" card: x, y, w, h (w 0 = none)
     private float cardGlow;
     private final Button newsButton = new Button("What's new", "layers", null, false).named("news");
-    private int left, logoY, homeWidth;
+    private int left, homeWidth;
     static final String COPYRIGHT = "Copyright Mojang AB. Do not distribute!";
-    private final int[] logo = new int[4], brand = new int[4], gameVersion = new int[4];
-    private final int[] playerName = new int[4], clientVersion = new int[4], credits = new int[4], update = new int[4];
-    private int brandWidth = 128, gameVersionWidth = 92, clientVersionWidth = 118, creditsWidth = 174;
-    private int nameWidth = 70, updateWidth = 210;
+    private final int[] header = new int[4], clientVersion = new int[4], credits = new int[4], update = new int[4];
+    private int headerWidth = 152, headerHeight = 26, clientVersionWidth = 118, creditsWidth = 174, updateWidth = 210;
 
     // ---- the right-hand panel and the Locker
     private final Button lockerButton = new Button("Locker", "shirt", null, false).named("locker");
@@ -145,12 +145,14 @@ public final class TitleMenu {
     // ---- the layout editor
     private final TitleLayout layout = new TitleLayout();
     private boolean editing;
+    private String selectedId;
     private String dragId;
     private int dragDX, dragDY;
     private boolean dragMoved;
     private final Button editChip = new Button("Edit layout", "wrench", null, false);
     private final Button doneButton = new Button("Done", "check", null, true);
     private final Button resetButton = new Button("Reset", "reset", null, false);
+    private final Button hideButton = new Button("Hide", "eye", null, false);
     private final java.util.List<Object[]> trayHits = new java.util.ArrayList<Object[]>();   // {id, x, y, w, h}
 
     // ---- backgrounds
@@ -178,7 +180,7 @@ public final class TitleMenu {
     private void layout(Platform p) {
         int sw = p.screenWidth();
         int sh = p.screenHeight();
-        layout.load(p.configFile());
+        layout.load(p.configFile(), sw, sh);
         var mm = mainMenu();
         int pw = Math.min(122, sw / 5), ph = Math.min(178, sh - 71);
         boolean player = (mm == null || mm.player.value) && ph >= 96 && sw >= 380;
@@ -190,15 +192,15 @@ public final class TitleMenu {
         boolean shortScreen = sh < 205;
         int rowHeight = shortScreen ? 15 : 20;
         int rowGap = shortScreen ? 3 : 5;
-        int headerHeight = flows("logo") || flows("brand") || flows("game-version") ? (shortScreen ? 29 : 39) : 3;
+        int headerSpace = layout.hidden("header") ? 3 : headerHeight + (shortScreen ? 5 : 11);
         int recentHeight = shortScreen ? 28 : 36;
         int flowing = 0;
         for (Button b : buttons) {
             if (flows(b)) flowing++;
         }
-        int stackHeight = headerHeight + (recentFlows ? recentHeight + 7 : 0) + flowing * (rowHeight + rowGap);
-        logoY = Math.max(7, (sh - 34 - stackHeight) / 2);
-        int y = logoY + headerHeight;
+        int stackHeight = headerSpace + (recentFlows ? recentHeight + 7 : 0) + flowing * (rowHeight + rowGap);
+        int headerY = Math.max(7, (sh - 34 - stackHeight) / 2);
+        int y = headerY + headerSpace;
         card[0] = left;
         card[1] = y;
         card[2] = recent ? homeWidth : 0;
@@ -234,12 +236,7 @@ public final class TitleMenu {
             panel[2] = 0;
         }
         applyLayout(sw, sh);
-        place("logo", logo, sw, sh, left, logoY + 1, 19, 19);
-        place("brand", brand, sw, sh, left + (flows("logo") ? 26 : 0), logoY, brandWidth, 17);
-        place("game-version", gameVersion, sw, sh, left + (flows("logo") ? 26 : 0), logoY + 17, gameVersionWidth, 11);
-        int nameArea = Math.max(0, Math.min(nameWidth, pw - 16));
-        place("player-name", playerName, sw, sh, panel[0] + (pw - nameArea) / 2, panel[1] + ph - 14,
-                player && (!layout.hidden("player") || layout.moved("player-name")) ? nameArea : 0, 11);
+        place("header", header, sw, sh, left, headerY, headerWidth, headerHeight);
         place("client-version", clientVersion, sw, sh, sw - clientVersionWidth - 8, sh - 22, clientVersionWidth, 11);
         place("credits", credits, sw, sh, sw - creditsWidth - 8, sh - 11, creditsWidth, 10);
         place("update", update, sw, sh, sw - updateWidth - 8, sh - 33,
@@ -315,11 +312,8 @@ public final class TitleMenu {
             case "accessibility": return "Accessibility";
             case "locker": return "Locker";
             case "news": return "What's new";
-            case "logo": return "DART mark";
-            case "brand": return "DART Client";
-            case "game-version": return "Minecraft version";
+            case "header": return "DART Client header";
             case "player": return "Player preview";
-            case "player-name": return "Player name";
             case "client-version": return "Client version";
             case "credits": return "Credits";
             case "update": return "Update label";
@@ -334,8 +328,7 @@ public final class TitleMenu {
             ids.add(b.id);
         }
         ids.add("recent");
-        java.util.Collections.addAll(ids, "logo", "brand", "game-version", "player", "player-name",
-                "client-version", "credits", "update");
+        java.util.Collections.addAll(ids, "header", "player", "client-version", "credits", "update");
         return ids;
     }
 
@@ -343,11 +336,8 @@ public final class TitleMenu {
     private int[] rectOf(String id) {
         switch (id) {
             case "recent": return card;
-            case "logo": return logo;
-            case "brand": return brand;
-            case "game-version": return gameVersion;
+            case "header": return header;
             case "player": return panel;
-            case "player-name": return playerName;
             case "client-version": return clientVersion;
             case "credits": return credits;
             case "update": return update;
@@ -370,13 +360,28 @@ public final class TitleMenu {
     }
 
     private void layoutEditBar(int sw) {
-        int total = 74 + 64 + 6;
-        int x = (sw - total) / 2;
-        resetButton.place(x, 6, 64, 18);
-        doneButton.place(x + 70, 6, 74, 18);
+        doneButton.place(sw - 8 - 50, 6, 50, 18);
+        resetButton.place(doneButton.x - 60, 6, 56, 18);
+        hideButton.place(resetButton.x - 54, 6, 50, 18);
     }
 
-    /** The edit chip when not editing; the Done / Reset bar, outlines, hide badges and the tray of hidden buttons when editing. */
+    private String editableAt(int mx, int my) {
+        java.util.List<String> ids = editableIds();
+        for (int i = ids.size() - 1; i >= 0; i--) {
+            String id = ids.get(i);
+            int[] r = rectOf(id);
+            if (mx >= r[0] && mx < r[0] + r[2] && my >= r[1] && my < r[1] + r[3]) {
+                return id;
+            }
+        }
+        return null;
+    }
+
+    private boolean canHideSelection() {
+        return selectedId != null && !selectedId.equals("credits");
+    }
+
+    /** Arrangement controls, selection outline, and chips that restore hidden items. */
     private void drawEditLayer(Draw d, Platform p, int mx, int my, float dt, int a) {
         int sw = p.screenWidth();
         trayHits.clear();
@@ -390,45 +395,46 @@ public final class TitleMenu {
             return;
         }
         layoutEditBar(sw);
-        String hint = "Drag to place  \u00B7  \u00D7 hides";
+        String hover = dragId == null ? editableAt(mx, my) : null;
         for (String id : editableIds()) {
             if (layout.hidden(id)) continue;
             int[] r = rectOf(id);
             if (r[2] <= 0) continue;
-            boolean dragging = id.equals(dragId) && dragMoved;
+            boolean selected = id.equals(selectedId);
             d.roundOutline(r[0] - 1, r[1] - 1, r[2] + 2, r[3] + 2, 4,
-                    dragging ? Theme.withAlpha(a, 0xFF) : Theme.withAlpha(a, 0x90));
-            if (id.equals("credits")) continue;
-            int bx = Math.min(sw - 11, r[0] + r[2] - 6), by = Math.max(0, r[1] - 6);
-            boolean over = mx >= bx && mx < bx + 11 && my >= by && my < by + 11;
-            d.roundRect(bx, by, 11, 11, 5, over ? 0xFFE5484D : 0xF0282828);
-            d.roundOutline(bx, by, 11, 11, 5, over ? 0xFFFF8A8E : 0x80FFFFFF);
-            MenuIcons.draw(d, "close", bx + 1, by + 1, 0xFFFFFFFF);
+                    selected ? a : id.equals(hover) ? 0xA0FFFFFF : 0x54FFFFFF);
         }
-        int toolbarX = Math.max(0, (sw - 164) / 2);
-        MenuStyle.panel(d, toolbarX, 2, Math.min(164, sw), 39, MenuStyle.WINDOW);
         drawAction(d, resetButton, mx, my, dt, a);
         drawAction(d, doneButton, mx, my, dt, a);
-        d.text(hint, (sw - d.width(hint)) / 2, 28, Theme.MUTED, false);
+        if (canHideSelection()) {
+            drawAction(d, hideButton, mx, my, dt, a);
+        } else {
+            String hint = "Drag to move";
+            int x = resetButton.x - d.width(hint) - 8;
+            if (x >= 8) {
+                d.text(hint, x, resetButton.y + (resetButton.h - d.lineHeight()) / 2 + 1, Theme.MUTED, true);
+            }
+        }
         java.util.List<String> hidden = new java.util.ArrayList<String>();
         for (String id : editableIds()) {
             if (layout.hidden(id)) hidden.add(id);
         }
         if (!hidden.isEmpty()) {
-            int x = 8, y = 45;
+            int x = sw - 8, y = 43;
             for (String id : hidden) {
                 String label = labelOf(id);
                 int w = Math.min(sw - 16, d.width(label) + 22);
-                if (x + w > sw - 8) {
-                    x = 8;
+                if (x - w < 8) {
+                    x = sw - 8;
                     y += TRAY_H + 4;
                 }
+                x -= w;
                 boolean over = mx >= x && mx < x + w && my >= y && my < y + TRAY_H;
                 d.roundRect(x, y, w, TRAY_H, 3, over ? 0xF02B2B2B : 0xD81C1C1C);
                 d.roundOutline(x, y, w, TRAY_H, 3, Theme.withAlpha(a, over ? 0xE0 : 0x60));
                 d.text(d.trim("+ " + label, w - 12), x + 6, y + 3, over ? Theme.TEXT : Theme.MUTED, false);
                 trayHits.add(new Object[] {id, x, y, w, TRAY_H});
-                x += w + 4;
+                x -= 4;
             }
         }
     }
@@ -441,48 +447,39 @@ public final class TitleMenu {
             return true;
         }
         if (resetButton.contains(mx, my)) {
+            selectedId = null;
             layout.reset();
             return true;
         }
-        if (mx >= (p.screenWidth() - 164) / 2 && mx < (p.screenWidth() + 164) / 2 && my < 41) {
+        if (canHideSelection() && hideButton.contains(mx, my)) {
+            layout.get(selectedId).hidden = true;
+            selectedId = null;
+            layout.save();
             return true;
         }
         for (Object[] t : trayHits) {
             int x = (Integer) t[1], y = (Integer) t[2], w = (Integer) t[3], h = (Integer) t[4];
             if (mx >= x && mx < x + w && my >= y && my < y + h) {
-                layout.get((String) t[0]).hidden = false;
+                selectedId = (String) t[0];
+                layout.get(selectedId).hidden = false;
                 layout.save();
                 return true;
             }
         }
-        java.util.List<String> ids = editableIds();
-        for (int i = ids.size() - 1; i >= 0; i--) {   // the hide badges first (they sit on the corners)
-            String id = ids.get(i);
-            int[] r = rectOf(id);
-            int bx = Math.min(p.screenWidth() - 11, r[0] + r[2] - 6), by = Math.max(0, r[1] - 6);
-            if (!id.equals("credits") && !layout.hidden(id) && r[2] > 0
-                    && mx >= bx && mx < bx + 11 && my >= by && my < by + 11) {
-                layout.get(id).hidden = true;
-                layout.save();
-                return true;
-            }
-        }
-        for (int i = ids.size() - 1; i >= 0; i--) {
-            String id = ids.get(i);
-            int[] r = rectOf(id);
-            if (!layout.hidden(id) && r[2] > 0 && mx >= r[0] && mx < r[0] + r[2] && my >= r[1] && my < r[1] + r[3]) {
-                dragId = id;
-                dragDX = mx - r[0];
-                dragDY = my - r[1];
-                dragMoved = false;
-                return true;
-            }
+        selectedId = editableAt(mx, my);
+        if (selectedId != null) {
+            int[] r = rectOf(selectedId);
+            dragId = selectedId;
+            dragDX = mx - r[0];
+            dragDY = my - r[1];
+            dragMoved = false;
         }
         return true;   // nothing else works while arranging
     }
 
     private void stopEditing() {
         editing = false;
+        selectedId = null;
         dragId = null;
         layout.save();
     }
@@ -538,9 +535,9 @@ public final class TitleMenu {
         int sw = p.screenWidth();
         int sh = p.screenHeight();
         int a = pc.accent();
-        brandWidth = Math.round(raw.width(BRAND) * 1.55f) + 3;
-        gameVersionWidth = raw.width("Minecraft " + p.minecraftVersion()) + 2;
-        nameWidth = raw.width(p.playerName()) + 2;
+        headerWidth = BRAND_MARK + BRAND_GAP
+                + Math.max((int) Math.ceil(raw.width(BRAND) * BRAND_SCALE), raw.width(minecraftVersion(p))) + 2;
+        headerHeight = Math.max(BRAND_MARK, brandLineHeight(raw) + 2 + raw.lineHeight());
         clientVersionWidth = raw.width(versionLine()) + 2;
         creditsWidth = raw.width(COPYRIGHT) + 2;
         updateWidth = raw.width(updateLine()) + 2;
@@ -633,13 +630,9 @@ public final class TitleMenu {
         int offset = -Math.round((1f - entrance) * 10);
         home.pushScale(offset, 0, 1f);
         int mouseX = mx - offset;
-        if (logo[2] > 0) {
-            lightMark(home, logo[0], logo[1], a);
+        if (header[2] > 0) {
+            drawBrand(home, header[0], header[1], header[2], minecraftVersion(p));
         }
-        if (brand[2] > 0) {
-            home.textScaled(BRAND, brand[0], brand[1], Theme.TEXT, 1.55f, true);
-        }
-        drawLabel(home, gameVersion, "Minecraft " + p.minecraftVersion(), Theme.MUTED);
 
         if (card[2] > 0) drawCard(home, p, mouseX, my, dt, a);
         int i = 0;
@@ -678,8 +671,9 @@ public final class TitleMenu {
             int x = panel[0], y = panel[1], w = panel[2], h = panel[3];
             MenuStyle.panel(d, x, y, w, h, 0xD5181818);
             d.rect(x + 12, y + h - 19, w - 24, 1, Theme.HAIRLINE);
+            String name = d.trim(p.playerName(), Math.max(0, w - 16));
+            d.text(name, x + (w - d.width(name)) / 2, y + h - 14, Theme.TEXT, true);
         }
-        drawLabel(d, playerName, p.playerName(), Theme.TEXT);
     }
 
     private static void drawLabel(Draw d, int[] bounds, String text, int color) {
@@ -688,8 +682,27 @@ public final class TitleMenu {
         }
     }
 
-    static void lightMark(Draw d, int x, int y, int accent) {
-        d.texture("peregrine-client:icon.png", x, y, 18, 18, 0, 0, 1, 1, 0xFFFFFFFF);
+    static String minecraftVersion(Platform p) {
+        return "Minecraft " + p.minecraftVersion();
+    }
+
+    private static int brandLineHeight(Draw d) {
+        return Math.round(d.lineHeight() * BRAND_SCALE);
+    }
+
+    static void drawBrand(Draw d, int x, int y, int w, String subtitle) {
+        int textHeight = brandLineHeight(d) + 2 + d.lineHeight();
+        int textY = y + Math.max(0, (BRAND_MARK - textHeight) / 2);
+        int markY = y + Math.max(0, (textHeight - BRAND_MARK) / 2);
+        if (d.hasTextures()) {
+            d.texture("peregrine-client:icon.png", x, markY, BRAND_MARK, BRAND_MARK, 0, 0, 1, 1, 0xFFFFFFFF);
+        } else {
+            Glass.logo(d, x, markY, BRAND_MARK / 9f, Theme.TEXT);
+        }
+        int tx = x + BRAND_MARK + BRAND_GAP;
+        int tw = Math.max(0, w - BRAND_MARK - BRAND_GAP);
+        d.textScaled(d.trim(BRAND, (int) (tw / BRAND_SCALE)), tx, textY, Theme.TEXT, BRAND_SCALE, true);
+        d.text(d.trim(subtitle, tw), tx, textY + brandLineHeight(d) + 2, Theme.MUTED, true);
     }
 
     /** Keep the label and icon aligned while the face responds to hover and press. */

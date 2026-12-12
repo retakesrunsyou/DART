@@ -109,7 +109,7 @@ public final class Hooks {
     public static volatile boolean nameLogo;
     /** The DART Client logo, as a character from the mod's font (assets/minecraft/font/default.json). */
     public static final String LOGO = "\uE100";
-    /** The falcon in high resolution, for drawing it big (the main menu). */
+    /** The larger DC glyph for screen overlays. */
     public static final String BIG_LOGO = "\uE105";
 
     // ---- Scoreboard (sidebar) size, 1 = Minecraft's

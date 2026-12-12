@@ -1,5 +1,5 @@
 """The Windows installer's and uninstaller's window: a small frameless card with the
-launcher's night sky, the falcon, one big button and smooth slides between steps.
+launcher's night sky, the DC logo, one big button and smooth slides between steps.
 
 run_installer() is the installer (packaging/setup_app.py); run_uninstaller() is what
 "DARTClient.exe --uninstall" shows (Settings → Apps → Uninstall).
@@ -73,7 +73,7 @@ class _Sky:
 
 
 class Logo(QWidget):
-    """The falcon tile with a soft glow that breathes."""
+    """The DC logo with a soft glow that breathes."""
 
     def __init__(self, size=96):
         super().__init__()

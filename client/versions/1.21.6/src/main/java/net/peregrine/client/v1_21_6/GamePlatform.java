@@ -18,6 +18,9 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 import net.peregrine.client.core.Compat;
 import net.peregrine.client.core.Platform;
 import net.peregrine.client.v1_21_6.mixin.OptionInstanceAccessor;
@@ -65,6 +68,30 @@ final class GamePlatform implements Platform {
     @Override
     public double z() {
         return player().getZ();
+    }
+
+    @Override
+    public double eyeY() {
+        return player().getEyeY();
+    }
+
+    @Override
+    public Object worldIdentity() {
+        return mc().level;
+    }
+
+    @Override
+    public double lyricClearance(double x, double y, double z) {
+        LocalPlayer player = player();
+        Vec3 start = player.getEyePosition();
+        Vec3 target = new Vec3(x, y, z);
+        HitResult hit = mc().level.clip(new ClipContext(start, target, ClipContext.Block.COLLIDER,
+                ClipContext.Fluid.NONE, player));
+        if (hit.getType() == HitResult.Type.MISS) {
+            return 1;
+        }
+        double distance = start.distanceTo(target);
+        return distance < 0.01 ? 0 : Math.max(0, Math.min(1, (start.distanceTo(hit.getLocation()) - 0.32) / distance));
     }
 
     @Override

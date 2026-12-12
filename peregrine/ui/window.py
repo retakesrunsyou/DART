@@ -36,7 +36,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         try:
             from .. import shop
-            shop.load()   # today's Light Fragments, and the list of capes the game may show
+            shop.load()   # today's Fragments, and the list of capes the game may show
         except Exception:
             pass
         self.tray, self.quitting = None, False  # the tray icon comes with make_tray()
@@ -175,6 +175,7 @@ class MainWindow(QMainWindow):
         self.content.find_shaders.connect(lambda: (self.market.show_tab("shaders"), self.go("browse")))
         self.modpacks.install.connect(self.install_modpack)
         self.settings.appearance_changed.connect(self.apply_theme)
+        self.locker.background_changed.connect(self._refresh_backdrop)
         self.settings.discord_changed.connect(self._refresh_discord)
         self.settings.check_updates.connect(lambda: self.check_updates(manual=True))
         self.accounts.changed.connect(self.refresh_accounts)
@@ -312,6 +313,11 @@ class MainWindow(QMainWindow):
             self.toggle.raise_()
         return super().eventFilter(obj, e)
 
+    def _refresh_backdrop(self):
+        from .. import locker
+        alpine = locker.background_asset(locker.DEFAULT_BACKGROUND)
+        self.sky.set_image(locker.background_asset(locker.menu_background()) or alpine, alpine)
+
     def apply_theme(self):
         cfg = config.load()
         from .sky import holiday_accent, season
@@ -319,6 +325,7 @@ class MainWindow(QMainWindow):
         Theme.animations = bool(cfg.get("animations", True))
         QApplication.instance().setStyleSheet(stylesheet())
         self.sky.season = season() if cfg.get("seasonal", False) else ""
+        self._refresh_backdrop()
         self.sky.set_enabled(Theme.animations)
         self.logo.setPixmap(logo_pixmap(32))
         self.banner.setStyleSheet(f"#banner {{ background: {tint(Theme.accent, 0.12)}; }}")
@@ -752,6 +759,7 @@ class MainWindow(QMainWindow):
         super().closeEvent(e)
 
     def on_finished(self):
+        self._refresh_backdrop()
         self.sky.set_paused(self.isMinimized() or not self.isActiveWindow())
         self.game_loading = False
         self.bar.setMaximum(1)

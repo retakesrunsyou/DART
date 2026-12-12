@@ -53,15 +53,15 @@ final class Art {
         return Draw.GUI + "icon/" + fit(size * scale(), 32, 64, 128) + "/" + name + ".png";
     }
 
-    /** The falcon to be drawn size GUI pixels square. */
-    static String falcon(int size) {
+    /** The DC mark, selected for the physical pixel size of the draw. */
+    static String brandMark(int size) {
         return Draw.GUI + "falcon/" + fit(size * scale(), 64, 128, 256, 512) + ".png";
     }
 
-    /** The PEREGRINE wordmark to be drawn w GUI pixels wide (it's 8.8 times as wide as tall). */
+    /** The DART wordmark to be drawn w GUI pixels wide. */
     static String wordmark(int w) {
         return Draw.GUI + "wordmark/" + fit(w * scale(), 256, 512, 1024) + ".png";
     }
 
-    static final float WORDMARK_ASPECT = 8.797f;
+    static final float WORDMARK_ASPECT = 620f / 160f;
 }

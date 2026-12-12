@@ -12,6 +12,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.peregrine.client.core.Peregrine;
+import net.peregrine.client.core.WindowBrand;
 
 /** Minecraft 1.21.1 entry point: connects the shared core to the game. */
 public final class PeregrineClientMod implements ClientModInitializer {
@@ -65,6 +66,7 @@ public final class PeregrineClientMod implements ClientModInitializer {
             Peregrine.get().renderHud(new GuiDraw(graphics));
         });
 
+        ClientLifecycleEvents.CLIENT_STARTED.register(mc -> WindowBrand.apply(mc.getWindow().handle()));
         ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> Peregrine.get().shutdown());
     }
 

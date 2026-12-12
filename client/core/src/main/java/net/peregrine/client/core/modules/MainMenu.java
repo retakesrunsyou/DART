@@ -8,12 +8,13 @@ import net.peregrine.client.core.settings.SliderSetting;
 /** DART Client's main menu (drawn by TitleMenu): on or off, its background, and your player on it. */
 public final class MainMenu extends Module {
 
-    public static final String[] BACKGROUNDS = {"Minecraft panorama", "Dusk", "Aurora", "Night sky", "Your picture"};
-    /** Texture files of the featured backgrounds (index 1..3). */
-    public static final String[] FILES = {null, "dusk", "aurora", "night", null};
+    public static final String[] BACKGROUNDS = {"Minecraft panorama", "Dusk", "Aurora", "Night sky", "Your picture", "Alpine"};
+    /** Bundled texture names in the same order as the background choices. */
+    public static final String[] FILES = {null, "dusk", "aurora", "night", null, "alpine"};
     public static final int CUSTOM = 4;
+    public static final int ALPINE = 5;
 
-    public final ChoiceSetting background = add(new ChoiceSetting("background", "Background", 0, BACKGROUNDS));
+    public final ChoiceSetting background = add(new ChoiceSetting("background", "Background", ALPINE, BACKGROUNDS));
     public final ChoiceSetting holiday = add(new ChoiceSetting("holiday", "Holiday theme", 0, net.peregrine.client.core.Holidays.CHOICES));
     public final BoolSetting holidayColors = add(new BoolSetting("holiday_colors", "Holiday colors", true));
     public final BoolSetting player = add(new BoolSetting("player", "Show your player", true));

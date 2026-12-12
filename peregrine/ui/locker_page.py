@@ -635,6 +635,7 @@ class AddCard(_Card):
 # ---------------------------------------------------------------------- the page
 
 class LockerPage(QWidget):
+    background_changed = Signal()
 
     def __init__(self, say=None):
         super().__init__(objectName="page")
@@ -851,7 +852,7 @@ class LockerPage(QWidget):
                 c.key = ("pcape", i)
                 c.clicked.connect(lambda c=c: self.pick(c.key))
                 pc.append(c)
-            self._grid(f"Capes · {shop.balance()} Light Fragments (+{shop.DAILY} a day)", pc)
+            self._grid(f"Capes · {shop.balance()} Fragments (+{shop.DAILY} a day)", pc)
             own = []
             if custom_cape.exists():
                 i = locker.CUSTOM_CAPE
@@ -951,7 +952,8 @@ class LockerPage(QWidget):
     def set_background(self, index):
         locker.set_menu_background(index)
         self.view.set_backdrop(locker.background_asset(index))
-        self._done(f"Main menu background: {locker.BACKGROUNDS[index]}. It shows next time the game opens its menu.")
+        self.background_changed.emit()
+        self._done(f"Background set to {locker.BACKGROUNDS[index]}.")
         self.render()
 
     def pick_picture(self):
@@ -1062,7 +1064,7 @@ class LockerPage(QWidget):
             if shop.balance() < shop.price(file) and shop.checkout_url():
                 import webbrowser
                 webbrowser.open(shop.checkout_url())
-                self._done("Opened the page to get more Light Fragments")
+                self._done("Opened the page to get more Fragments")
                 return
             why = shop.buy(file)
             if why:

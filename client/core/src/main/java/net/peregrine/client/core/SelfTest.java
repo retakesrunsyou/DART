@@ -1396,7 +1396,7 @@ public final class SelfTest {
         });
         waitTicks(25);
         shot("01e-title-dusk");
-        run("back to the panorama and the Falcon cape", new Runnable() {
+        run("back to the panorama and the DC cape", new Runnable() {
             public void run() {
                 Module m = pc.module("main_menu");
                 if (m instanceof net.peregrine.client.core.modules.MainMenu) {

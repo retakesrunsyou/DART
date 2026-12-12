@@ -2,7 +2,7 @@ package net.peregrine.client.core;
 
 /**
  * DART Client's look: frosted glass panels, a soft light along the top edge, the amber accent
- * glowing where things are active, and the falcon watermarked in the corner. Shared by the
+ * glowing where things are active, and the DART mark watermarked in the corner. Shared by the
  * Right Shift menu, the main menu and the pause menu.
  */
 public final class Glass {
@@ -93,15 +93,15 @@ public final class Glass {
         }
     }
 
-    /** The falcon logo, about 9 x scale pixels: a smooth picture where textures work, else the font glyph. */
+    /** The DC logo, about 9 x scale pixels, with a bitmap font fallback. */
     public static void logo(Draw d, int x, int y, float scale, int argb) {
         if (d.hasTextures()) {
             int s = Math.round(9 * scale * 1.12f);
             int c = Math.round(9 * scale / 2f);
-            d.texture(Art.falcon(s), x + c - s / 2, y + c - s / 2, s, s, 0f, 0f, 1f, 1f, argb);
+            d.texture(Art.brandMark(s), x + c - s / 2, y + c - s / 2, s, s, 0f, 0f, 1f, 1f, argb);
             return;
         }
-        d.textScaled(Hooks.LOGO, x, y, argb, scale, false);
+        d.textScaled(Hooks.LOGO, x, y, argb, Math.min(scale, 9 * scale / Math.max(1, d.width(Hooks.LOGO))), false);
     }
 
     /** A window: shadow, glass, and a glow of the accent along the top edge. */
@@ -127,7 +127,7 @@ public final class Glass {
         }
     }
 
-    /** The falcon, large and faint, as a watermark. */
+    /** The DART mark, large and faint, as a watermark. */
     public static void falcon(Draw d, int x, int y, float scale, int argb) {
         logo(d, x, y, scale, argb);
     }

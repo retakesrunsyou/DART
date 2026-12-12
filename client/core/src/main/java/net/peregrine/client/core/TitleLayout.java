@@ -51,8 +51,8 @@ final class TitleLayout {
     }
 
     /** Reads the saved layout from the file next to configFile (once). */
-    void load(Path configFile) {
-        if (file != null || configFile == null || configFile.getParent() == null) {
+    void load(Path configFile, int sw, int sh) {
+        if (file != null || configFile == null || configFile.getParent() == null || sw <= 0 || sh <= 0) {
             return;
         }
         file = configFile.getParent().resolve("title-layout.txt");
@@ -66,17 +66,43 @@ final class TitleLayout {
                     continue;
                 }
                 try {
+                    float fx = Float.parseFloat(t[2]);
+                    float fy = Float.parseFloat(t[3]);
                     Entry e = get(t[0]);
                     e.hidden = "1".equals(t[1]);
-                    e.fx = Float.parseFloat(t[2]);
-                    e.fy = Float.parseFloat(t[3]);
+                    e.fx = fx;
+                    e.fy = fy;
                 } catch (NumberFormatException ignored) {
                     // a damaged line: keep the default for that button
                 }
             }
+            migrateLayout(sw, sh);
         } catch (IOException e) {
             System.out.println("[dart-client] couldn't read the menu layout: " + e.getMessage());
         }
+    }
+
+    private void migrateLayout(int sw, int sh) {
+        if (!entries.containsKey("header")) {
+            if (moved("logo")) {
+                moveHeaderFrom("logo", 0, 1, sw, sh);
+            } else if (moved("brand")) {
+                moveHeaderFrom("brand", hidden("logo") ? 0 : 26, 0, sw, sh);
+            } else if (moved("game-version")) {
+                moveHeaderFrom("game-version", hidden("logo") ? 0 : 26, 17, sw, sh);
+            }
+            if (hidden("logo") && hidden("brand") && hidden("game-version")) {
+                get("header").hidden = true;
+            }
+        }
+        entries.keySet().removeAll(List.of("logo", "brand", "game-version", "player-name"));
+    }
+
+    private void moveHeaderFrom(String id, int dx, int dy, int sw, int sh) {
+        Entry old = get(id);
+        Entry header = get("header");
+        header.fx = Math.max(0f, old.fx - dx / (float) sw);
+        header.fy = Math.max(0f, old.fy - dy / (float) sh);
     }
 
     void save() {

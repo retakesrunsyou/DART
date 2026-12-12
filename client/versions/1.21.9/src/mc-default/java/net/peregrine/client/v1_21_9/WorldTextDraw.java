@@ -49,7 +49,7 @@ public final class WorldTextDraw {
 
     /** Where the text goes: the game's text buffers or its list of things to draw. */
     interface Sink {
-        void text(PoseStack pose, FormattedCharSequence text, float x, float y, int color, int outline, Font.DisplayMode mode);
+        void text(PoseStack pose, FormattedCharSequence text, float x, float y, int color, Font.DisplayMode mode);
     }
 
     public static void draw(PoseStack pose, Sink sink, double camX, double camY, double camZ) {
@@ -123,24 +123,36 @@ public final class WorldTextDraw {
             int g = withAlpha(t.glowColor, ((t.glowColor >>> 24) * alpha) / 255);
             pose.pushPose();
             pose.translate(0, 0, -0.02f);
-            sink.text(pose, text, x - 0.7f, y, g, 0, mode);
-            sink.text(pose, text, x + 0.7f, y, g, 0, mode);
-            sink.text(pose, text, x, y - 0.7f, g, 0, mode);
-            sink.text(pose, text, x, y + 0.7f, g, 0, mode);
+            sink.text(pose, text, x - 0.7f, y, g, mode);
+            sink.text(pose, text, x + 0.7f, y, g, mode);
+            sink.text(pose, text, x, y - 0.7f, g, mode);
+            sink.text(pose, text, x, y + 0.7f, g, mode);
             pose.popPose();
         }
         for (int i = t.layers; i >= 1; i--) {
             pose.pushPose();
             pose.translate(0, 0, -i * t.layerStep);   // behind the face
             float shade = 1f - 0.35f * i / Math.max(1, t.layers);
-            sink.text(pose, text, x, y, shade(withAlpha(t.sideColor, alpha), shade), 0, mode);
+            sink.text(pose, text, x, y, shade(withAlpha(t.sideColor, alpha), shade), mode);
             pose.popPose();
         }
         if (t.fringe > 0) {
-            sink.text(pose, text, x - t.fringe, y, withAlpha(t.fringeA, alpha * 3 / 4), 0, mode);
-            sink.text(pose, text, x + t.fringe, y, withAlpha(t.fringeB, alpha * 3 / 4), 0, mode);
+            sink.text(pose, text, x - t.fringe, y, withAlpha(t.fringeA, alpha * 3 / 4), mode);
+            sink.text(pose, text, x + t.fringe, y, withAlpha(t.fringeB, alpha * 3 / 4), mode);
         }
-        sink.text(pose, text, x, y, color, t.outlineColor != 0 && !t.seeThrough ? withAlpha(t.outlineColor, alpha) : 0, mode);
+        if ((t.outlineColor >>> 24) >= 4) {
+            pose.pushPose();
+            pose.translate(0, 0, -0.04f);
+            for (int ox = -1; ox <= 1; ox++) {
+                for (int oy = -1; oy <= 1; oy++) {
+                    if (ox != 0 || oy != 0) {
+                        sink.text(pose, text, x + ox, y + oy, t.outlineColor, mode);
+                    }
+                }
+            }
+            pose.popPose();
+        }
+        sink.text(pose, text, x, y, color, mode);
     }
 
     static int withAlpha(int c, int a) {
@@ -158,13 +170,8 @@ public final class WorldTextDraw {
             return;
         }
         Font font = Minecraft.getInstance().font;
-        draw(pose, (p, text, x, y, color, outline, mode) -> {
-            if (outline != 0) {
-                font.drawInBatch8xOutline(text, x, y, color, outline, p.last().pose(), buffers, LIGHT);
-            } else {
-                font.drawInBatch(text, x, y, color, false, p.last().pose(), buffers, mode, 0, LIGHT);
-            }
-        }, cx, cy, cz);
+        draw(pose, (p, text, x, y, color, mode) ->
+                font.drawInBatch(text, x, y, color, false, p.last().pose(), buffers, mode, 0, LIGHT), cx, cy, cz);
         if (buffers instanceof net.minecraft.client.renderer.MultiBufferSource.BufferSource) {
             ((net.minecraft.client.renderer.MultiBufferSource.BufferSource) buffers).endBatch();
         }

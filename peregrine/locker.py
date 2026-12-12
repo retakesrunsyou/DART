@@ -18,7 +18,7 @@ from . import auth, config, net, paths
 
 PROFILE = "https://api.minecraftservices.com/minecraft/profile"
 LIBRARY = paths.DATA / "skins" / "library"
-CAPE_NAMES = ("None", "Light", "Violet", "Ember", "Starry night", "Pumpkin", "Frost", "Your own", "Prism", "Lightspeed", "Aurora", "Fragments", "Dawn", "Mint", "Rose", "Midnight", "Sunbeam", "Obsidian")
+CAPE_NAMES = ("None", "DC", "Violet", "Ember", "Starry night", "Pumpkin", "Frost", "Your own", "Prism", "Lightspeed", "Aurora", "Fragments", "Dawn", "Mint", "Rose", "Midnight", "Sunbeam", "Obsidian")
 CAPE_FILES = ("", "light", "violet", "ember", "starry", "pumpkin", "frost", "custom", "prism", "lightspeed", "aurora", "fragments", "dawn", "mint", "rose", "midnight", "sunbeam", "obsidian")
 CUSTOM_CAPE = 7   # your own picture, GIF or video (custom_cape.py); only you see it
 
@@ -427,9 +427,10 @@ def cape_asset(index: int):
 
 # ---------------------------------------------------------------------- the main menu's background
 
-BACKGROUNDS = ("Minecraft panorama", "Dusk", "Aurora", "Night sky", "Your picture")
-BACKGROUND_FILES = (None, "dusk", "aurora", "night", None)
+BACKGROUNDS = ("Minecraft panorama", "Dusk", "Aurora", "Night sky", "Your picture", "Alpine")
+BACKGROUND_FILES = (None, "dusk", "aurora", "night", None, "alpine")
 CUSTOM = 4
+DEFAULT_BACKGROUND = 5
 
 
 def custom_background() -> Path:
@@ -439,9 +440,9 @@ def custom_background() -> Path:
 def menu_background() -> int:
     m = (_client_settings().get("modules") or {}).get("main_menu") or {}
     try:
-        return max(0, min(len(BACKGROUNDS) - 1, int((m.get("settings") or {}).get("background", 0))))
+        return max(0, min(len(BACKGROUNDS) - 1, int((m.get("settings") or {}).get("background", DEFAULT_BACKGROUND))))
     except (TypeError, ValueError):
-        return 0
+        return DEFAULT_BACKGROUND
 
 
 def set_menu_background(index: int) -> None:

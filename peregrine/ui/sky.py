@@ -1,17 +1,10 @@
-"""The launcher's background: a still, quiet backdrop behind the whole window.
-
-A soft vertical gradient in the theme's colours, a faint glow of the accent low in one
-corner, and fine grain that hides the banding smooth gradients get on 8-bit screens. Around
-the holidays (Christmas, New Year, Valentine's, Easter, Halloween, Thanksgiving) it takes on
-that holiday's colours and pixel-art sprites, the same ones as the game's main menu.
-Drawn once per size or theme and reused, so it costs nothing while the launcher is open.
-"""
+"""Still launcher artwork, composed once per size, image or theme."""
 
 import math
 import random
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QImage, QPainter, QPixmap, QRadialGradient
+from PySide6.QtGui import QColor, QImage, QImageReader, QPainter, QPixmap, QRadialGradient
 from PySide6.QtWidgets import QWidget
 
 from .theme import Theme
@@ -127,6 +120,28 @@ class Sky(QWidget):
         self.season = ""
         self._pm = None
         self._key = None
+        self._art = QImage()
+        self._source = None
+
+    def set_image(self, path, fallback):
+        try:
+            stamp = path.stat().st_mtime_ns if path else None
+        except OSError:
+            stamp = None
+        source = (path, stamp, fallback)
+        if source == self._source:
+            return
+        self._source = source
+        self._art = QImage()
+        for candidate in (path, fallback):
+            if candidate:
+                reader = QImageReader(str(candidate))
+                reader.setAutoTransform(True)
+                self._art = reader.read()
+                if not self._art.isNull():
+                    break
+        self._key = None
+        self.update()
 
     def set_enabled(self, _on: bool):
         self.update()
@@ -146,6 +161,14 @@ class Sky(QWidget):
         dark = Theme.name != "day"
         bg = QColor(Theme.p["bg"])
         p.fillRect(0, 0, w, h, bg)
+        if not self._art.isNull():
+            iw, ih = self._art.width(), self._art.height()
+            scale = max(w / iw, h / ih)
+            p.setRenderHint(QPainter.SmoothPixmapTransform)
+            p.drawImage(QRectF((w - iw * scale) / 2, (h - ih * scale) / 2,
+                               iw * scale, ih * scale), self._art, QRectF(self._art.rect()))
+            bg.setAlpha(130 if dark else 217)
+            p.fillRect(0, 0, w, h, bg)
         if self.season in THEMES:
             p.setOpacity(0.55)
             self._holiday(p, w, h, dark)

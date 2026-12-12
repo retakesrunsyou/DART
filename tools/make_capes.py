@@ -5,19 +5,20 @@ about 30 frames a second, because every frame is its own texture. Run from the r
 
     python3 tools/make_capes.py [name ...]
 
-Needs numpy and Pillow. Writes into client/core/src/main/resources/assets/peregrine-client/textures/cape/.
+Needs numpy, Pillow and PySide6-Essentials. Writes the game textures and the launcher previews.
 """
 import math
-import os
 import sys
+from functools import cache
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image
 
-OUT = os.path.join(os.path.dirname(__file__), "..", "client", "core", "src", "main", "resources",
-                   "assets", "peregrine-client", "textures", "cape")
+from make_brand import ASSETS, GAME, monogram
+
+OUT = GAME / "textures/cape"
+PREVIEWS = ASSETS / "capes"
 PW, PH = 10, 16                      # outside panel size in cape units
-MARK = [[(10, 7), (17, 7), (12, 21), (6, 25)], [(14, 21), (18, 18), (27, 18), (23, 25), (9, 25)]]
 
 
 def hexc(h):
@@ -41,18 +42,15 @@ def smooth(x):
     return x * x * (3 - 2 * x)
 
 
-def mark_mask(w, h, scale, size=0.62):
-    """The logo, anti-aliased, as a w*h mask (the panel is w*h pixels)."""
-    ss = 4
-    im = Image.new("L", (w * ss, h * ss), 0)
-    d = ImageDraw.Draw(im)
-    bw = 21.0
-    k = size * w * ss / bw
-    ox = w * ss / 2 - (6 + bw / 2) * k
-    oy = h * ss * 0.40 - (7 + 9) * k
-    for poly in MARK:
-        d.polygon([(ox + x * k, oy + y * k) for x, y in poly], fill=255)
-    return np.asarray(im.resize((w, h), Image.LANCZOS), np.float32) / 255
+@cache
+def mark_mask(w, h, size=0.74):
+    """The shared DC mark, centered slightly above the middle of the cape."""
+    width = max(1, round(w * size))
+    height = max(1, min(width, round(h * 0.70)))
+    stamp = monogram(width, height).getchannel("A")
+    mask = Image.new("L", (w, h))
+    mask.paste(stamp, ((w - width) // 2, round(h * 0.40 - height / 2)))
+    return np.asarray(mask, np.float32) / 255
 
 
 def grid(w, h):
@@ -71,7 +69,7 @@ def static_design(top, bottom, accent, mark=("#ffffff", "#c9ccd4"), sheen=0.10):
         base = base + s * hexc(accent)
         edge = np.minimum.reduce([u, 1 - u, v, 1 - v])
         base = base * (0.86 + 0.14 * smooth(edge / 0.25))[..., None]
-        m = mark_mask(u.shape[1], u.shape[0], S)
+        m = mark_mask(u.shape[1], u.shape[0])
         a, b = hexc(mark[0]), hexc(mark[1])
         mk = (a[None, None] * (1 - v[..., None] * 0.9 + 0.0) + b[None, None] * (v[..., None] * 0.9)).clip(0, 1)
         return base * (1 - m[..., None]) + mk * m[..., None]
@@ -159,7 +157,7 @@ def fragments(u, v, t, S):
             tw = 0.7 + 0.3 * math.sin(2 * math.pi * (t * 1 + k * 0.13))
             col = hexc("#ffffff") * 0.9 + hexc("#bcd6ff") * 0.1
             out = out + (shard * tw)[..., None] * col + (glow * tw)[..., None] * hexc("#9fb8ff")
-    m = mark_mask(w, h, S, 0.5) * 0.10
+    m = mark_mask(w, h, 0.63) * 0.10
     out = out + m[..., None]
     return np.clip(out, 0, 1)
 
@@ -233,18 +231,31 @@ def save(im, path):
     im.save(path, optimize=True)
 
 
+def save_preview(im, path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    preview = im.resize((im.width // 2, im.height // 2), Image.Resampling.LANCZOS)
+    save(preview, path)
+
+
 def main(names):
-    os.makedirs(OUT, exist_ok=True)
+    OUT.mkdir(parents=True, exist_ok=True)
     for name, d in STATIC.items():
         if names and name not in names:
             continue
-        save(paint(d, 32, 0), os.path.join(OUT, name + ".png"))
+        cape = paint(d, 32, 0)
+        save(cape, OUT / f"{name}.png")
+        save_preview(cape, PREVIEWS / f"{name}.png")
         print("made", name)
     for name, (d, n, ms) in MOVING.items():
         if names and name not in names:
             continue
         for i in range(n):
-            save(paint(d, 16, i / n), os.path.join(OUT, "%s_%d.png" % (name, i)))
+            cape = paint(d, 16, i / n)
+            frame = f"{name}_{i}.png"
+            save(cape, OUT / frame)
+            save_preview(cape, PREVIEWS / name / frame)
+            if i == 0:
+                save_preview(cape, PREVIEWS / f"{name}.png")
         print("made", name, n, "frames at", ms, "ms")
 
 

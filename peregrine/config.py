@@ -46,7 +46,7 @@ DEFAULTS = {
     "game_priority": True,    # Windows: the game gets the CPU before background apps
     # Extras
     "discord": True,          # show what you're playing on Discord
-    "show_badge": True,       # other DART Client players see the falcon by your name and your cape
+    "show_badge": True,       # other DART Client players see your DC badge and cape
     "badge_sent": {},         # account id -> {"cape", "at"}: when it was last told to the service
     "ingame_menu": True,
     # Calls with friends

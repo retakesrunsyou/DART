@@ -306,18 +306,17 @@ public final class Skies {
             double[][] fc = SkyArt.FACES[f];
             double[] c = fc[0], r = fc[1], u = fc[2];
             Quad q = quad(ids[first + f]);
-            // a hair past the edges, so no gap shows where faces meet; the picture inset half a pixel
-            // (the see-through gas layer meets edge to edge: overlapping, it would show a bright seam)
-            double e = axis == null ? 1.002 : 1.0;
-            float lo = axis == null ? 0.0007f : 0.0014f, hi = 1 - lo;
-            double[][] k = {{-1, 1, lo, lo}, {1, 1, hi, lo}, {1, -1, hi, hi}, {-1, -1, lo, hi}};
+            // Neighbouring faces share exact vertices. Overlap would blend the sky
+            // twice along an edge, especially when the base is translucent at dawn.
             for (int i = 0; i < 4; i++) {
-                double[] pt = spin(c[0] + (r[0] * k[i][0] + u[0] * k[i][1]) * e, c[1] + (r[1] * k[i][0] + u[1] * k[i][1]) * e,
-                        c[2] + (r[2] * k[i][0] + u[2] * k[i][1]) * e, ct, st);
+                int side = i == 0 || i == 3 ? -1 : 1;
+                int up = i < 2 ? 1 : -1;
+                double[] pt = spin(c[0] + r[0] * side + u[0] * up, c[1] + r[1] * side + u[1] * up,
+                        c[2] + r[2] * side + u[2] * up, ct, st);
                 if (axis != null) {
                     pt = turnAbout(pt, axis, angle);
                 }
-                corner(q, i, pt, (float) k[i][2], (float) k[i][3]);
+                corner(q, i, pt, side < 0 ? 0f : 1f, up > 0 ? 0f : 1f);
             }
             q.argb = argb;
         }

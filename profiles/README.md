@@ -16,7 +16,7 @@ Only what a player chooses to share, and only after they press **Share** in the 
 It also powers **DART Client badges and capes**: when you press Play, the launcher tells the
 service that your account plays with DART Client and which cape you picked in game (only your
 account id, the cape and the day; forgotten 60 days after you last play). In game, DART Client
-asks about the players you can see, so everyone using DART Client sees the falcon by each
+asks about the players you can see, so everyone using DART Client sees the DC badge by each
 other's names and each other's capes. Switch it off in Settings → "Show my DART Client badge
 to others". Nobody can post as someone else: Minecraft gives every account a chat-signing
 key that Mojang signs for that account, and the launcher signs a one-time challenge with it.

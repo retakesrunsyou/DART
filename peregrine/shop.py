@@ -1,4 +1,4 @@
-"""Light Fragments and the cosmetics you can buy with them.
+"""Fragments and the cosmetics you can buy with them.
 
 Fragments are earned (a starter gift and a bit every day you open the launcher) and spent on
 capes. What you own is kept in <data>/shop/wallet.json, and the game reads <data>/shop/owned.json.
@@ -20,7 +20,7 @@ STARTER = 60
 DAILY = 15
 FREE = ("light",)
 
-# the cape files (see locker.CAPE_FILES) and what they cost in Light Fragments
+# the cape files (see locker.CAPE_FILES) and what they cost in Fragments
 PRICES = {
     "violet": 60, "ember": 60, "pumpkin": 60, "frost": 60,
     "dawn": 80, "mint": 80, "rose": 80,
@@ -101,7 +101,7 @@ def buy(file: str) -> str:
         return "You already own it."
     cost = PRICES[file]
     if int(w.get("fragments", 0)) < cost:
-        return f"You need {cost - int(w.get('fragments', 0))} more Light Fragments."
+        return f"You need {cost - int(w.get('fragments', 0))} more Fragments."
     w["fragments"] = int(w["fragments"]) - cost
     w.setdefault("owned", []).append(file)
     _write(w)

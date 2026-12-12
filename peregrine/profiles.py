@@ -220,7 +220,7 @@ def chosen_cape() -> str:
 
 def announce(account: dict, force: bool = False) -> str:
     """Tells the service this account plays with DART Client (and its cape), so other DART Client
-    players see the falcon by its name. Only now and then: when the cape changed, or about
+    players see the DC badge by its name. Only now and then: when the cape changed, or about
     once a day. Returns what happened, for the log."""
     from . import config
     cfg = config.load()

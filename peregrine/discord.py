@@ -18,7 +18,7 @@ from . import DISCORD_APP_ID, NAME
 OP_HANDSHAKE, OP_FRAME, OP_CLOSE, OP_PING, OP_PONG = range(5)
 
 _ASSETS = "https://raw.githubusercontent.com/retakesrunsyou/DART/main/assets/discord/"
-LOGO = _ASSETS + "dart-client.png"
+LOGO = _ASSETS + "dart-client.png?rev=dc"
 GAME = _ASSETS + "minecraft.png"
 SITE = "https://github.com/retakesrunsyou/DART"
 SERVER_ICONS = "https://api.mcstatus.io/v2/icon/"

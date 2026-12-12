@@ -283,10 +283,10 @@ class AccountCard(QAbstractButton):
 
 
 class Rail(QFrame):
-    """The side panel: the falcon and name on top, the pages with their names, and you at the
+    """The side panel: the DC mark and name on top, the pages with their names, and you at the
     bottom. Collapses to nothing with a slide."""
     picked = Signal(str)
-    WIDTH = 208  # room for "DART Client" next to the falcon and the hide button
+    WIDTH = 208  # room for "DART Client" next to the mark and the hide button
 
     def __init__(self, logo: QLabel, items: list, parent=None):
         """items: [(key, icon_name, name)]; None makes a divider."""

@@ -29,6 +29,20 @@ public interface Platform {
 
     double z();
 
+    default double eyeY() {
+        return y() + 1.62;
+    }
+
+    /** Identity of the loaded level, including reconnects and dimension changes. */
+    default Object worldIdentity() {
+        return this;
+    }
+
+    /** Fraction of the eye-to-target line available before a solid block, from 0 to 1. */
+    default double lyricClearance(double x, double y, double z) {
+        return 1;
+    }
+
     /** "North", "South", "East" or "West". */
     String facing();
 
