@@ -8,6 +8,7 @@ import subprocess
 from pathlib import Path
 
 from . import auth, client_mod, config, extras, fabric, game, modrinth, paths, performance
+from .performance import GRAPHICS_API_OPTION
 
 # Colors new instances cycle through (each card gets its own).
 INSTANCE_COLORS = ["#e8a33d", "#5aa9e6", "#7bc47f", "#c38be0", "#e07a7a", "#d9c25a"]
@@ -291,7 +292,7 @@ class Instance:
 
     # Minecraft settings that belong to one instance only; everything else (FOV, keys,
     # sensitivity, sound, chat, video...) follows the player from instance to instance.
-    OWN_OPTIONS = {"version", "resourcePacks", "incompatibleResourcePacks", performance.GRAPHICS_API_OPTION}
+    OWN_OPTIONS = {"version", "resourcePacks", "incompatibleResourcePacks", GRAPHICS_API_OPTION}
 
     def _sync_game_settings(self) -> bool:
         """Bring over the Minecraft settings the player changed most recently in any
