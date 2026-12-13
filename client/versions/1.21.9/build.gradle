@@ -14,9 +14,11 @@ sourceSets {
 	main {
 		resources {
 			srcDir file('../../core/src/main/resources')
+			srcDir file(project.minecraft_version == '1.21.11' ? 'src/mc-1.21.11/resources' : 'src/mc-default/resources')
 		}
 		java {
 			srcDir file('../../core/src/main/java')
+			srcDir file('../../core/src/benchmark/java')
 			// Small differences inside this adapter's range: src/mc-<version>/java when
 			// it exists for the version being built, otherwise src/mc-default/java.
 			def exact = file("src/mc-${project.minecraft_version}/java")

@@ -155,6 +155,17 @@ public interface Platform {
     default void leaveWorld() {
     }
 
+    /** Owned by one benchmark run. All entities are confined to the client level. */
+    interface TestCrowd {
+        boolean add(int index, double offsetX, double offsetZ);
+        boolean present();
+        void clear();
+    }
+
+    default TestCrowd createTestCrowd() {
+        return null;
+    }
+
     /** True in singleplayer (the world runs on this computer). */
     default boolean localWorld() {
         return serverAddress() == null;

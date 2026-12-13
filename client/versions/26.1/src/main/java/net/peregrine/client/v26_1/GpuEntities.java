@@ -36,6 +36,7 @@ import net.minecraft.client.renderer.rendertype.LayeringTransform;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.resources.Identifier;
+import net.peregrine.client.core.InstanceLayout;
 import net.peregrine.client.core.modules.GpuMobs;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
@@ -224,8 +225,8 @@ public final class GpuEntities {
     static final class Group {
         final Baked baked;
         int[] words = new int[1024];
-        int len, count, start;
-        final List<long[]> chunks = new ArrayList<long[]>();   // {byte offset, first copy, copies}
+        int len, count;
+        final InstanceLayout layout = new InstanceLayout();
 
         Group(Baked baked) {
             this.baked = baked;
@@ -593,7 +594,7 @@ public final class GpuEntities {
 
     /** After the game's solid models: draw everything taken this frame. */
     public static void flush() {
-        if (FRAME.isEmpty()) {
+        if (frameCopies == 0) {
             report(0, 0);
             return;
         }
@@ -601,22 +602,12 @@ public final class GpuEntities {
             // lay the copies out in chunks that each fit one uniform block, each starting where the
             // graphics card allows a block to start
             int align = Math.max(16, RenderSystem.getDevice().getUniformOffsetAlignment());
-            long at = 0;
+            int at = 0;
             int copies = 0;
             for (Map<Baked, Group> byModel : FRAME.values()) {
                 for (Group g : byModel.values()) {
-                    g.chunks.clear();
-                    if (g.count == 0) {
-                        continue;
-                    }
-                    int rows = g.baked.stride() / 4;
-                    int per = Math.max(1, BLOCK_ROWS / rows);
-                    for (int first = 0; first < g.count; first += per) {
-                        at = (at + align - 1) / align * align;
-                        int n = Math.min(per, g.count - first);
-                        g.chunks.add(new long[] {at, first, n});
-                        at += (long) n * rows * 16;
-                    }
+                    if (g.count == 0) continue;
+                    at = g.layout.place(at, align, BLOCK_BYTES, g.baked.stride() * 4, g.count);
                     copies += g.count;
                 }
             }
@@ -624,7 +615,7 @@ public final class GpuEntities {
                 report(0, 0);
                 return;
             }
-            long bytes = at + BLOCK_BYTES;   // so the last block can be bound whole
+            long bytes = (long) at + BLOCK_BYTES;   // so the last block can be bound whole
             int slot = tableAt = (tableAt + 1) % TABLES.length;
             GpuBuffer table = TABLES[slot];
             if (table == null || table.isClosed() || table.size() < bytes) {
@@ -636,21 +627,24 @@ public final class GpuEntities {
                         GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, size);
                 TABLES[slot] = table;
             }
-            ByteBuffer data = staging((int) bytes);
+            ByteBuffer data = staging(at);
+            java.nio.IntBuffer upload = data.asIntBuffer();
             int draws = 0;
             {
                 for (Map<Baked, Group> byModel : FRAME.values()) {
                     for (Group g : byModel.values()) {
+                        if (g.count == 0) continue;
                         int stride = g.baked.stride();
-                        for (long[] c : g.chunks) {
-                            data.position((int) c[0]);
-                            data.asIntBuffer().put(g.words, (int) c[1] * stride, (int) c[2] * stride);
+                        InstanceLayout layout = g.layout;
+                        for (int i = 0; i < layout.blocks(); i++) {
+                            upload.position(layout.offset(i) / 4);
+                            upload.put(g.words, layout.first(i) * stride, layout.size(i) * stride);
                         }
                     }
                 }
-                data.position(0).limit((int) bytes);
+                data.limit(at);
                 CommandEncoder enc = RenderSystem.getDevice().createCommandEncoder();
-                enc.writeToBuffer(table.slice(0, bytes), data);
+                enc.writeToBuffer(table.slice(0, at), data);
                 for (Map.Entry<RenderType, Map<Baked, Group>> e : FRAME.entrySet()) {
                     draws += draw(enc, e.getKey(), e.getValue(), table);
                 }
@@ -749,9 +743,9 @@ public final class GpuEntities {
                     pass.setUniform("DynamicTransforms", slices[i]);
                     pass.setVertexBuffer(0, g.baked.vertices);
                     pass.setIndexBuffer(indices, quads.type());
-                    for (long[] c : g.chunks) {
-                        pass.setUniform("PartBlock", table.slice(c[0], BLOCK_BYTES));
-                        pass.drawIndexed(0, 0, indexCount, (int) c[2]);
+                    for (int block = 0; block < g.layout.blocks(); block++) {
+                        pass.setUniform("PartBlock", table.slice(g.layout.offset(block), BLOCK_BYTES));
+                        pass.drawIndexed(0, 0, indexCount, g.layout.size(block));
                         drawn++;
                     }
                 }
@@ -771,6 +765,7 @@ public final class GpuEntities {
         peakCopies = Math.max(peakCopies, copies);
         peakDraws = Math.max(peakDraws, draws);
         if (copies > 0) {
+            if (draws > 0) GpuMobs.submitted += copies;
             GpuMobs.instances = copies;
             GpuMobs.draws = draws;
         }

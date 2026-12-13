@@ -1127,6 +1127,11 @@ final class GamePlatform implements Platform {
     // ---- flight boost, inventory HUD, packs from the menu
 
     @Override
+    public TestCrowd createTestCrowd() {
+        return localWorld() && gameMode() == 1 ? new net.peregrine.client.core.LocalCrowd() : null;
+    }
+
+    @Override
     public boolean localWorld() {
         return mc().hasSingleplayerServer();
     }

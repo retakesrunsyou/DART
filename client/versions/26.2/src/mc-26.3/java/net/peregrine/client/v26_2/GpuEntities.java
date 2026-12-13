@@ -231,15 +231,6 @@ public final class GpuEntities {
             this.baked = baked;
         }
 
-        /** Just what draw needs (the shape, how many copies, where they start). */
-        Group snapshot() {
-            Group c = new Group(baked);
-            c.words = null;
-            c.count = count;
-            c.start = start;
-            return c;
-        }
-
         void ensure(int more) {
             if (len + more > words.length) {
                 words = java.util.Arrays.copyOf(words, Math.max(words.length * 2, len + more));
@@ -254,15 +245,12 @@ public final class GpuEntities {
         Matrix4f modelView;
         final Map<Baked, Group> groups = new LinkedHashMap<Baked, Group>();
 
-        /** What draw needs, kept apart from the next frame's takes. */
-        Look copyForDraw() {
-            Look c = new Look();
-            c.prepared = prepared;
-            c.pipeline = pipeline;
-            c.modelView = modelView;
-            return c;
-        }
     }
+
+    // The GPU consumes this frame while collection of the next one can already begin.
+    private record Batch(Baked baked, int count, int start) {}
+    private record Ready(PreparedRenderType prepared, RenderPipeline pipeline,
+                         List<Batch> batches, GpuBufferSlice[] transforms) {}
 
     private static final Map<RenderType, Look> FRAME = new LinkedHashMap<RenderType, Look>();
     private static boolean pending;
@@ -547,9 +535,7 @@ public final class GpuEntities {
     }
 
     /** Uniform blocks of this frame's draws (written in upload, used in draw). */
-    private static final List<Look> READY_LOOKS = new ArrayList<Look>();
-    private static final List<GpuBufferSlice[]> READY_SLICES = new ArrayList<GpuBufferSlice[]>();
-    private static final List<List<Group>> READY_GROUPS = new ArrayList<List<Group>>();
+    private static final List<Ready> READY = new ArrayList<>();
     private static GpuBuffer readyTable;
     private static int readyCopies;
 
@@ -590,10 +576,11 @@ public final class GpuEntities {
                 TABLES[slot] = table;
             }
             ByteBuffer data = staging((int) bytes);
+            java.nio.IntBuffer upload = data.asIntBuffer();
             for (Look look : FRAME.values()) {
                 for (Group g : look.groups.values()) {
                     if (g.count > 0) {
-                        data.asIntBuffer().position(g.start).put(g.words, 0, g.len);
+                        upload.position(g.start).put(g.words, 0, g.len);
                     }
                 }
             }
@@ -604,10 +591,10 @@ public final class GpuEntities {
                 if (look.prepared == null || ours(look.pipeline) == null) {
                     continue;
                 }
-                List<Group> live = new ArrayList<Group>();
+                List<Batch> live = new ArrayList<>();
                 for (Group g : look.groups.values()) {
                     if (g.count > 0) {
-                        live.add(g.snapshot());
+                        live.add(new Batch(g.baked, g.count, g.start));
                     }
                 }
                 if (live.isEmpty()) {
@@ -615,13 +602,12 @@ public final class GpuEntities {
                 }
                 DynamicGpuData.Transform[] ts = new DynamicGpuData.Transform[live.size()];
                 for (int i = 0; i < ts.length; i++) {
-                    Group g = live.get(i);
+                    Batch g = live.get(i);
                     ts[i] = new DynamicGpuData.Transform(look.modelView, new Vector4f(1f, 1f, 1f, 1f),
                             new Vector3f(g.start / 4f, g.baked.stride() / 4f, 0f), new Matrix4f());
                 }
-                READY_LOOKS.add(look.copyForDraw());
-                READY_SLICES.add(RenderSystem.getDynamicUniforms().writeTransforms(ts));
-                READY_GROUPS.add(live);
+                READY.add(new Ready(look.prepared, look.pipeline, live,
+                        RenderSystem.getDynamicUniforms().writeTransforms(ts)));
             }
             readyTable = table;
             readyCopies = frameCopies;
@@ -645,9 +631,7 @@ public final class GpuEntities {
     }
 
     private static void clearReady() {
-        READY_LOOKS.clear();
-        READY_SLICES.clear();
-        READY_GROUPS.clear();
+        READY.clear();
         readyTable = null;
         readyCopies = 0;
     }
@@ -659,8 +643,8 @@ public final class GpuEntities {
         }
         int draws = 0;
         try {
-            for (int i = 0; i < READY_LOOKS.size(); i++) {
-                draws += drawLook(pass, READY_LOOKS.get(i), READY_SLICES.get(i), READY_GROUPS.get(i), readyTable);
+            for (Ready ready : READY) {
+                draws += drawLook(pass, ready, readyTable);
             }
             report(readyCopies, draws);
         } catch (Throwable t) {
@@ -691,14 +675,15 @@ public final class GpuEntities {
         }
     }
 
-    private static int drawLook(RenderPass pass, Look look, GpuBufferSlice[] slices, List<Group> live, GpuBuffer table) throws Exception {
+    private static int drawLook(RenderPass pass, Ready look, GpuBuffer table) throws Exception {
+        List<Batch> live = look.batches;
         RenderPipeline pipeline = ours(look.pipeline);
         PreparedRenderType prep = look.prepared;
         if (pipeline == null || prep == null || live.isEmpty()) {
             return 0;
         }
         int most = 0;
-        for (Group g : live) {
+        for (Batch g : live) {
             most = Math.max(most, g.baked.quads * 6);
         }
         RenderSystem.AutoStorageIndexBuffer quads = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
@@ -719,8 +704,8 @@ public final class GpuEntities {
             pass.setUniform("PartData", table);
             pass.setIndexBuffer(indices, quads.type());
             for (int i = 0; i < live.size(); i++) {
-                Group g = live.get(i);
-                pass.setUniform("DynamicTransforms", slices[i]);
+                Batch g = live.get(i);
+                pass.setUniform("DynamicTransforms", look.transforms[i]);
                 pass.setVertexBuffer(0, g.baked.vertices.slice());
                 pass.drawIndexed(g.baked.quads * 6, g.count, 0, 0, 0);   // index count, copies, first index, base corner, first copy
             }
@@ -740,6 +725,7 @@ public final class GpuEntities {
         peakCopies = Math.max(peakCopies, copies);
         peakDraws = Math.max(peakDraws, draws);
         if (copies > 0) {
+            if (draws > 0) GpuMobs.submitted += copies;
             GpuMobs.instances = copies;
             GpuMobs.draws = draws;
         }

@@ -577,12 +577,13 @@ public final class GpuEntities {
                 TABLES[slot] = table;
             }
             ByteBuffer data = staging((int) bytes);
+            java.nio.IntBuffer upload = data.asIntBuffer();
             int draws = 0;
             {
                 for (Look look : FRAME.values()) {
                     for (Group g : look.groups.values()) {
                         if (g.count > 0) {
-                            data.asIntBuffer().position(g.start).put(g.words, 0, g.len);
+                            upload.position(g.start).put(g.words, 0, g.len);
                         }
                     }
                 }
@@ -689,6 +690,7 @@ public final class GpuEntities {
         peakCopies = Math.max(peakCopies, copies);
         peakDraws = Math.max(peakDraws, draws);
         if (copies > 0) {
+            if (draws > 0) GpuMobs.submitted += copies;
             GpuMobs.instances = copies;
             GpuMobs.draws = draws;
         }

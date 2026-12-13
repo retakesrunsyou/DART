@@ -1,8 +1,6 @@
 package net.peregrine.client.core.modules;
 
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.List;
 
 import net.peregrine.client.core.Draw;
 import net.peregrine.client.core.Module;
@@ -11,47 +9,47 @@ import net.peregrine.client.core.Platform;
 import net.peregrine.client.core.settings.ActionSetting;
 import net.peregrine.client.core.settings.BoolSetting;
 
-/**
- * GPU mobs (experimental): mobs are posed by the graphics card instead of rebuilt every frame.
- *
- * Normally the game turns every mob into thousands of corner points on the processor each frame
- * and sends them all to the graphics card. With this on, each kind of mob's shape is sent to the
- * graphics card once; every frame only a small table of where each body part is goes over, and
- * all the cows (say) are drawn in one go. The version adapter does the drawing (GpuEntities in
- * the 26.1 adapter); this module holds the switch, what it did last, and a before / after test.
- *
- * Left to the normal path: see-through layers, glowing outlines, capes, 3D Skin Layers' 3D
- * skin parts (the rest of the player is drawn here), and everything while an Iris shader pack is on. If anything goes wrong it switches
- * itself off and the game carries on as normal.
- */
+/** Controls the per-version instanced renderer and measures alternating baseline and GPU runs. */
 public final class GpuMobs extends Module {
 
     /** Read by the game hooks. */
     public static volatile boolean on;
-    /** Chests, ender chests and shulker boxes too (opt-in while it's being tested). */
-    public static volatile boolean blockEntities;
+    /** Additional passes are opt-in. */
+    public static volatile boolean blockEntities, items, glint;
     /** Set by the adapter: what it drew last frame, and why it stopped if it did. */
     public static volatile int instances, draws, models, passedBack;
     public static volatile String broken = "";
     /** Time the game spends on its solid models (mobs) so far, added up by the adapter. */
     public static volatile long solidNanos;
+    /** Monotonic counter. Last-frame statistics can outlive the frame that produced them. */
+    public static volatile long submitted;
 
-    public final BoolSetting chests = add(new BoolSetting("chests", "Chests and shulker boxes (26.1–26.2)", false));
+    public final BoolSetting chests;
 
-    public final ActionSetting test = add(new ActionSetting("ab_test",
-            "Before / after test (creative world)",
-            this::buttonText, this::toggleTest));
+    private final BoolSetting itemModels, enchantment;
 
-    public GpuMobs() {
+    public final ActionSetting test;
+
+    public GpuMobs(String version) {
         super("gpu_mobs", "GPU mobs (experimental)",
                 "Draws compatible entity models on the GPU",
                 Category.PERFORMANCE, false);
+        boolean extended = "1.21.11".equals(version);
+        boolean atlas = extended || version.startsWith("26.1") || version.startsWith("26.2");
+        chests = atlas ? add(new BoolSetting("chests",
+                extended ? "Chests, signs and shulker boxes" : "Chests and shulker boxes", false)) : null;
+        itemModels = extended ? add(new BoolSetting("items", "Items, frames and displays", false)) : null;
+        enchantment = extended ? add(new BoolSetting("glint", "Enchantment glint", false)) : null;
+        add(new ActionSetting("scene_test", "Compare this scene", this::buttonText, () -> toggleTest(false)));
+        test = add(new ActionSetting("ab_test", "300 mobs (creative world)", this::buttonText, () -> toggleTest(true)));
     }
 
     @Override
     public void tick(Platform p) {
         on = (enabled() || testState != 0) && broken.isEmpty() && (testState == 0 || testOn);
-        blockEntities = on && chests.value;
+        blockEntities = on && chests != null && chests.value && (testState == 0 || !spawnTest);
+        items = on && itemModels != null && itemModels.value && (testState == 0 || !spawnTest);
+        glint = on && enchantment != null && enchantment.value && (testState == 0 || !spawnTest);
         if (testState != 0) {
             testTick(p);
         }
@@ -59,10 +57,11 @@ public final class GpuMobs extends Module {
 
     @Override
     protected void onDisable() {
-        if (testState == 0) {
-            on = false;
-            blockEntities = false;
+        if (testState != 0) {
+            finishTest(platform(), "stopped");
         }
+        on = false;
+        blockEntities = items = glint = false;
     }
 
     /** One line for the menu and the log. */
@@ -70,36 +69,53 @@ public final class GpuMobs extends Module {
         if (!broken.isEmpty()) {
             return "Switched off: " + broken;
         }
-        return instances + " mobs in " + draws + " draws, " + models + " shapes on the graphics card, "
+        return instances + " instances in " + draws + " draws, " + models + " shapes on the graphics card, "
                 + passedBack + " left to the normal path";
     }
 
     // ------------------------------------------------------------------ the before / after test
 
-    static final String[] MOBS = {"cow", "pig", "sheep", "chicken", "villager", "zombie"};
+    private Platform.TestCrowd crowd;
+    private static final float CROWD_PITCH = 3f;
+    private float crowdYaw, originalPitch;
     static final int COLS = 20, ROWS = 15;
     static final long PHASE_MS = 6_000, SETTLE_MS = 1_500;
     static final int PHASES = 8;
     /** off, on, on, off, off, on, on, off: anything that drifts over the minute (a laptop warming up) hits both alike. */
     static final boolean[] ORDER = {false, true, true, false, false, true, true, false};
 
-    private int testState;        // 0 off, 1 spawning, 2 measuring, 3 cleaning up
-    private boolean testOn;
+    private int testState;        // 0 off, 1 spawning, 2 measuring
+    private boolean testOn, spawnTest;
     private int spawned, phase;
     private long phaseStart;
-    private final List<Long> frames = new ArrayList<Long>();
+    private long[] frames = new long[1024];
+    private int frameCount;
     private long lastFrame;
     private final double[][] results = new double[PHASES][];
-    private int[] perPhaseMobs = new int[PHASES];
+    private final long[] perPhaseMobs = new long[PHASES];
+    private long submittedSnap;
     private long solidSnap;
     private boolean measuring;
-    private boolean enabledBefore;
+    private String testWorld;
+
+    public boolean testing() {
+        return testState != 0;
+    }
+
+    private boolean sameWorld(Platform p) {
+        return p.inWorld() && (!spawnTest || p.localWorld()) && java.util.Objects.equals(testWorld, p.worldKey());
+    }
+
+    public void disconnect(Platform p) {
+        if (testState != 0) finishTest(p, "disconnected");
+        on = blockEntities = items = glint = false;
+    }
 
     private String buttonText() {
         return testState == 0 ? "Start" : "Stop (" + Math.min(PHASES, phase + (testState == 2 ? 1 : 0)) + "/" + PHASES + ")";
     }
 
-    private void toggleTest() {
+    private void toggleTest(boolean spawn) {
         Platform p = platform();
         if (p == null) {
             return;
@@ -108,49 +124,71 @@ public final class GpuMobs extends Module {
             finishTest(p, "stopped");
             return;
         }
-        if (!p.inWorld()) {
-            Peregrine.get().log("GPU mobs test: join a world first");
+        if (!p.inWorld() || (spawn && (!p.localWorld() || p.gameMode() != 1)) || !broken.isEmpty()) {
+            p.showMessage(broken.isEmpty() ? "Use a singleplayer creative world for the crowd test." : summary());
             return;
         }
-        enabledBefore = enabled();
-        if (!enabledBefore) {
-            setEnabled(true);   // so the frames can be timed; put back afterwards
-        }
+        testWorld = p.worldKey();
+        spawnTest = spawn;
         testState = 1;
+        testOn = false;
         spawned = 0;
         phase = 0;
         Arrays.fill(results, null);
-        p.sendChat("/kill @e[tag=lc_gpu_test]");
-        Peregrine.get().log("GPU mobs test: spawning " + COLS * ROWS + " still mobs in front of you; don't move or turn for about a minute");
-        Peregrine.get().menu().close();
+        if (spawn) {
+            crowdYaw = p.yaw();
+            originalPitch = p.pitch();
+            crowd = p.createTestCrowd();
+            if (crowd == null) {
+                testState = 0;
+                p.showMessage("This version cannot create a test crowd.");
+                return;
+            }
+        } else {
+            testState = 2;
+            startPhase(System.currentTimeMillis());
+        }
+        p.openScreen(Platform.Screen.NONE);
+        if (spawn) phaseStart = System.currentTimeMillis();
     }
 
     private void testTick(Platform p) {
+        if (!sameWorld(p) || (spawnTest && p.gameMode() != 1) || !broken.isEmpty()) {
+            finishTest(p, "interrupted");
+            return;
+        }
         long now = System.currentTimeMillis();
         if (testState == 1) {
-            // flat rows in front of you, level with your feet (whichever way you're looking up or down)
-            double yaw = Math.toRadians(p.yaw());
+            // Closing a screen returns mouse control to the game. Let that first camera update finish.
+            if (now - phaseStart < 750) return;
+            if (spawned == 0) p.afkLook(crowdYaw - p.yaw(), CROWD_PITCH - p.pitch());
+            double yaw = Math.toRadians(crowdYaw);
             double fx = -Math.sin(yaw), fz = Math.cos(yaw), sx = -fz, sz = fx;
             for (int i = 0; i < 15 && spawned < COLS * ROWS; i++, spawned++) {
                 int c = spawned % COLS, r = spawned / COLS;
-                double side = (c - COLS / 2.0) * 1.6, ahead = 5 + r * 1.6;
-                String mob = MOBS[spawned % MOBS.length];
-                p.sendChat(String.format(java.util.Locale.ROOT,
-                        "/summon minecraft:%s ~%.1f ~ ~%.1f {NoAI:1b,Silent:1b,Invulnerable:1b,PersistenceRequired:1b,Tags:[\"lc_gpu_test\"]}",
-                        mob, fx * ahead + sx * side, fz * ahead + sz * side));
+                double side = (c - (COLS - 1) * 0.5) * 1.4, ahead = 9 + r * 1.4;
+                if (!crowd.add(spawned, fx * ahead + sx * side, fz * ahead + sz * side)) {
+                    finishTest(p, "could not prepare crowd");
+                    return;
+                }
             }
             if (spawned >= COLS * ROWS) {
+                Peregrine.get().log("GPU mobs test created " + spawned + " client-side mobs");
                 testState = 2;
                 phase = 0;
                 startPhase(now);
             }
         } else if (testState == 2) {
             if (now - phaseStart >= SETTLE_MS + PHASE_MS) {
+                if (spawnTest && !crowd.present()) {
+                    finishTest(p, "crowd unloaded");
+                    return;
+                }
                 double[] st = stats();
                 int n = (int) st[2];
                 double drawMs = n > 0 ? (solidNanos - solidSnap) / 1e6 / n : 0;
                 results[phase] = new double[] {st[0], st[1], st[2], drawMs};
-                perPhaseMobs[phase] = instances;
+                perPhaseMobs[phase] = measuring ? submitted - submittedSnap : 0;
                 phase++;
                 if (phase >= PHASES) {
                     finishTest(p, "done");
@@ -163,11 +201,10 @@ public final class GpuMobs extends Module {
 
     private void startPhase(long now) {
         testOn = ORDER[phase];
+        on = testOn && broken.isEmpty();
         phaseStart = now;
         measuring = false;
-        synchronized (frames) {
-            frames.clear();
-        }
+        frameCount = 0;
         lastFrame = 0;
     }
 
@@ -187,27 +224,20 @@ public final class GpuMobs extends Module {
         if (System.currentTimeMillis() - phaseStart >= SETTLE_MS && !measuring) {
             measuring = true;          // settled: start counting from here
             solidSnap = solidNanos;
-            synchronized (frames) {
-                frames.clear();
-            }
+            submittedSnap = submitted;
+            lastFrame = 0;
+            frameCount = 0;
         }
         if (measuring && lastFrame != 0) {
-            synchronized (frames) {
-                frames.add(t - lastFrame);
-            }
+            if (frameCount == frames.length) frames = Arrays.copyOf(frames, frames.length * 2);
+            frames[frameCount++] = t - lastFrame;
         }
         lastFrame = t;
     }
 
     /** {average FPS, 1% low FPS, frames}. */
     private double[] stats() {
-        long[] f;
-        synchronized (frames) {
-            f = new long[frames.size()];
-            for (int i = 0; i < f.length; i++) {
-                f[i] = frames.get(i);
-            }
-        }
+        long[] f = Arrays.copyOf(frames, frameCount);
         if (f.length < 10) {
             return new double[] {0, 0, f.length};
         }
@@ -227,28 +257,41 @@ public final class GpuMobs extends Module {
     private void finishTest(Platform p, String how) {
         testState = 0;
         testOn = false;
-        if (!enabledBefore) {
-            setEnabled(false);
+        on = enabled() && broken.isEmpty();
+        if (crowd != null) {
+            if (spawned > 0 && sameWorld(p) && Math.abs(p.pitch() - CROWD_PITCH) < 0.01f
+                    && Math.abs(p.yaw() - crowdYaw) < 0.01f) {
+                p.afkLook(0, originalPitch - p.pitch());
+            }
+            crowd.clear();
+            crowd = null;
         }
-        p.sendChat("/kill @e[tag=lc_gpu_test]");
-        StringBuilder b = new StringBuilder("GPU mobs test (" + how + "):");
+        StringBuilder b = new StringBuilder("GPU mobs test (" + how + ", " + (spawnTest ? "300 mobs" : "scene") + "):");
         double[] sum = new double[4];   // FPS off, FPS on, drawing ms off, drawing ms on
         int[] cnt = new int[2];
         for (int i = 0; i < PHASES; i++) {
-            if (results[i] != null && results[i][2] > 0) {
+            if (results[i] != null && results[i][2] >= 10 && ORDER[i] == (perPhaseMobs[i] > 0)) {
                 int k = ORDER[i] ? 1 : 0;
                 sum[k] += results[i][0];
                 sum[2 + k] += results[i][3];
                 cnt[k]++;
-                b.append(String.format(java.util.Locale.ROOT, " | %d %s: %.0f FPS, 1%% low %.0f, mob drawing %.2f ms a frame",
-                        i + 1, k == 1 ? "ON" : "off", results[i][0], results[i][1], results[i][3]));
+            }
+            if (results[i] != null) {
+                b.append(String.format(java.util.Locale.ROOT, " | %d %s: %.0f FPS, 1%% low %.0f, model pass %.2f ms/frame, %d frames, %d GPU instances",
+                        i + 1, ORDER[i] ? "ON" : "off", results[i][0], results[i][1], results[i][3], (int) results[i][2], perPhaseMobs[i]));
             }
         }
-        if (cnt[0] > 0 && cnt[1] > 0) {
-            b.append(String.format(java.util.Locale.ROOT, " || AVERAGE off: %.0f FPS, mob drawing %.2f ms | ON: %.0f FPS, mob drawing %.2f ms",
+        if (cnt[0] + cnt[1] == PHASES && broken.isEmpty() && "done".equals(how)) {
+            p.showMessage(String.format(java.util.Locale.ROOT, "GPU mobs  •  Off %.0f FPS  /  On %.0f FPS",
+                    sum[0] / cnt[0], sum[1] / cnt[1]));
+            b.append(String.format(java.util.Locale.ROOT, " || AVERAGE off: %.0f FPS, model pass %.2f ms | ON: %.0f FPS, model pass %.2f ms",
                     sum[0] / cnt[0], sum[2] / cnt[0], sum[1] / cnt[1], sum[3] / cnt[1]));
+        } else {
+            if (sameWorld(p)) p.showMessage(broken.isEmpty()
+                    ? "GPU test inconclusive. Check the log for frame and draw counts." : summary());
+            b.append(" | Inconclusive. Need all eight phases, at least 10 frames each and GPU draws only during ON phases.");
         }
-        b.append(" | ").append(summary());
+        if (!broken.isEmpty()) b.append(" | ").append(summary());
         Peregrine.get().log(b.toString());
     }
 }

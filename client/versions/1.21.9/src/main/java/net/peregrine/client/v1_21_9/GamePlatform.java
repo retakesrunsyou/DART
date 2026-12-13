@@ -585,6 +585,9 @@ final class GamePlatform implements Platform {
 
     @Override
     public boolean supports(String moduleId) {
+        if (moduleId.equals("gpu_mobs")) {
+            return minecraftVersion().equals("1.21.11");
+        }
         if (moduleId.equals("viewmodel_fx")) {
             return false;  // held items are submitted differently before 26.1; the effects need their own version
         }
@@ -920,6 +923,11 @@ final class GamePlatform implements Platform {
     @Override
     public Object botWorld() {
         return MinerWorld.get();
+    }
+
+    @Override
+    public TestCrowd createTestCrowd() {
+        return localWorld() && gameMode() == 1 ? new net.peregrine.client.core.LocalCrowd() : null;
     }
 
     @Override

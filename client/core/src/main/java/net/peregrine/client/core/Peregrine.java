@@ -74,6 +74,7 @@ public final class Peregrine {
     private static Peregrine instance;
 
     private final Platform platform;
+    private final net.peregrine.client.core.modules.GpuMobs gpuMobs;
     private final List<Module> modules = new ArrayList<Module>();
     private final Menu menu;
     private final TitleMenu titleMenu;
@@ -236,7 +237,10 @@ public final class Peregrine {
         modules.add(new net.peregrine.client.core.modules.BenchmarkRun());
         modules.add(new net.peregrine.client.core.modules.Boost());
         modules.add(new net.peregrine.client.core.modules.EntityCulling());
-        modules.add(new net.peregrine.client.core.modules.GpuMobs());
+        String gameVersion = platform.minecraftVersion();
+        gpuMobs = new net.peregrine.client.core.modules.GpuMobs(gameVersion);
+        modules.add(gpuMobs);
+        if ("1.21.11".equals(gameVersion)) modules.add(new net.peregrine.client.core.modules.PileCollisions());
         modules.add(new net.peregrine.client.core.modules.AutoReconnect());
         modules.add(new net.peregrine.client.core.modules.Miner());
         modules.add(new net.peregrine.client.core.modules.SkeletonLook());
@@ -601,10 +605,13 @@ public final class Peregrine {
             rememberServer();
             net.peregrine.client.core.fx.SharedFx.tick();
             for (Module m : modules) {
-                if (m.enabled() && platform.supports(m.id)) {
+                if ((m.enabled() || (m == gpuMobs && gpuMobs.testing())) && platform.supports(m.id)) {
                     m.tick(platform);
                 }
             }
+        } else {
+            gpuMobs.disconnect(platform);
+            net.peregrine.client.core.modules.PileCollisions.active = false;
         }
         if (dirty && --saveCountdown <= 0) {
             dirty = false;
@@ -619,7 +626,7 @@ public final class Peregrine {
         SelfTest.count("hud");
         pollKeys();
         for (Module m : modules) {  // world markers first, so HUD items sit on top of them
-            if (m.enabled() && (!(m instanceof HudModule) || ((HudModule) m).supportsWorldRender()) && platform.supports(m.id)) {
+            if ((m.enabled() || (m == gpuMobs && gpuMobs.testing())) && (!(m instanceof HudModule) || ((HudModule) m).supportsWorldRender()) && platform.supports(m.id)) {
                 m.renderWorld(d, platform);
             }
         }

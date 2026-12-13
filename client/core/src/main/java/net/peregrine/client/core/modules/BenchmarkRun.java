@@ -17,7 +17,7 @@ public final class BenchmarkRun extends Module {
                     b.stop();
                 } else {
                     b.start(Peregrine.get().platform());
-                    Peregrine.get().menu().close();
+                    if (b.running()) Peregrine.get().platform().openScreen(Platform.Screen.NONE);
                 }
             }));
 

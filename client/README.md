@@ -16,6 +16,24 @@ get **Customize look & position**, which opens the editor on that item.
 **HUD editor** (Edit HUD in the menu): drag items anywhere, drag the corner or
 scroll to resize, right-click for colors, background, opacity and shadow.
 
+### Performance tests
+
+On 1.21.11, press **Right Shift**, search **GPU mobs**, then right-click it.
+Use the switches to include block models, items and enchantment glint. Transparent textures,
+outlines and active Iris shader packs keep the normal rendering path.
+
+**Compare this scene** runs four rounds with GPU rendering on and four off. Stand still
+and leave the camera pointed at the same objects. The result appears in local
+chat. The game log includes 1% lows and submitted instances for each phase.
+**300 mobs** briefly levels your view to frame a temporary crowd in a
+singleplayer creative world. The models disappear at the end. If you keep
+the camera still, the test restores your original angle.
+
+**Item, XP and TNT collisions** is a separate switch. It skips downward checks
+for settled entities on full blocks. Moving entities and partial blocks use
+the usual collision engine. On multiplayer servers the server still runs its
+own physics.
+
 **HUD**
 
 | Feature | What it shows |
