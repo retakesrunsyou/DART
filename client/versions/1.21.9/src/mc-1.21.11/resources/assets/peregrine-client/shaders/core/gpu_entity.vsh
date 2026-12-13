@@ -13,11 +13,11 @@
 
 in vec3 Position;     // in the body part's own space
 in vec2 UV0;
-in ivec2 UV1;         // x: which body part
+in ivec2 UV1;         // x: body part, y: rows per instance
 in vec3 Normal;       // in the body part's own space
 
 // The table, in 16-byte rows (a uniform buffer: the fastest kind to read). Per copy, starting at
-// gl_InstanceID * ModelOffset.y: one row (light, overlay, colour ARGB, unused), one row with its
+// gl_InstanceID * UV1.y: one row (light, overlay, colour ARGB, unused), one row with its
 // texture's corners in an atlas (u0 v0 u1 v1), then per body part six rows: 3 rows of its 4x4
 // matrix, then 3 rows of its normal matrix (w unused).
 layout(std140) uniform PartBlock {
@@ -56,7 +56,7 @@ vec4 lc_row(int i) {
 }
 
 void main() {
-    int copy = gl_InstanceID * int(ModelOffset.y + 0.5);
+    int copy = gl_InstanceID * UV1.y;
     uvec4 head = lc_part[copy];
     uint light = head.x;
     uint overlay = head.y;

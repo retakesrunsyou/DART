@@ -8,18 +8,20 @@ import net.peregrine.client.core.Peregrine;
 import net.peregrine.client.core.Platform;
 import net.peregrine.client.core.settings.ActionSetting;
 import net.peregrine.client.core.settings.BoolSetting;
+import net.peregrine.client.core.settings.ChoiceSetting;
 
 /** Controls the per-version instanced renderer and measures alternating baseline and GPU runs. */
 public final class GpuMobs extends Module {
 
     /** Read by the game hooks. */
     public static volatile boolean on;
+    public static volatile boolean repeatedOnly, timing;
     /** Additional passes are opt-in. */
     public static volatile boolean blockEntities, items, glint;
     /** Set by the adapter: what it drew last frame, and why it stopped if it did. */
     public static volatile int instances, draws, models, passedBack;
     public static volatile String broken = "";
-    /** Time the game spends on its solid models (mobs) so far, added up by the adapter. */
+    /** Cumulative CPU time spent in the instrumented model passes. */
     public static volatile long solidNanos;
     /** Monotonic counter. Last-frame statistics can outlive the frame that produced them. */
     public static volatile long submitted;
@@ -27,6 +29,7 @@ public final class GpuMobs extends Module {
     public final BoolSetting chests;
 
     private final BoolSetting itemModels, enchantment;
+    private final ChoiceSetting batching;
 
     public final ActionSetting test;
 
@@ -35,7 +38,9 @@ public final class GpuMobs extends Module {
                 "Draws compatible entity models on the GPU",
                 Category.PERFORMANCE, false);
         boolean extended = "1.21.11".equals(version);
-        boolean atlas = extended || version.startsWith("26.1") || version.startsWith("26.2");
+        boolean atlas = extended || (version != null && (version.startsWith("26.1") || version.startsWith("26.2")));
+        batching = extended ? add(new ChoiceSetting("batching", "Batch size", 0,
+                "4 or more", "All sizes")) : null;
         chests = atlas ? add(new BoolSetting("chests",
                 extended ? "Chests, signs and shulker boxes" : "Chests and shulker boxes", false)) : null;
         itemModels = extended ? add(new BoolSetting("items", "Items, frames and displays", false)) : null;
@@ -46,6 +51,7 @@ public final class GpuMobs extends Module {
 
     @Override
     public void tick(Platform p) {
+        repeatedOnly = batching != null && batching.index == 0;
         on = (enabled() || testState != 0) && broken.isEmpty() && (testState == 0 || testOn);
         blockEntities = on && chests != null && chests.value && (testState == 0 || !spawnTest);
         items = on && itemModels != null && itemModels.value && (testState == 0 || !spawnTest);
@@ -79,20 +85,16 @@ public final class GpuMobs extends Module {
     private static final float CROWD_PITCH = 3f;
     private float crowdYaw, originalPitch;
     static final int COLS = 20, ROWS = 15;
-    static final long PHASE_MS = 6_000, SETTLE_MS = 1_500;
-    static final int PHASES = 8;
-    /** off, on, on, off, off, on, on, off: anything that drifts over the minute (a laptop warming up) hits both alike. */
-    static final boolean[] ORDER = {false, true, true, false, false, true, true, false};
+    private static final int PHASES = GpuComparison.PHASES;
+    private final GpuComparison comparison = new GpuComparison();
 
     private int testState;        // 0 off, 1 spawning, 2 measuring
     private boolean testOn, spawnTest;
     private int spawned, phase;
-    private long phaseStart;
+    private long testStart, phaseStart;
     private long[] frames = new long[1024];
     private int frameCount;
     private long lastFrame;
-    private final double[][] results = new double[PHASES][];
-    private final long[] perPhaseMobs = new long[PHASES];
     private long submittedSnap;
     private long solidSnap;
     private boolean measuring;
@@ -128,13 +130,14 @@ public final class GpuMobs extends Module {
             p.showMessage(broken.isEmpty() ? "Use a singleplayer creative world for the crowd test." : summary());
             return;
         }
+        testStart = nowMs();
         testWorld = p.worldKey();
         spawnTest = spawn;
         testState = 1;
         testOn = false;
         spawned = 0;
         phase = 0;
-        Arrays.fill(results, null);
+        comparison.reset();
         if (spawn) {
             crowdYaw = p.yaw();
             originalPitch = p.pitch();
@@ -146,10 +149,11 @@ public final class GpuMobs extends Module {
             }
         } else {
             testState = 2;
-            startPhase(System.currentTimeMillis());
+            startPhase(nowMs());
         }
+        timing = true;
         p.openScreen(Platform.Screen.NONE);
-        if (spawn) phaseStart = System.currentTimeMillis();
+        if (spawn) phaseStart = nowMs();
     }
 
     private void testTick(Platform p) {
@@ -157,7 +161,11 @@ public final class GpuMobs extends Module {
             finishTest(p, "interrupted");
             return;
         }
-        long now = System.currentTimeMillis();
+        long now = nowMs();
+        if (now - testStart >= GpuComparison.DEADLINE_MS) {
+            finishTest(p, "timed out");
+            return;
+        }
         if (testState == 1) {
             // Closing a screen returns mouse control to the game. Let that first camera update finish.
             if (now - phaseStart < 750) return;
@@ -179,16 +187,13 @@ public final class GpuMobs extends Module {
                 startPhase(now);
             }
         } else if (testState == 2) {
-            if (now - phaseStart >= SETTLE_MS + PHASE_MS) {
+            if (now - phaseStart >= GpuComparison.SETTLE_MS + GpuComparison.PHASE_MS) {
                 if (spawnTest && !crowd.present()) {
                     finishTest(p, "crowd unloaded");
                     return;
                 }
-                double[] st = stats();
-                int n = (int) st[2];
-                double drawMs = n > 0 ? (solidNanos - solidSnap) / 1e6 / n : 0;
-                results[phase] = new double[] {st[0], st[1], st[2], drawMs};
-                perPhaseMobs[phase] = measuring ? submitted - submittedSnap : 0;
+                comparison.record(phase, frames, frameCount, measuring ? solidNanos - solidSnap : 0,
+                        measuring ? submitted - submittedSnap : 0);
                 phase++;
                 if (phase >= PHASES) {
                     finishTest(p, "done");
@@ -199,8 +204,12 @@ public final class GpuMobs extends Module {
         }
     }
 
+    private static long nowMs() {
+        return java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
+    }
+
     private void startPhase(long now) {
-        testOn = ORDER[phase];
+        testOn = GpuComparison.enabled(phase);
         on = testOn && broken.isEmpty();
         phaseStart = now;
         measuring = false;
@@ -221,7 +230,7 @@ public final class GpuMobs extends Module {
             return;
         }
         long t = System.nanoTime();
-        if (System.currentTimeMillis() - phaseStart >= SETTLE_MS && !measuring) {
+        if (!measuring && nowMs() - phaseStart >= GpuComparison.SETTLE_MS) {
             measuring = true;          // settled: start counting from here
             solidSnap = solidNanos;
             submittedSnap = submitted;
@@ -235,27 +244,9 @@ public final class GpuMobs extends Module {
         lastFrame = t;
     }
 
-    /** {average FPS, 1% low FPS, frames}. */
-    private double[] stats() {
-        long[] f = Arrays.copyOf(frames, frameCount);
-        if (f.length < 10) {
-            return new double[] {0, 0, f.length};
-        }
-        long sum = 0;
-        for (long v : f) {
-            sum += v;
-        }
-        Arrays.sort(f);
-        int n = Math.max(1, f.length / 100);
-        long worst = 0;
-        for (int i = f.length - n; i < f.length; i++) {
-            worst += f[i];
-        }
-        return new double[] {1e9 * f.length / sum, 1e9 * n / worst, f.length};
-    }
-
     private void finishTest(Platform p, String how) {
         testState = 0;
+        timing = false;
         testOn = false;
         on = enabled() && broken.isEmpty();
         if (crowd != null) {
@@ -267,30 +258,39 @@ public final class GpuMobs extends Module {
             crowd = null;
         }
         StringBuilder b = new StringBuilder("GPU mobs test (" + how + ", " + (spawnTest ? "300 mobs" : "scene") + "):");
-        double[] sum = new double[4];   // FPS off, FPS on, drawing ms off, drawing ms on
-        int[] cnt = new int[2];
+        boolean noDraws = true;
         for (int i = 0; i < PHASES; i++) {
-            if (results[i] != null && results[i][2] >= 10 && ORDER[i] == (perPhaseMobs[i] > 0)) {
-                int k = ORDER[i] ? 1 : 0;
-                sum[k] += results[i][0];
-                sum[2 + k] += results[i][3];
-                cnt[k]++;
-            }
-            if (results[i] != null) {
-                b.append(String.format(java.util.Locale.ROOT, " | %d %s: %.0f FPS, 1%% low %.0f, model pass %.2f ms/frame, %d frames, %d GPU instances",
-                        i + 1, ORDER[i] ? "ON" : "off", results[i][0], results[i][1], results[i][3], (int) results[i][2], perPhaseMobs[i]));
-            }
+            GpuComparison.Sample sample = comparison.phase(i);
+            if (sample == null) continue;
+            GpuComparison.Stats stats = sample.stats();
+            noDraws &= sample.instances() == 0;
+            b.append(String.format(java.util.Locale.ROOT,
+                    " | %d %s: %.0f FPS, 1%% low %.0f, model pass %.2f ms/frame, %d frames, %d GPU instances",
+                    i + 1, GpuComparison.enabled(i) ? "ON" : "off", stats.fps(), stats.low(), stats.modelMs(),
+                    sample.times().length, sample.instances()));
         }
-        if (cnt[0] + cnt[1] == PHASES && broken.isEmpty() && "done".equals(how)) {
+        if (comparison.complete() && broken.isEmpty() && "done".equals(how)) {
+            GpuComparison.Stats off = comparison.summarize(false);
+            GpuComparison.Stats gpu = comparison.summarize(true);
             p.showMessage(String.format(java.util.Locale.ROOT, "GPU mobs  •  Off %.0f FPS  /  On %.0f FPS",
-                    sum[0] / cnt[0], sum[1] / cnt[1]));
-            b.append(String.format(java.util.Locale.ROOT, " || AVERAGE off: %.0f FPS, model pass %.2f ms | ON: %.0f FPS, model pass %.2f ms",
-                    sum[0] / cnt[0], sum[2] / cnt[0], sum[1] / cnt[1], sum[3] / cnt[1]));
+                    off.fps(), gpu.fps()));
+            p.showMessage(String.format(java.util.Locale.ROOT, "1%% lows  •  Off %.0f FPS  /  On %.0f FPS",
+                    off.low(), gpu.low()));
+            b.append(String.format(java.util.Locale.ROOT,
+                    " || AVERAGE off: %.1f FPS, 1%% low %.1f, model pass %.3f ms | ON: %.1f FPS, 1%% low %.1f, model pass %.3f ms",
+                    off.fps(), off.low(), off.modelMs(), gpu.fps(), gpu.low(), gpu.modelMs()));
         } else {
-            if (sameWorld(p)) p.showMessage(broken.isEmpty()
-                    ? "GPU test inconclusive. Check the log for frame and draw counts." : summary());
-            b.append(" | Inconclusive. Need all eight phases, at least 10 frames each and GPU draws only during ON phases.");
+            String message = "GPU test incomplete. See the game log for phase results.";
+            if ("timed out".equals(how)) {
+                message = "Test stopped before the idle FPS limit. Keep the game in focus and try again.";
+            } else if (noDraws && "done".equals(how)) {
+                message = repeatedOnly ? "No GPU batches. Try a crowd or set Batch size to All sizes."
+                        : "No compatible models were drawn. Check the view and shader settings.";
+            }
+            if (sameWorld(p)) p.showMessage(broken.isEmpty() ? message : summary());
+            b.append(" | Inconclusive. ").append(message);
         }
+        comparison.reset();
         if (!broken.isEmpty()) b.append(" | ").append(summary());
         Peregrine.get().log(b.toString());
     }

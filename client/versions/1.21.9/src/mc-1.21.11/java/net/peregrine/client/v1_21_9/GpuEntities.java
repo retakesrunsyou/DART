@@ -5,18 +5,8 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.client.renderer.SubmitNodeStorage.ItemSubmit;
-import net.minecraft.client.renderer.texture.SpriteContents;
-import net.peregrine.client.v1_21_9.mixin.GpuSpritePixels;
-import net.minecraft.client.renderer.block.model.BakedQuad;
-import net.minecraft.client.model.geom.builders.UVPair;
-import net.minecraft.client.renderer.item.ItemStackRenderState.FoilType;
-import net.minecraft.client.renderer.rendertype.RenderTypes;
-import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import net.minecraft.world.item.ItemDisplayContext;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
 import java.util.function.Consumer;
@@ -35,20 +25,32 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
+
 import net.minecraft.client.model.Model;
 import net.minecraft.client.model.geom.ModelPart;
-import net.minecraft.client.renderer.DynamicUniforms;
+import net.minecraft.client.model.geom.builders.UVPair;
 import net.minecraft.client.renderer.ShaderDefines;
+import net.minecraft.client.renderer.SubmitNodeStorage.ItemSubmit;
 import net.minecraft.client.renderer.SubmitNodeStorage;
+import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.renderer.item.ItemStackRenderState.FoilType;
 import net.minecraft.client.renderer.rendertype.LayeringTransform;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.rendertype.TextureTransform;
+import net.minecraft.client.renderer.texture.SpriteContents;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemDisplayContext;
+
 import net.peregrine.client.core.InstanceLayout;
 import net.peregrine.client.core.modules.GpuMobs;
 import net.peregrine.client.v1_21_9.mixin.GpuModelParts;
 import net.peregrine.client.v1_21_9.mixin.GpuRenderSetup;
 import net.peregrine.client.v1_21_9.mixin.GpuRenderState;
+import net.peregrine.client.v1_21_9.mixin.GpuSpritePixels;
+
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
@@ -67,7 +69,7 @@ public final class GpuEntities {
     private static final Identifier ITEM_SHADER = Identifier.withDefaultNamespace("core/rendertype_item_entity_translucent_cull");
     private static final Identifier VANILLA_GLINT = Identifier.withDefaultNamespace("core/glint");
     static final Identifier ENTITY_VERTEX_SHADER = Identifier.withDefaultNamespace("core/entity");
-    /** Position, UV, part number (in UV1.x), normal: 28 bytes a corner. */
+    /** Each 28-byte vertex carries position, UV, part index, instance stride and normal. */
     static final VertexFormat FORMAT = VertexFormat.builder()
             .add("Position", VertexFormatElement.POSITION)
             .add("UV0", VertexFormatElement.UV0)
@@ -91,6 +93,8 @@ public final class GpuEntities {
         final List<ModelPart> parts = new ArrayList<ModelPart>();   // every part, in drawing order
         final List<int[]> kids = new ArrayList<int[]>();            // children of each part (indexes)
         final List<Integer> slot = new ArrayList<Integer>();         // matrix slot of each part, -1 if it draws nothing
+        final List<Integer> firstSlot = new ArrayList<>();
+        final List<Integer> endSlot = new ArrayList<>();
         int slots;
         int quads;
         GpuBuffer vertices;
@@ -117,6 +121,8 @@ public final class GpuEntities {
     private static int collect(Baked b, ModelPart part) throws Exception {
         int index = b.parts.size();
         b.parts.add(part);
+        b.firstSlot.add(b.slots);
+        b.endSlot.add(0);
         b.kids.add(null);
         List<ModelPart.Cube> cs = cubes(part);
         int s = -1;
@@ -134,6 +140,7 @@ public final class GpuEntities {
             k[i++] = collect(b, child);
         }
         b.kids.set(index, k);
+        b.endSlot.set(index, b.slots);
         return index;
     }
 
@@ -184,7 +191,7 @@ public final class GpuEntities {
                             buf.putFloat(at + oUv, v.u());
                             buf.putFloat(at + oUv + 4, v.v());
                             buf.putShort(at + oPart, (short) s);
-                            buf.putShort(at + oPart + 2, (short) 0);
+                            buf.putShort(at + oPart + 2, (short) (b.stride() / 4));
                             buf.put(at + oNrm, normalByte(n.x()));
                             buf.put(at + oNrm + 1, normalByte(n.y()));
                             buf.put(at + oNrm + 2, normalByte(n.z()));
@@ -210,12 +217,14 @@ public final class GpuEntities {
 
     /** All copies of one model in one look, in the order they came. */
     static final class Group {
+        final Batch batch;
         final Baked baked;
         int[] words;
         int len, count;
         final InstanceLayout layout = new InstanceLayout();
 
-        Group(Baked baked) {
+        Group(Batch batch, Baked baked) {
+            this.batch = batch;
             this.baked = baked;
             words = new int[baked.stride() * 2];
         }
@@ -227,34 +236,58 @@ public final class GpuEntities {
         }
     }
 
-    private static final Map<RenderType, Map<Baked, Group>> FRAME = new LinkedHashMap<RenderType, Map<Baked, Group>>();
-    private static int groupCount;
+    /** A render type owns reusable storage. Only its populated groups enter a pass. */
+    private static final class Batch {
+        final RenderType type;
+        final Map<Baked, Group> geometry = new IdentityHashMap<>();
+        final List<Group> live = new ArrayList<>();
+        final boolean foil;
+        RenderTarget target;
+        RenderPipeline pipeline;
+        GpuBufferSlice transform;
+        Map<String, RenderSetup.TextureAndSampler> textures;
+
+        Batch(RenderType type) {
+            this.type = type;
+            foil = VANILLA_GLINT.equals(type.pipeline().getVertexShader());
+        }
+
+        void reset() {
+            live.clear();
+            target = null;
+            transform = null;
+            textures = null;
+        }
+    }
+
+    private static final Map<RenderType, Batch> BATCHES = new IdentityHashMap<>();
+    private static final List<Batch> ACTIVE = new ArrayList<>(), FOIL = new ArrayList<>();
+    private static final List<Group> LIVE = new ArrayList<>();
+    private static final PoseStack POSES = new PoseStack();
+    private static int groupCount, frameCopies, passedBack;
 
     private static Group group(RenderType type, Baked baked) {
-        Map<Baked, Group> groups = FRAME.get(type);
-        Group result = groups == null ? null : groups.get(baked);
-        if (result != null) return result;
-        if (groupCount >= 512) return null;
-        if (groups == null) {
-            groups = new LinkedHashMap<>();
-            FRAME.put(type, groups);
+        Batch batch = BATCHES.get(type);
+        if (batch == null) {
+            if (groupCount >= 512) return null;
+            batch = new Batch(type);
+            BATCHES.put(type, batch);
         }
-        result = new Group(baked);
-        groups.put(baked, result);
-        groupCount++;
+        Group result = batch.geometry.get(baked);
+        if (result == null && groupCount < 512) {
+            result = new Group(batch, baked);
+            batch.geometry.put(baked, result);
+            groupCount++;
+        }
         return result;
     }
 
-    private static final PoseStack POSES = new PoseStack();
-    private static int frameCopies, passedBack;
-    // Touched groups only. Visiting every texture/skin seen since reload would slow down busy hubs.
-    private static final List<Group> LIVE = new ArrayList<>();
-    private static final Map<RenderType, List<Group>> ACTIVE = new LinkedHashMap<>();
-
-    private static void activate(RenderType type, Group group) {
+    private static void activate(Group group) {
         if (group.count++ == 0) {
             LIVE.add(group);
-            ACTIVE.computeIfAbsent(type, unused -> new ArrayList<>()).add(group);
+            Batch batch = group.batch;
+            if (batch.live.isEmpty()) (batch.foil ? FOIL : ACTIVE).add(batch);
+            batch.live.add(group);
         }
         frameCopies++;
     }
@@ -349,10 +382,16 @@ public final class GpuEntities {
         return irisShaders;
     }
 
-    /**
-     * Called for each mob instead of drawing it: true when it was taken (the game must not draw
-     * it too), false to let the game draw it as usual.
-     */
+    public static boolean canBatch() {
+        return GpuMobs.on && inLevel && GpuMobs.broken.isEmpty()
+                && RenderSystem.outputColorTextureOverride == null && !shaderPackOn();
+    }
+
+    public static boolean armorGlint(RenderType type) {
+        RenderType base = unwrapType(type);
+        return base != null && base.pipeline() == RenderTypes.armorEntityGlint().pipeline();
+    }
+
     /** True while the game draws the world (never for menus, the inventory or the main menu's player). */
     public static volatile boolean inLevel;
     private static Boolean skinLayers;
@@ -418,10 +457,6 @@ public final class GpuEntities {
         }
     }
 
-    public static boolean take(SubmitNodeStorage.ModelSubmit<?> submit, RenderType type) {
-        return take(submit, type, null);
-    }
-
     public static boolean take(SubmitNodeStorage.ModelSubmit<?> submit, RenderType type, VertexConsumer buffer) {
         if (!GpuMobs.on || !GpuMobs.broken.isEmpty() || !inLevel) {
             return false;
@@ -432,10 +467,10 @@ public final class GpuEntities {
             boolean foil = type.pipeline() == RenderTypes.armorEntityGlint().pipeline();
             if ((submit.sprite() != null && !(GpuMobs.blockEntities && atlasModel(model, submit.sprite()))) || submit.outlineColor() != 0 || submit.crumblingOverlay() != null
                     || (foil ? !GpuMobs.glint : type.pipeline().getBlendFunction().isPresent() || type.sortOnUpload())
-                    || type.isOutline() || RenderSystem.outputColorTextureOverride != null
+                    || type.isOutline()
                     || (model instanceof net.minecraft.client.model.player.PlayerModel && skinLayers() && (buffer == null || meshLookupFailed))
                     || model instanceof net.minecraft.client.model.player.PlayerCapeModel
-                    || UNSUPPORTED.containsKey(model) || shaderPackOn()) {
+                    || UNSUPPORTED.containsKey(model)) {
                 passedBack++;
                 return false;
             }
@@ -465,12 +500,11 @@ public final class GpuEntities {
             int stride = b.stride();
             g.ensure(stride);
             int base = g.len;
-            java.util.Arrays.fill(g.words, base, base + stride, 0);
             g.words[base] = submit.lightCoords();
             g.words[base + 1] = submit.overlayCoords();
             g.words[base + 2] = submit.tintedColor();
             // chests, signs, beds and shulker boxes: their texture is a piece of an atlas
-            net.minecraft.client.renderer.texture.TextureAtlasSprite sprite = submit.sprite();
+            TextureAtlasSprite sprite = submit.sprite();
             g.words[base + 4] = Float.floatToRawIntBits(sprite == null ? 0f : sprite.getU0());
             g.words[base + 5] = Float.floatToRawIntBits(sprite == null ? 0f : sprite.getV0());
             g.words[base + 6] = Float.floatToRawIntBits(sprite == null ? 1f : sprite.getU1());
@@ -486,7 +520,7 @@ public final class GpuEntities {
                 drawLayers(model, b, layered, submit, buffer);
             }
             g.len += stride;
-            activate(type, g);
+            activate(g);
             if (model instanceof net.minecraft.client.model.player.PlayerModel && !foil) playerCopies++;
             if (submit.sprite() != null) atlasCopies++;
             return true;
@@ -560,13 +594,19 @@ public final class GpuEntities {
         ModelPart part = b.parts.get(index);
         int[] kids = b.kids.get(index);
         int s = b.slot.get(index);
-        if (!part.visible || (s < 0 && kids.length == 0)) {
-            return;   // hidden, with everything under it (its slots stay zero: nothing drawn)
+        if (!part.visible) {
+            // Children are stored contiguously, so stale poses need clearing only for hidden subtrees.
+            java.util.Arrays.fill(out, at + b.firstSlot.get(index) * PART_WORDS,
+                    at + b.endSlot.get(index) * PART_WORDS, 0);
+            return;
         }
+        if (s < 0 && kids.length == 0) return;
         POSES.pushPose();
         part.translateAndRotate(POSES);
         if (s >= 0 && !part.skipDraw && (skip == null || !skip[index])) {
             putPose(POSES.last(), out, at + s * PART_WORDS);
+        } else if (s >= 0) {
+            java.util.Arrays.fill(out, at + s * PART_WORDS, at + (s + 1) * PART_WORDS, 0);
         }
         for (int k : kids) {
             pose(b, k, out, at);
@@ -645,7 +685,7 @@ public final class GpuEntities {
                     long uv = quad.packedUV(i);
                     data.putFloat(pos.x()).putFloat(pos.y()).putFloat(pos.z());
                     data.putFloat(UVPair.unpackU(uv)).putFloat(UVPair.unpackV(uv));
-                    data.putInt(0);
+                    data.putShort((short) 0).putShort((short) (baked.stride() / 4));
                     data.put(normalByte(normal.x())).put(normalByte(normal.y())).put(normalByte(normal.z())).put((byte) 0);
                 }
             }
@@ -688,23 +728,34 @@ public final class GpuEntities {
             shimmer.ensure(stride);
             System.arraycopy(base.words, offset, shimmer.words, shimmer.len, stride);
             shimmer.len += stride;
-            activate(RenderTypes.glint(), shimmer);
+            activate(shimmer);
         }
         base.len += stride;
-        activate(type, base);
+        activate(base);
         itemCopies++;
         return true;
     }
 
+    private static final BatchCounts ITEM_COUNTS = new BatchCounts();
+
     public static List<ItemSubmit> renderItems(List<ItemSubmit> items) {
-        if (!inLevel || !GpuMobs.on || !GpuMobs.items || items.isEmpty() || frameCopies != 0
-                || RenderSystem.outputColorTextureOverride != null || shaderPackOn()) return items;
+        if (!GpuMobs.items || items.isEmpty() || frameCopies != 0 || !canBatch()) return items;
+        boolean repeated = GpuMobs.repeatedOnly;
+        if (repeated) {
+            if (items.size() < BatchCounts.MIN_COPIES) return items;
+            for (ItemSubmit item : items) {
+                if (!item.quads().isEmpty() && item.outlineColor() == 0 && item.foilType() != FoilType.SPECIAL) {
+                    ITEM_COUNTS.add(item.quads().getFirst());
+                }
+            }
+        }
         List<ItemSubmit> remaining = null;
         for (int i = 0; i < items.size(); i++) {
             ItemSubmit item = items.get(i);
             boolean accepted = false;
             try {
-                accepted = GpuMobs.on && takeItem(item);
+                accepted = GpuMobs.on && (!repeated || (!item.quads().isEmpty()
+                        && ITEM_COUNTS.repeated(item.quads().getFirst()))) && takeItem(item);
             } catch (RuntimeException failure) {
                 fail("item geometry unavailable", failure);
             }
@@ -715,6 +766,7 @@ public final class GpuEntities {
                 remaining.add(item);
             }
         }
+        ITEM_COUNTS.clear();
         if (remaining == null) return items;
         flush();
         return GpuMobs.broken.isEmpty() ? remaining : items;
@@ -741,10 +793,7 @@ public final class GpuEntities {
 
     /** After the game's solid models: draw everything taken this frame. */
     public static void flush() {
-        if (frameCopies == 0) {
-            report(0, 0);
-            return;
-        }
+        if (frameCopies == 0) return;
         try {
             // lay the copies out in chunks that each fit one uniform block, each starting where the
             // graphics card allows a block to start
@@ -778,15 +827,9 @@ public final class GpuEntities {
             data.limit(at);
             CommandEncoder enc = RenderSystem.getDevice().createCommandEncoder();
             enc.writeToBuffer(table.slice(0, at), data);
-            int draws = 0;
-            // Glint compares depth against the matching solid surface.
-            for (int pass = 0; pass < 2; pass++) {
-                for (Map.Entry<RenderType, List<Group>> e : ACTIVE.entrySet()) {
-                    if (VANILLA_GLINT.equals(e.getKey().pipeline().getVertexShader()) == (pass == 1)) {
-                        draws += draw(enc, e.getKey(), e.getValue(), table);
-                    }
-                }
-            }
+            // Foil requires a matching depth value from the base geometry.
+            if (!FOIL.isEmpty()) ACTIVE.addAll(FOIL);
+            int draws = draw(enc, table);
             report(frameCopies, draws);
         } catch (Throwable t) {
             fail("drawing went wrong", t);
@@ -795,8 +838,12 @@ public final class GpuEntities {
                 g.len = 0;
                 g.count = 0;
             }
+            for (Batch batch : ACTIVE) batch.reset();
+            // An upload failure can happen before the foil groups reach ACTIVE.
+            for (Batch batch : FOIL) if (!batch.live.isEmpty()) batch.reset();
             LIVE.clear();
             ACTIVE.clear();
+            FOIL.clear();
             frameCopies = 0;
         }
     }
@@ -807,11 +854,13 @@ public final class GpuEntities {
         BAKED.clear();
         for (ItemShape item : ITEMS.values()) item.geometry.vertices.close();
         ITEMS.clear();
+        ITEM_COUNTS.clear();
         CUTOUT.clear();
         irisCheckedAt = 0;
         groupCount = 0;
         UNSUPPORTED.clear();
-        FRAME.clear();
+        BATCHES.clear();
+        FOIL.clear();
         LIVE.clear();
         ACTIVE.clear();
         OURS.clear();
@@ -825,84 +874,103 @@ public final class GpuEntities {
             staging = null;
         }
         frameCopies = passedBack = 0;
-        peakCopies = peakDraws = foilDraws = playerCopies = atlasCopies = itemCopies = 0;
-        GpuMobs.instances = GpuMobs.draws = GpuMobs.models = 0;
+        renderPasses = flushes = peakCopies = peakDraws = foilDraws = playerCopies = atlasCopies = itemCopies = 0;
+        GpuMobs.instances = GpuMobs.draws = GpuMobs.models = GpuMobs.passedBack = 0;
     }
 
-    private static int draw(CommandEncoder enc, RenderType type, List<Group> live, GpuBuffer table) throws Exception {
-        RenderPipeline pipeline = ours(type.pipeline());
-        if (pipeline == null) {
-            return 0;
-        }
-        int drawn = 0;
-        RenderSetup setup = ((GpuRenderState) type).dart$state();
-        GpuRenderSetup state = (GpuRenderSetup) (Object) setup;
+    private static final Vector4f WHITE = new Vector4f(1f);
+    private static final Vector3f ZERO = new Vector3f();
+
+    // UV1 carries the record stride. Every ordinary model can use the same transform binding.
+    private static GpuBufferSlice transform(LayeringTransform layer, TextureTransform texture) {
         Matrix4fStack mv = RenderSystem.getModelViewStack();
-        LayeringTransform layer = state.dart$layeringTransform();
         Consumer<Matrix4fStack> modifier = layer == null ? null : layer.getModifier();
-        if (modifier != null) {
-            mv.pushMatrix();
-        }
+        if (modifier != null) mv.pushMatrix();
         try {
             if (modifier != null) modifier.accept(mv);
-            // all uniform blocks are written before the pass opens
-            DynamicUniforms.Transform[] ts = new DynamicUniforms.Transform[live.size()];
-            Matrix4f modelView = new Matrix4f(RenderSystem.getModelViewMatrix());
-            for (int i = 0; i < ts.length; i++) {
-                Group g = live.get(i);
-                ts[i] = new DynamicUniforms.Transform(modelView, new Vector4f(1f, 1f, 1f, 1f),
-                        new Vector3f(0f, g.baked.stride() / 4f, 0f), state.dart$textureTransform().getMatrix());
-            }
-            GpuBufferSlice[] slices = RenderSystem.getDynamicUniforms().writeTransforms(ts);
-            RenderTarget target = state.dart$outputTarget().getRenderTarget();
-            GpuTextureView color = target.getColorTextureView();
-            GpuTextureView depth = target.useDepth ? target.getDepthTextureView() : null;
-            Map<String, RenderSetup.TextureAndSampler> textures = setup.getTextures();
-            // the shared quad index buffer is grown (if needed) before the pass opens
-            int most = 0;
-            for (Group g : live) {
-                most = Math.max(most, g.baked.quads * 6);
-            }
-            RenderSystem.AutoStorageIndexBuffer quads = RenderSystem.getSequentialBuffer(VertexFormat.Mode.QUADS);
-            GpuBuffer indices = quads.getBuffer(most);
-            try (RenderPass pass = enc.createRenderPass(() -> "DART Client GPU mobs", color, OptionalInt.empty(), depth, OptionalDouble.empty())) {
-                pass.setPipeline(pipeline);
-                ScissorState sc = RenderSystem.getScissorStateForRenderTypeDraws();
-                if (sc.enabled()) {
-                    pass.enableScissor(sc.x(), sc.y(), sc.width(), sc.height());
-                }
-                RenderSystem.bindDefaultUniforms(pass);
-                for (Map.Entry<String, RenderSetup.TextureAndSampler> t : textures.entrySet()) {
-                    pass.bindTexture(t.getKey(), t.getValue().textureView(), t.getValue().sampler());
-                }
-                for (int i = 0; i < live.size(); i++) {
-                    Group g = live.get(i);
-                    int indexCount = g.baked.quads * 6;
-                    pass.setUniform("DynamicTransforms", slices[i]);
-                    pass.setVertexBuffer(0, g.baked.vertices);
-                    pass.setIndexBuffer(indices, quads.type());
-                    for (int block = 0; block < g.layout.blocks(); block++) {
-                        pass.setUniform("PartBlock", table.slice(g.layout.offset(block), BLOCK_BYTES));
-                        pass.drawIndexed(0, 0, indexCount, g.layout.size(block));
-                        drawn++;
-                    }
-                }
-            }
+            return RenderSystem.getDynamicUniforms().writeTransform(
+                    new Matrix4f(RenderSystem.getModelViewMatrix()), WHITE, ZERO, texture.getMatrix());
         } finally {
-            if (modifier != null) {
-                mv.popMatrix();
+            if (modifier != null) mv.popMatrix();
+        }
+    }
+
+    private static int draw(CommandEncoder enc, GpuBuffer table) {
+        // Resolve textures, transforms and shared indices before opening the first pass.
+        GpuBufferSlice plain = null;
+        for (Batch batch : ACTIVE) {
+            RenderSetup setup = ((GpuRenderState) batch.type).dart$state();
+            GpuRenderSetup state = (GpuRenderSetup) (Object) setup;
+            batch.pipeline = ours(batch.type.pipeline());
+            batch.target = state.dart$outputTarget().getRenderTarget();
+            batch.textures = setup.getTextures();
+            LayeringTransform layer = state.dart$layeringTransform();
+            TextureTransform texture = state.dart$textureTransform();
+            if (layer == LayeringTransform.NO_LAYERING && texture == TextureTransform.DEFAULT_TEXTURING) {
+                if (plain == null) plain = transform(layer, texture);
+                batch.transform = plain;
+            } else {
+                batch.transform = transform(layer, texture);
             }
         }
-        if (VANILLA_GLINT.equals(type.pipeline().getVertexShader())) foilDraws += drawn;
+        int most = 0;
+        for (Group g : LIVE) most = Math.max(most, g.baked.quads * 6);
+        RenderSystem.AutoStorageIndexBuffer quads = RenderSystem.getSequentialBuffer(VertexFormat.Mode.QUADS);
+        GpuBuffer indices = quads.getBuffer(most);
+        int drawn = 0;
+        int next = 0;
+        while (next < ACTIVE.size()) {
+            RenderTarget target = ACTIVE.get(next).target;
+            GpuTextureView color = target.getColorTextureView();
+            GpuTextureView depth = target.useDepth ? target.getDepthTextureView() : null;
+            try (RenderPass pass = enc.createRenderPass(() -> "DART world models", color, OptionalInt.empty(), depth, OptionalDouble.empty())) {
+                ScissorState sc = RenderSystem.getScissorStateForRenderTypeDraws();
+                if (sc.enabled()) pass.enableScissor(sc.x(), sc.y(), sc.width(), sc.height());
+                RenderPipeline bound = null;
+                GpuBufferSlice previous = null;
+                do {
+                    Batch batch = ACTIVE.get(next++);
+                    if (bound != batch.pipeline) {
+                        bound = batch.pipeline;
+                        pass.setPipeline(bound);
+                        RenderSystem.bindDefaultUniforms(pass);
+                        pass.setIndexBuffer(indices, quads.type());
+                        previous = null;
+                    }
+                    if (previous != batch.transform) {
+                        pass.setUniform("DynamicTransforms", batch.transform);
+                        previous = batch.transform;
+                    }
+                    for (var binding : batch.textures.entrySet()) {
+                        var value = binding.getValue();
+                        pass.bindTexture(binding.getKey(), value.textureView(), value.sampler());
+                    }
+                    for (Group g : batch.live) {
+                        pass.setVertexBuffer(0, g.baked.vertices);
+                        for (int block = 0; block < g.layout.blocks(); block++) {
+                            pass.setUniform("PartBlock", table.slice(g.layout.offset(block), BLOCK_BYTES));
+                            pass.drawIndexed(0, 0, g.baked.quads * 6, g.layout.size(block));
+                            if (batch.foil) foilDraws++;
+                            drawn++;
+                        }
+                    }
+                } while (next < ACTIVE.size() && ACTIVE.get(next).target == target);
+            }
+            renderPasses++;
+        }
         return drawn;
     }
 
+    private static int renderPasses, flushes;
     private static int peakCopies, peakDraws, foilDraws, playerCopies, atlasCopies, itemCopies;
 
     private static void report(int copies, int draws) {
         // the solid pass can run more than once a frame: keep the biggest of the last few seconds
-        peakCopies = Math.max(peakCopies, copies);
-        peakDraws = Math.max(peakDraws, draws);
+        flushes++;
+        if (copies > peakCopies || (copies == peakCopies && draws > peakDraws)) {
+            peakCopies = copies;
+            peakDraws = draws;
+        }
         if (copies > 0) {
             if (draws > 0) GpuMobs.submitted += copies;
             GpuMobs.instances = copies;
@@ -914,11 +982,13 @@ public final class GpuEntities {
         long now = System.currentTimeMillis();
         if (now - lastLog > 10_000 && GpuMobs.on) {
             lastLog = now;
-            System.out.println("[DART Client] GPU mobs: up to " + peakCopies + " instances in " + peakDraws + " draws; "
+            System.out.println("[DART Client] GPU mobs: up to " + peakCopies + " instances in " + peakDraws
+                    + (peakDraws == 1 ? " draw; " : " draws; ")
                     + BAKED.size() + " models, " + ITEMS.size() + " item shapes. Interval totals: "
                     + playerCopies + " players, " + atlasCopies + " block models, "
-                    + itemCopies + " items, " + foilDraws + " glint draws");
-            peakCopies = peakDraws = foilDraws = playerCopies = atlasCopies = itemCopies = 0;
+                    + itemCopies + " items, " + foilDraws + " glint draws, "
+                    + renderPasses + " passes for " + flushes + " uploads");
+            renderPasses = flushes = peakCopies = peakDraws = foilDraws = playerCopies = atlasCopies = itemCopies = 0;
         }
     }
 

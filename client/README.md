@@ -19,15 +19,18 @@ scroll to resize, right-click for colors, background, opacity and shadow.
 ### Performance tests
 
 On 1.21.11, press **Right Shift**, search **GPU mobs**, then right-click it.
-Use the switches to include block models, items and enchantment glint. Transparent textures,
-outlines and active Iris shader packs keep the normal rendering path.
+The default **Batch size** groups four or more copies of a model. Choose **All sizes**
+to include smaller groups. Block models, items and enchantment glint have separate
+switches. Outlines, translucent models and active Iris shader packs use Minecraft’s renderer.
 
-**Compare this scene** runs four rounds with GPU rendering on and four off. Stand still
-and leave the camera pointed at the same objects. The result appears in local
-chat. The game log includes 1% lows and submitted instances for each phase.
-**300 mobs** briefly levels your view to frame a temporary crowd in a
-singleplayer creative world. The models disappear at the end. If you keep
-the camera still, the test restores your original angle.
+**Compare this scene** runs four phases with GPU mobs on and four off, all
+within DART. Hold the camera still for 52 seconds. The test stops before Minecraft’s
+idle FPS limit can affect the last phase. Local chat shows average
+FPS and 1% lows for each mode. The low uses the slowest 1% of frame times across
+all four runs. The game log lists each phase and how many models reached the GPU.
+
+**300 mobs** creates a temporary crowd in singleplayer creative. The test removes
+the crowd afterward and restores your camera angle if you haven’t moved it.
 
 **Item, XP and TNT collisions** is a separate switch. It skips downward checks
 for settled entities on full blocks. Moving entities and partial blocks use

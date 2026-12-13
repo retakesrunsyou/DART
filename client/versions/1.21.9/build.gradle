@@ -50,3 +50,23 @@ java {
 	sourceCompatibility = JavaVersion.VERSION_21
 	targetCompatibility = JavaVersion.VERSION_21
 }
+
+// These assertion-based checks only need the compiled renderer and the JDK.
+if (project.minecraft_version == '1.21.11') {
+	sourceSets {
+		rendererTest {
+			java.srcDirs = ['../../core/src/test/java', 'src/mc-1.21.11/test/java']
+			compileClasspath = sourceSets.main.output
+			runtimeClasspath = output + compileClasspath
+		}
+	}
+	['core.InstanceLayoutTest', 'core.modules.GpuComparisonTest', 'v1_21_9.BatchCountsTest'].each { testClass ->
+		def rendererCheck = tasks.register("run${testClass.tokenize('.').last()}", JavaExec) {
+			group = 'verification'
+			mainClass = "net.peregrine.client.${testClass}"
+			classpath = sourceSets.rendererTest.runtimeClasspath
+			enableAssertions = true
+		}
+		tasks.named('check') { dependsOn(rendererCheck) }
+	}
+}
