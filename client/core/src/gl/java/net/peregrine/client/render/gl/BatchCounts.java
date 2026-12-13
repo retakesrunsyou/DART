@@ -1,4 +1,4 @@
-package net.peregrine.client.v1_21_9;
+package net.peregrine.client.render.gl;
 
 import java.util.IdentityHashMap;
 

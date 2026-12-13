@@ -249,8 +249,14 @@ def recommend(info=None, java_major=21):
     if available:
         heap = max(2048, min(heap, ((max(2048, available - 1536)) // 512) * 512))
     heap = min(5632, heap)
-    gc = "zgc" if java_major >= 21 and ram >= 16384 and threads >= 8 else "g1"
     platform = info.get("os", sys.platform)
+    # The 12-chunk flight improved on a four-thread Intel iGPU with ZGC.
+    # Make this a recommendation only after a GPU scan, and keep room for the desktop.
+    intel_laptop = (platform == "linux" and threads == 4 and ram >= 10240
+                    and (available or 0) >= 5632 and heap >= 4096 and not dedicated_gpu
+                    and any("intel" in str(gpu.get("vendor", "")).lower() for gpu in gpus))
+    ample_memory = ram >= 16384 and threads >= 8 and (available is None or available >= 6144)
+    gc = "zgc" if java_major >= 21 and (ample_memory or intel_laptop) else "g1"
     gpu_preference = "high" if dedicated_gpu and platform in ("win32", "linux") else "global"
     return {"tier": tier, "render_distance": render, "simulation_distance": simulation,
             "particles": particle, "memory_mb": heap, "gc": gc,

@@ -3,6 +3,7 @@
 	"package": "net.peregrine.client.v26_2.mixin",
 	"compatibilityLevel": "JAVA_21",
 	"client": [
+		"GraphicsPreferenceMixin",
 		"HandGlowMixin",
 		"FxHookMixin",
 		"WorldTextMixin",
@@ -16,6 +17,8 @@
 		"BoostParticleMixin",
 		"BoostEntityMixin",
 		"GpuMobsMixin",
+		"GpuItemsMixin",
+		"GpuReloadMixin",
 		"GpuMobsGroupMixin",
 		"GpuMobsLevelMixin",
 		"GpuMobsFrameMixin",

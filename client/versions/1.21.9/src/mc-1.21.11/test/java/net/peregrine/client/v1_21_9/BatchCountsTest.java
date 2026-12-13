@@ -1,5 +1,7 @@
 package net.peregrine.client.v1_21_9;
 
+import net.peregrine.client.render.gl.BatchCounts;
+
 public final class BatchCountsTest {
     public static void main(String[] args) {
         BatchCounts counts = new BatchCounts();

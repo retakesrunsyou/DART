@@ -15,8 +15,8 @@ public abstract class GpuMobsSolidMixin {
 
     @Inject(method = "executeSolid", at = @At("HEAD"), require = 0)
     private void peregrine$draw(RenderPass pass, CallbackInfo ci) {
-        long t = System.nanoTime();
+        long t = GpuMobs.timing ? System.nanoTime() : 0;
         GpuEntities.draw(pass);
-        GpuMobs.solidNanos += System.nanoTime() - t;
+        if (t != 0) GpuMobs.solidNanos += System.nanoTime() - t;
     }
 }

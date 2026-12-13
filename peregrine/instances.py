@@ -153,12 +153,30 @@ class Instance:
             raise RuntimeError("Close this Minecraft instance before changing its video settings.")
         changed = performance.write_game_settings(self.game_dir, values)
         changes = {"perf_settings": performance.PRESET_VERSION}
+        if GRAPHICS_API_OPTION in values:
+            # A one-launch hint for DART on installations upgrading options.txt.
+            # Vanilla's own startup recovery must still be able to change APIs.
+            changes["pending_graphics_api"] = {
+                '"vulkan"': "vulkan", '"opengl"': "opengl",
+            }.get(values[GRAPHICS_API_OPTION])
         if memory_mb is not None:
             changes["memory_mb"] = int(memory_mb)
         if jvm_gc is not None:
             changes["jvm_gc"] = jvm_gc
         self.update(**changes)
         return changed
+
+    def _take_graphics_api(self):
+        """Respect intervening game edits and never retry an API after a crash."""
+        requested = self.data.get("pending_graphics_api")
+        if not requested:
+            return None
+        self.update(pending_graphics_api=None)
+        if (requested not in ("vulkan", "opengl") or self.data.get("loader") != "fabric"
+                or not performance.graphics_api_choices(self.data.get("mc_version", ""))):
+            return None
+        current = performance.read_game_settings(self.game_dir)
+        return requested if current.get(GRAPHICS_API_OPTION) == f'"{requested}"' else None
 
     def enable_resource_pack(self, filename: str) -> None:
         """Switch a resource pack on in options.txt (on top of the others), so it's
@@ -468,6 +486,7 @@ class Instance:
             _announce_later(account)
         self.game_dir.mkdir(parents=True, exist_ok=True)
         (self.game_dir / "quickPlay").mkdir(exist_ok=True)
+        cfg["requested_graphics_api"] = self._take_graphics_api()
         cmd = game.build_command(prof, info, java, account, self.game_dir, cfg, join=join)
         if progress:
             progress(1, 1, "Starting Minecraft")

@@ -1,7 +1,7 @@
-package net.peregrine.client.v26_1.mixin;
+package net.peregrine.client.render.gl.mixin;
 
 import net.minecraft.client.renderer.LevelRenderer;
-import net.peregrine.client.v26_1.GpuEntities;
+import net.peregrine.client.render.gl.GpuEntities;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -13,7 +13,7 @@ public abstract class GpuMobsLevelMixin {
 
     @Inject(method = "renderLevel", at = @At("HEAD"), require = 0)
     private void peregrine$levelStart(CallbackInfo ci) {
-        GpuEntities.inLevel = true;
+        GpuEntities.inLevel = net.peregrine.client.render.ShaderCompatibility.allowWorld();
     }
 
     @Inject(method = "renderLevel", at = @At("RETURN"), require = 0)

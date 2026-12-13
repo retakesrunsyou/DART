@@ -17,6 +17,7 @@ sourceSets {
 		}
 		java {
 			srcDir file('../../core/src/main/java')
+			srcDir file('../../core/src/minecraft/java')
 		}
 	}
 }

@@ -31,6 +31,26 @@ public final class InstanceLayoutTest {
                 }
             }
         }
+        // Interleave different part counts in one Vulkan table. firstInstance
+        // and the per-vertex stride must address the same rows as the CPU.
+        int words = 0;
+        for (int i = 0; i < 10000; i++) {
+            int stride = 8 + 24 * (1 + random.nextInt(128));
+            int start = InstanceLayout.align(words, stride);
+            assert start >= words && start - words < stride;
+            int firstInstance = start / stride;
+            int copies = 1 + random.nextInt(40);
+            for (int index = 0; index < copies; index++) {
+                assert (firstInstance + index) * (stride / 4) == (start + index * stride) / 4;
+            }
+            words = Math.addExact(start, copies * stride);
+        }
+        try {
+            InstanceLayout.align(Integer.MAX_VALUE, 32);
+            throw new AssertionError("An overflowing table must be rejected");
+        } catch (ArithmeticException expected) {
+            System.out.println("Passed 10000 mixed Vulkan batches and overflow rejection");
+        }
         try {
             layout.place(0, 256, 16384, 16385, 1);
             throw new AssertionError("An oversized shape must fall back");

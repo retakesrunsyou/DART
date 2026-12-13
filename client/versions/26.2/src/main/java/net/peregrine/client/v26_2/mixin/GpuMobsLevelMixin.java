@@ -13,7 +13,7 @@ public abstract class GpuMobsLevelMixin {
 
     @Inject(method = "render", at = @At("HEAD"), require = 0)
     private void peregrine$levelStart(CallbackInfo ci) {
-        GpuEntities.inLevel = true;
+        GpuEntities.inLevel = net.peregrine.client.render.ShaderCompatibility.allowWorld();
     }
 
     @Inject(method = "render", at = @At("RETURN"), require = 0)

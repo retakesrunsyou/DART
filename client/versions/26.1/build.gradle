@@ -14,9 +14,12 @@ sourceSets {
 	main {
 		resources {
 			srcDir file('../../core/src/main/resources')
+			srcDir file('../../core/src/gl/resources')
 		}
 		java {
 			srcDir file('../../core/src/main/java')
+			srcDir file('../../core/src/gl/java')
+			srcDir file('../../core/src/minecraft/java')
 			srcDir file('../../core/src/benchmark/java')
 		}
 	}

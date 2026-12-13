@@ -14,7 +14,7 @@ out float cylindricalVertexDistance;
 out vec2 texCoord0;
 
 void main() {
-    int m = gl_InstanceID * UV1.y + 2 + UV1.x * 6;
+    int m = gl_InstanceID * UV1.y + 2 + max(0, UV1.x) * 6;
     vec4 p = vec4(Position, 1.0);
     vec3 pos = vec3(dot(uintBitsToFloat(lc_part[m]), p),
                     dot(uintBitsToFloat(lc_part[m + 1]), p),

@@ -1,5 +1,6 @@
 package net.peregrine.client.v26_2.mixin;
 
+import net.minecraft.client.renderer.feature.ItemFeatureRenderer;
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
 import net.minecraft.client.renderer.feature.RenderTypeFeatureRenderer;
 import net.peregrine.client.core.modules.GpuMobs;
@@ -20,24 +21,26 @@ public abstract class GpuMobsGroupMixin {
 
     @Inject(method = "prepareGroup", at = @At("HEAD"), require = 0)
     private void peregrine$prepareStart(CallbackInfo ci) {
-        if ((Object) this instanceof ModelFeatureRenderer) {
+        if (GpuMobs.timing && (Object) this instanceof ModelFeatureRenderer) {
             peregrine$prepareStart = System.nanoTime();
         }
     }
 
     @Inject(method = "prepareGroup", at = @At("RETURN"), require = 0)
     private void peregrine$prepareEnd(CallbackInfo ci) {
-        if ((Object) this instanceof ModelFeatureRenderer) {
+        if (GpuMobs.timing && (Object) this instanceof ModelFeatureRenderer) {
             GpuMobs.solidNanos += System.nanoTime() - peregrine$prepareStart;
         }
     }
 
     @Inject(method = "executeGroup", at = @At("HEAD"), require = 0)
     private void peregrine$drawFirst(CallbackInfo ci) {
-        if ((Object) this instanceof ModelFeatureRenderer) {
-            long t = System.nanoTime();
+        // The frame can contain only items. In that case a model group
+        // never executes and its deferred uploads would leak into the next frame.
+        if ((Object) this instanceof ModelFeatureRenderer || (Object) this instanceof ItemFeatureRenderer) {
+            long t = GpuMobs.timing ? System.nanoTime() : 0;
             GpuEntities.flush();
-            GpuMobs.solidNanos += System.nanoTime() - t;
+            if (t != 0) GpuMobs.solidNanos += System.nanoTime() - t;
         }
     }
 }

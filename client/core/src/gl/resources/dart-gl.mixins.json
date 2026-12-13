@@ -1,0 +1,17 @@
+{
+  "required": true,
+  "package": "net.peregrine.client.render.gl.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "GpuMobsLevelMixin",
+    "GpuMobsMixin",
+    "GpuModelParts",
+    "GpuReloadMixin",
+    "GpuRenderSetup",
+    "GpuRenderState",
+    "GpuSpritePixels"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

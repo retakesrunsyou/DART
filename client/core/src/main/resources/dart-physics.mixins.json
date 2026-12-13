@@ -1,0 +1,6 @@
+{
+  "required": false,
+  "package": "net.peregrine.client.physics",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["PileCollisionMixin"]
+}

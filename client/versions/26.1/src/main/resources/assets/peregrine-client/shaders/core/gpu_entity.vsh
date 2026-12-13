@@ -17,14 +17,14 @@ in ivec2 UV1;         // x: which body part
 in vec3 Normal;       // in the body part's own space
 
 // The table, in 16-byte rows (a uniform buffer: the fastest kind to read). Per copy, starting at
-// gl_InstanceID * ModelOffset.y: one row (light, overlay, colour ARGB, unused), one row with its
+// gl_InstanceID * UV1.y: one row (light, overlay, colour ARGB, unused), one row with its
 // texture's corners in an atlas (u0 v0 u1 v1), then per body part six rows: 3 rows of its 4x4
 // matrix, then 3 rows of its normal matrix (w unused).
 layout(std140) uniform PartBlock {
     uvec4 lc_part[LC_ROWS];
 };
 
-#ifndef NO_OVERLAY
+#if !defined(NO_OVERLAY) && !defined(DART_ITEM)
 uniform sampler2D Sampler1;
 #endif
 
@@ -42,11 +42,11 @@ out vec4 vertexPerFaceColorFront;
 out vec4 vertexColor;
 #endif
 
-#ifndef EMISSIVE
+#if !defined(EMISSIVE) && !defined(DART_ITEM)
 out vec4 lightMapColor;
 #endif
 
-#ifndef NO_OVERLAY
+#if !defined(NO_OVERLAY) && !defined(DART_ITEM)
 out vec4 overlayColor;
 #endif
 
@@ -57,13 +57,18 @@ vec4 lc_row(int i) {
 }
 
 void main() {
-    int copy = gl_InstanceID * int(ModelOffset.y + 0.5);
+    int copy = gl_InstanceID * UV1.y;
     uvec4 head = lc_part[copy];
     uint light = head.x;
     uint overlay = head.y;
     uint argb = head.z;
     vec4 sprite = lc_row(copy + 1);   // where its texture is in the atlas (0 0 1 1: the whole texture)
-    int m = copy + 2 + UV1.x * 6;
+    if (head.w != 0u) {
+        // Item vertices use a negative part index for a per-quad tint.
+        sprite = vec4(0.0, 0.0, 1.0, 1.0);
+        if (UV1.x < 0) argb = lc_part[copy + 1][-1 - UV1.x];
+    }
+    int m = copy + 2 + max(0, UV1.x) * 6;
 
     vec4 p = vec4(Position, 1.0);
     vec3 pos = vec3(dot(lc_row(m), p), dot(lc_row(m + 1), p), dot(lc_row(m + 2), p));
@@ -89,11 +94,13 @@ void main() {
     vertexColor = minecraft_mix_light(Light0_Direction, Light1_Direction, nrm, color);
 #endif
 
-#ifndef EMISSIVE
+#ifdef DART_ITEM
+    vertexColor *= sample_lightmap(Sampler2, uvLight);
+#elif !defined(EMISSIVE)
     lightMapColor = sample_lightmap(Sampler2, uvLight);
 #endif
 
-#ifndef NO_OVERLAY
+#if !defined(NO_OVERLAY) && !defined(DART_ITEM)
     overlayColor = texelFetch(Sampler1, uvOverlay, 0);
 #endif
 

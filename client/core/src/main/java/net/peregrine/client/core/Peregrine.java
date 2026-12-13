@@ -242,7 +242,7 @@ public final class Peregrine {
         String gameVersion = platform.minecraftVersion();
         gpuMobs = new net.peregrine.client.core.modules.GpuMobs(gameVersion);
         modules.add(gpuMobs);
-        if ("1.21.11".equals(gameVersion)) modules.add(new net.peregrine.client.core.modules.PileCollisions());
+        modules.add(new net.peregrine.client.core.modules.PileCollisions());
         modules.add(new net.peregrine.client.core.modules.AutoReconnect());
         modules.add(new net.peregrine.client.core.modules.Miner());
         modules.add(new net.peregrine.client.core.modules.SkeletonLook());

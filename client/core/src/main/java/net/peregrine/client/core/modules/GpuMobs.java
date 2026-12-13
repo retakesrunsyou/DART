@@ -38,16 +38,19 @@ public final class GpuMobs extends Module {
         super("gpu_mobs", "GPU mobs (experimental)",
                 "Draws compatible entity models on the GPU",
                 Category.PERFORMANCE, false);
-        boolean extended = "1.21.11".equals(version);
-        boolean atlas = extended || (version != null && (version.startsWith("26.1") || version.startsWith("26.2")));
+        boolean extended = "1.21.11".equals(version) || (version != null && version.startsWith("26.1"));
+        boolean integratedGlint = version != null && version.startsWith("26.3");
+        boolean atlas = extended || (version != null && (version.startsWith("26.2") || version.startsWith("26.3")));
         batching = extended ? add(new ChoiceSetting("batching", "Batch size", 0,
                 "4 or more", "All sizes")) : null;
         chests = atlas ? add(new BoolSetting("chests",
                 extended ? "Chests, signs and shulker boxes" : "Chests and shulker boxes", false)) : null;
-        itemModels = extended ? add(new BoolSetting("items", "Items, frames and displays", false)) : null;
-        enchantment = extended ? add(new BoolSetting("glint", "Enchantment glint", false)) : null;
-        add(new ActionSetting("scene_test", "Compare this scene", this::buttonText, () -> toggleTest(false)));
-        test = add(new ActionSetting("ab_test", "300 mobs (creative world)", this::buttonText, () -> toggleTest(true)));
+        itemModels = atlas ? add(new BoolSetting("items", "Items, frames and displays", false)) : null;
+        enchantment = extended || integratedGlint ? add(new BoolSetting("glint", "Enchantment glint", false)) : null;
+        add(new ActionSetting("scene_test", "Compare this scene", this::buttonText, () -> toggleTest(false, false)));
+        test = add(new ActionSetting("ab_test", "300 mobs (creative world)", this::buttonText, () -> toggleTest(true, false)));
+        add(new ActionSetting("tune_scene", "Use faster mode for this scene",
+                () -> testing() ? "Stop" : "Test & apply", () -> toggleTest(false, true)));
     }
 
     @Override
@@ -118,7 +121,13 @@ public final class GpuMobs extends Module {
         return testState == 0 ? "Start" : "Stop (" + Math.min(PHASES, phase + (testState == 2 ? 1 : 0)) + "/" + PHASES + ")";
     }
 
-    private void toggleTest(boolean spawn) {
+    private boolean tuning, capturedView;
+    private double startX, startY, startZ;
+    private float startYaw, startPitch;
+    private int startWidth, startHeight;
+    private String phaseText;
+
+    private void toggleTest(boolean spawn, boolean tune) {
         Platform p = platform();
         if (p == null) {
             return;
@@ -137,6 +146,17 @@ public final class GpuMobs extends Module {
         }
         testStart = nowMs();
         testWorld = p.worldKey();
+        tuning = tune;
+        capturedView = false;
+        if (tune) {
+            startYaw = p.yaw();
+            startPitch = p.pitch();
+            startX = p.x();
+            startY = p.y();
+            startZ = p.z();
+            startWidth = p.screenWidth();
+            startHeight = p.screenHeight();
+        }
         spawnTest = spawn;
         testState = 1;
         testOn = false;
@@ -168,6 +188,19 @@ public final class GpuMobs extends Module {
         }
         if (!sameWorld(p) || (spawnTest && p.gameMode() != 1) || !broken.isEmpty()) {
             finishTest(p, "interrupted");
+            return;
+        }
+        // Minecraft recentres the cursor when closing the menu. Capture the
+        // original view and restore it once, before sampling the scene.
+        if (tuning && !capturedView && nowMs() - testStart >= 750) {
+            p.afkLook(startYaw - p.yaw(), startPitch - p.pitch());
+            capturedView = true;
+        }
+        if (tuning && (Math.abs(p.x() - startX) > 0.25 || Math.abs(p.y() - startY) > 0.25
+                || Math.abs(p.z() - startZ) > 0.25 || (capturedView && (Math.abs(p.yaw() - startYaw) > 1
+                || Math.abs(p.pitch() - startPitch) > 1)) || p.screenWidth() != startWidth
+                || p.screenHeight() != startHeight)) {
+            finishTest(p, "view changed");
             return;
         }
         long now = nowMs();
@@ -219,6 +252,7 @@ public final class GpuMobs extends Module {
 
     private void startPhase(long now) {
         testOn = GpuComparison.enabled(phase);
+        phaseText = "GPU mobs " + (phase + 1) + "/" + PHASES + (testOn ? " · On" : " · Off") + " · Keep still";
         on = testOn && broken.isEmpty();
         phaseStart = now;
         measuring = false;
@@ -233,7 +267,7 @@ public final class GpuMobs extends Module {
             return;
         }
         String line = testState == 1 ? "GPU mobs test: spawning mobs... don't move or turn"
-                : "GPU mobs test " + (phase + 1) + "/" + PHASES + ": " + (testOn ? "ON" : "off") + " - don't move or turn";
+                : phaseText;
         d.text(line, (p.screenWidth() - d.width(line)) / 2, 6, 0xFFFFFFFF, true);
         if (testState != 2) {
             return;
@@ -258,6 +292,9 @@ public final class GpuMobs extends Module {
         timing = false;
         testOn = false;
         on = enabled() && broken.isEmpty();
+        blockEntities = on && chests != null && chests.value;
+        items = on && itemModels != null && itemModels.value;
+        glint = on && enchantment != null && enchantment.value;
         if (crowd != null) {
             if (spawned > 0 && sameWorld(p) && Math.abs(p.pitch() - CROWD_PITCH) < 0.01f
                     && Math.abs(p.yaw() - crowdYaw) < 0.01f) {
@@ -285,12 +322,27 @@ public final class GpuMobs extends Module {
                     off.fps(), gpu.fps()));
             p.showMessage(String.format(java.util.Locale.ROOT, "1%% lows  •  Off %.0f FPS  /  On %.0f FPS",
                     off.low(), gpu.low()));
+            if (tuning) {
+                GpuComparison.Decision decision = comparison.choose(off, gpu);
+                if (decision == GpuComparison.Decision.KEEP) {
+                    p.showMessage("No clear winner. Kept your setting.");
+                } else {
+                    boolean useGpu = decision == GpuComparison.Decision.GPU;
+                    setEnabled(useGpu);
+                    on = useGpu;
+                    Peregrine.get().markDirty();
+                    p.showMessage("GPU mobs " + (useGpu ? "enabled" : "disabled") + " after testing this scene.");
+                }
+                b.append(" | Selection ").append(decision);
+            }
             b.append(String.format(java.util.Locale.ROOT,
                     " || AVERAGE off: %.1f FPS, 1%% low %.1f, model pass %.3f ms | ON: %.1f FPS, 1%% low %.1f, model pass %.3f ms",
                     off.fps(), off.low(), off.modelMs(), gpu.fps(), gpu.low(), gpu.modelMs()));
         } else {
             String message = "GPU test incomplete. See the game log for phase results.";
-            if ("lost focus".equals(how)) {
+            if ("view changed".equals(how)) {
+                message = "View changed. Keep still during the test. Settings unchanged.";
+            } else if ("lost focus".equals(how)) {
                 message = "GPU test stopped. Stay in the game with menus closed.";
             } else if ("timed out".equals(how)) {
                 message = "Test stopped before the idle FPS limit. Keep the game in focus and try again.";

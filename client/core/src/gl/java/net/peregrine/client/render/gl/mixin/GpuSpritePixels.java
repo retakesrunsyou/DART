@@ -1,4 +1,4 @@
-package net.peregrine.client.v1_21_9.mixin;
+package net.peregrine.client.render.gl.mixin;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.renderer.texture.SpriteContents;

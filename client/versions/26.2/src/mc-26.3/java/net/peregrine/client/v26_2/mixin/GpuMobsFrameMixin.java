@@ -14,8 +14,8 @@ public abstract class GpuMobsFrameMixin {
 
     @Inject(method = "prepareFrameWithContext", at = @At("RETURN"), require = 0)
     private void peregrine$upload(CallbackInfoReturnable<FeatureRenderDispatcher.PreparedFrame> cir) {
-        long t = System.nanoTime();
+        long t = GpuMobs.timing ? System.nanoTime() : 0;
         GpuEntities.upload();
-        GpuMobs.solidNanos += System.nanoTime() - t;
+        if (t != 0) GpuMobs.solidNanos += System.nanoTime() - t;
     }
 }

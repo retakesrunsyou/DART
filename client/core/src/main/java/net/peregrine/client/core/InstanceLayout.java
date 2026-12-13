@@ -17,7 +17,9 @@ public final class InstanceLayout {
         return Math.addExact(offset(last), size(last) * stride);
     }
 
-    private static int align(int value, int alignment) {
+    /** Also used for Vulkan firstInstance, whose alignment is the current model stride. */
+    public static int align(int value, int alignment) {
+        if (value < 0 || alignment <= 0) throw new IllegalArgumentException("Invalid alignment");
         int remainder = value % alignment;
         return remainder == 0 ? value : Math.addExact(value, alignment - remainder);
     }

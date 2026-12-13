@@ -18,16 +18,31 @@ scroll to resize, right-click for colors, background, opacity and shadow.
 
 ### Performance tests
 
-On 1.21.11, press **Right Shift**, search **GPU mobs**, then right-click it.
-The default **Batch size** groups four or more copies of a model. Choose **All sizes**
-to include smaller groups. Block models, items and enchantment glint have separate
-switches. Outlines, translucent models and active Iris shader packs use Minecraft’s renderer.
+Press **Right Shift**, search **GPU mobs**, then right-click it. GPU batching is
+opt-in. The options depend on your Minecraft version.
+
+| Version | GPU batching |
+|---|---|
+| 1.21.11 and 26.1.x | Models, chests, signs, shulker boxes, items and glint. The default batch size is four. |
+| 26.2 | Solid models, chests, shulker boxes and simple items. Minecraft draws enchanted items. |
+| 26.3 | Model and item batches with glint on Minecraft’s OpenGL and Vulkan backends. |
+
+Minecraft handles translucent materials, outlines, unsupported models and active
+Iris shader packs. Custom 3D skin geometry stays with the skin mod. On 26.3 the
+launcher’s **Graphics API** preference applies at the next start. Minecraft
+still owns world rendering, presentation and graphics recovery.
 
 **Compare this scene** runs four phases with GPU mobs on and four off, all
 within DART. Hold the camera still for 52 seconds. The test stops before Minecraft’s
 idle FPS limit can affect the last phase. Local chat shows average
 FPS and 1% lows for each mode. The low uses the slowest 1% of frame times across
 all four runs. The game log lists each phase and how many models reached the GPU.
+
+**Test & apply** compares the same scene, then changes GPU batching only if
+one mode wins at least three of four pairs, improves average FPS by at least 5%,
+preserves 1% lows and produces no additional frames over 50 ms. Moving, changing
+focus or getting too few samples leaves the setting unchanged. The result sets
+the GPU mobs switch in your DART settings.
 
 **300 mobs** creates a temporary crowd in singleplayer creative. The test removes
 the crowd afterward and restores your camera angle if you haven’t moved it.
@@ -44,10 +59,13 @@ and the GPU comparison. The result shows average FPS, 1% and 0.1% lows,
 stutters, frames over 16.7 and 50 ms, and Java pauses. Previous results
 are in the instance’s `config/peregrine-benchmarks.txt`.
 
-**Item, XP and TNT collisions** is a separate switch. It skips downward checks
-for settled entities on full blocks. Moving entities and partial blocks use
-the usual collision engine. On multiplayer servers the server still runs its
-own physics.
+**Item, XP and TNT collisions** checks whether a supporting surface already
+blocks a straight downward move. It handles full blocks and partial shapes
+such as slabs and stairs. Sliding, falling through gaps and other uncertain
+contacts stay with the installed collision engine. Multiplayer servers run
+their own physics. For diagnostics, `-Ddart.verifyCollisions=true` compares
+each shortcut with the installed engine and disables it on a mismatch.
+Leave diagnostics off for performance tests.
 
 **HUD**
 

@@ -523,6 +523,8 @@ def build_command(profile: dict, info: dict, java: str, account: dict,
     if info.get("log_arg"):
         tuned.append(info["log_arg"])
     sync_accent(cfg)
+    if cfg.get("requested_graphics_api") in ("opengl", "vulkan"):
+        tuned.append("-Ddart.requestedGraphicsApi=" + cfg["requested_graphics_api"])
     tuned.append(f"-Dperegrine.config={paths.CLIENT_SETTINGS}")
     tuned.append(f"-Dperegrine.data={paths.DATA}")  # your skin and main menu picture, for the game's Locker
     tuned.append(f"-Ddartclient.screenshotRoot={paths.screenshot_root(game_dir)}")
@@ -608,10 +610,14 @@ def jvm_tuning(cfg: dict, java_major: int, *, runtime_major: int | None = None) 
     available = system.get("ram_available_mb")
     # Leave physical RAM for the desktop, native allocations, and the graphics driver.
     preload = cfg.get("smooth_join", True) and available is not None and available >= mx + 2048
-    ms = mx if preload else min(int(cfg.get("min_memory_mb") or 1024), mx)
     gc = cfg.get("gc", "auto")
     if gc == "auto":
         gc = hardware.recommend(system, java_major)["gc"]
+        if gc == "zgc" and mx < 4096:
+            gc = "g1"
+    small_zgc = gc == "zgc" and java_major >= 21 and (system.get("cpu_threads") or 0) in range(1, 5)
+    # Touching every page up front prevents ZGC from returning it below Xms.
+    ms = mx if preload and not small_zgc else min(int(cfg.get("min_memory_mb") or 1024), mx)
     common = [
         # A flag one Java version doesn't know must never stop the game from starting.
         "-XX:+IgnoreUnrecognizedVMOptions",
@@ -630,7 +636,7 @@ def jvm_tuning(cfg: dict, java_major: int, *, runtime_major: int | None = None) 
     ]
     if not sys.platform == "win32":
         common.append("-XX:+UseTransparentHugePages")  # a Linux kernel feature
-    if preload:
+    if preload and not small_zgc:
         # Touch every page of the heap at start-up (a second or so) instead of taking the
         # page faults in game, while chunks pour in.
         common.append("-XX:+AlwaysPreTouch")

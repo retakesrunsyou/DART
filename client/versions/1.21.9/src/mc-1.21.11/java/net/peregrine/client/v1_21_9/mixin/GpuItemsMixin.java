@@ -4,7 +4,7 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import java.util.List;
 import net.minecraft.client.renderer.SubmitNodeStorage.ItemSubmit;
 import net.minecraft.client.renderer.feature.ItemFeatureRenderer;
-import net.peregrine.client.v1_21_9.GpuEntities;
+import net.peregrine.client.render.gl.GpuEntities;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 

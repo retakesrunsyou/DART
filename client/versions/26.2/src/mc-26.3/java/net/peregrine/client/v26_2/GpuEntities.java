@@ -12,6 +12,10 @@ import java.util.Optional;
 import java.util.function.Consumer;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import net.minecraft.client.renderer.feature.ItemFeatureRenderer;
+import net.minecraft.client.renderer.item.ItemStackRenderState.FoilType;
+import net.minecraft.client.resources.model.geometry.BakedQuad.MaterialInfo;
+import net.minecraft.world.item.ItemDisplayContext;
 import com.mojang.blaze3d.systems.ScissorState;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.renderpearl.api.GpuFormat;
@@ -35,6 +39,7 @@ import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
 import net.minecraft.client.renderer.rendertype.PreparedRenderType;
 import net.minecraft.client.renderer.rendertype.LayeringTransform;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
+import net.minecraft.client.renderer.rendertype.TextureTransform;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.resources.Identifier;
 import net.peregrine.client.core.modules.GpuMobs;
@@ -82,7 +87,7 @@ public final class GpuEntities {
      * tint), then per body part six rows (3 for where it is, 3 for which way its faces point).
      * Read by the graphics card as whole rows (a texel buffer of 32-bit unsigned numbers).
      */
-    static final int PART_WORDS = 24, HEAD_WORDS = 4;
+    static final int PART_WORDS = 24, HEAD_WORDS = 8;
 
     // ------------------------------------------------------------------ baked shapes
 
@@ -196,7 +201,7 @@ public final class GpuEntities {
                             buf.putFloat(at + oUv, v.u());
                             buf.putFloat(at + oUv + 4, v.v());
                             buf.putShort(at + oPart, (short) s);
-                            buf.putShort(at + oPart + 2, (short) 0);
+                            buf.putShort(at + oPart + 2, (short) (b.stride() / 4));
                             buf.put(at + oNrm, normalByte(n.x()));
                             buf.put(at + oNrm + 1, normalByte(n.y()));
                             buf.put(at + oNrm + 2, normalByte(n.z()));
@@ -215,7 +220,7 @@ public final class GpuEntities {
         }
     }
 
-    private static byte normalByte(float f) {
+    static byte normalByte(float f) {
         return (byte) Math.round(Math.max(-1f, Math.min(1f, f)) * 127f);
     }
 
@@ -242,7 +247,7 @@ public final class GpuEntities {
     static final class Look {
         PreparedRenderType prepared;
         RenderPipeline pipeline;
-        Matrix4f modelView;
+        Matrix4f modelView, textureMatrix;
         final Map<Baked, Group> groups = new LinkedHashMap<Baked, Group>();
 
     }
@@ -267,7 +272,10 @@ public final class GpuEntities {
             return p;
         }
         ShaderDefines defines = v.getShaderDefines();
-        boolean ok = ENTITY_VERTEX_SHADER.equals(v.getShaders().get(ShaderType.VERTEX))
+        boolean item = ITEM_VERTEX_SHADER.equals(v.getShaders().get(ShaderType.VERTEX));
+        boolean ok = (ENTITY_VERTEX_SHADER.equals(v.getShaders().get(ShaderType.VERTEX)) || item)
+                && !defines.flags().contains("OIT_ALPHA_ONLY")
+                && !defines.flags().contains("GLINT_SPECIAL")
                 && v.getPrimitiveTopology() == PrimitiveTopology.QUADS
                 && !defines.flags().contains("APPLY_TEXTURE_MATRIX");
         if (ok) {
@@ -277,6 +285,7 @@ public final class GpuEntities {
                                 "pipeline/gpu_" + v.getLocation().getPath().replaceAll("[^a-z0-9_./-]", "_")))
                         .withVertexShader(VERTEX_SHADER)
                         .withFragmentShader(v.getShaders().get(ShaderType.FRAGMENT));
+                if (item) b.withShaderDefine("DART_ITEM");
                 for (String flag : defines.flags()) {
                     b.withShaderDefine(flag);
                 }
@@ -291,6 +300,7 @@ public final class GpuEntities {
                     b.withBindGroupLayout(layout);
                 }
                 b.withBindGroupLayout(BindGroupLayout.builder().withUniform("PartData", UniformType.TEXEL_BUFFER, GpuFormat.RGBA32_UINT).build());
+                if (renderer.baseInstance()) b.withShaderDefine("DART_BASE_INSTANCE");
                 b.withPolygonMode(v.getPolygonMode());
                 b.withCull(v.isCull());
                 List<ColorTargetState> targets = v.getColorTargetStates();
@@ -324,26 +334,6 @@ public final class GpuEntities {
         return null;
     }
 
-    private static long irisCheckedAt;
-    private static boolean irisShaders;
-
-    private static boolean shaderPackOn() {
-        long now = System.currentTimeMillis();
-        if (now - irisCheckedAt > 1000) {
-            irisCheckedAt = now;
-            try {
-                Class<?> api = Class.forName("net.irisshaders.iris.api.v0.IrisApi");
-                Object inst = api.getMethod("getInstance").invoke(null);
-                irisShaders = (Boolean) api.getMethod("isShaderPackInUse").invoke(inst);
-            } catch (ClassNotFoundException e) {
-                irisShaders = false;
-            } catch (Throwable t) {
-                irisShaders = true;   // can't tell: be safe
-            }
-        }
-        return irisShaders;
-    }
-
     /**
      * Called for each mob instead of drawing it: true when it was taken (the game must not draw
      * it too), false to let the game draw it as usual.
@@ -360,6 +350,99 @@ public final class GpuEntities {
         return skinLayers;
     }
 
+    private static final Identifier ITEM_VERTEX_SHADER = Identifier.withDefaultNamespace("core/item");
+    private static int itemCopies, heldCopies, enchantedCopies;
+
+    private static Group group(RenderType type, Baked b) throws Exception {
+        Look look = FRAME.get(type);
+        if (look == null || look.prepared == null) {
+            if (look == null && FRAME.size() >= 512) return null;
+            look = look == null ? new Look() : look;
+            look.prepared = type.prepare();          // textures and scissor, as the game would draw it
+            look.pipeline = type.pipeline();
+            look.modelView = RenderSystem.getModelViewMatrixCopy();
+            RenderSetup setup = setup(type);
+            TextureTransform texture = (TextureTransform) textureField.get(setup);
+            look.textureMatrix = texture.createMatrix();
+            Consumer<Matrix4f> modifier = layering(setup);
+            if (modifier != null) {
+                modifier.accept(look.modelView);
+            }
+            FRAME.put(type, look);
+        }
+        Group g = look.groups.get(b);
+        if (g == null) {
+            g = new Group(b);
+            look.groups.put(b, g);
+        }
+        return g;
+    }
+
+    private static void writePose(PoseStack.Pose pose, int[] out, int o) {
+        Matrix4f m = pose.pose();
+        Matrix3f n = pose.normal();
+        put(out, o, m.m00(), m.m10(), m.m20(), m.m30());
+        put(out, o + 4, m.m01(), m.m11(), m.m21(), m.m31());
+        put(out, o + 8, m.m02(), m.m12(), m.m22(), m.m32());
+        put(out, o + 12, n.m00(), n.m10(), n.m20(), 0f);
+        put(out, o + 16, n.m01(), n.m11(), n.m21(), 0f);
+        put(out, o + 20, n.m02(), n.m12(), n.m22(), 0f);
+    }
+
+    static boolean sameMaterial(MaterialInfo a, MaterialInfo b) {
+        return a.itemRenderType() == b.itemRenderType()
+                && a.itemGlintRenderType() == b.itemGlintRenderType()
+                && a.shadeDirectionOverride() == null && b.shadeDirectionOverride() == null;
+    }
+
+    static void uploadItem(Baked b, ByteBuffer data) {
+        b.vertices = RenderSystem.getDevice().createBuffer(() -> "DART item geometry", GpuBuffer.USAGE_VERTEX, data);
+    }
+
+    public static boolean takeItem(ItemFeatureRenderer.Submit item) {
+        if (!inLevel || !GpuMobs.on || !GpuMobs.items || !GpuMobs.broken.isEmpty()
+                || item.outlineColor() != 0 || item.displayContext() == ItemDisplayContext.GUI
+                || item.quads().isEmpty() || item.foilType() == FoilType.SPECIAL) return false;
+        try {
+            var material = item.quads().getFirst().materialInfo();
+            boolean foil = item.foilType() != FoilType.NONE;
+            if (foil && !GpuMobs.glint) return false;
+            if (renderer == null && (renderer = DartModelRenderer.create()) == null) return false;
+            RenderType type = foil ? material.itemGlintRenderType() : material.itemRenderType();
+            if (type == null || type.hasBlending() || type.isOutline() || ours(type.pipeline()) == null) return false;
+            int index = material.tintIndex();
+            int color = index >= 0 && index < item.tintLayers().length ? item.tintLayers()[index] : -1;
+            if ((color >>> 24) != 255) return false;
+            Baked b = GpuItems.geometry(item.quads());
+            if (b == null) return false;
+            Group g = group(type, b);
+            if (g == null) return false;
+            g.ensure(b.stride());
+            int offset = g.len;
+            g.words[offset] = item.lightCoords();
+            g.words[offset + 1] = item.overlayCoords();
+            g.words[offset + 2] = color;
+            g.words[offset + 3] = 0;
+            put(g.words, offset + 4, 0, 0, 1, 1);
+            writePose(item.pose(), g.words, offset + HEAD_WORDS);
+            g.len += b.stride();
+            g.count++;
+            frameCopies++;
+            itemCopies++;
+            if (item.displayContext() == ItemDisplayContext.THIRD_PERSON_LEFT_HAND
+                    || item.displayContext() == ItemDisplayContext.THIRD_PERSON_RIGHT_HAND) heldCopies++;
+            if (foil) enchantedCopies++;
+            pending = true;
+            return true;
+        } catch (RuntimeException | LinkageError e) {
+            fail("item renderer unavailable", e);
+            return false;
+        } catch (Exception e) {
+            fail("could not prepare item material", e);
+            return false;
+        }
+    }
+
     public static boolean take(ModelFeatureRenderer.Submit<?> submit) {
         if (!GpuMobs.on || !GpuMobs.broken.isEmpty() || !inLevel) {
             return false;
@@ -367,11 +450,21 @@ public final class GpuEntities {
         try {
             RenderType type = unwrapType(submit.renderType());
             Model<?> model = submit.model();
-            if (submit.uvMapping() != null || submit.sheetedDecalPose() != null
+            if (renderer == null && (renderer = DartModelRenderer.create()) == null) {
+                fail("unsupported graphics API", null);
+                return false;
+            }
+            var uv = submit.uvMapping();
+            if ((uv != null && !(GpuMobs.blockEntities
+                    && uv instanceof net.minecraft.client.renderer.texture.TextureAtlasSprite
+                    && (model instanceof net.minecraft.client.model.object.chest.ChestModel
+                    || model.getClass().getEnclosingClass() == net.minecraft.client.renderer.blockentity.ShulkerBoxRenderer.class)))
+                    || submit.sheetedDecalPose() != null
+                    || (!GpuMobs.glint && type.pipeline().getShaderDefines().flags().contains("GLINT"))
                     || type.hasBlending() || type.isOutline()
                     || (model instanceof net.minecraft.client.model.player.PlayerModel && playersStayNormal())
                     || model instanceof net.minecraft.client.model.player.PlayerCapeModel
-                    || UNSUPPORTED.containsKey(model) || shaderPackOn()) {
+                    || UNSUPPORTED.containsKey(model)) {
                 passedBack++;
                 return false;
             }
@@ -381,6 +474,7 @@ public final class GpuEntities {
             }
             Baked b = BAKED.get(model);
             if (b == null) {
+                if (BAKED.size() >= 256 || UNSUPPORTED.size() >= 256) return false;
                 b = bake(model);
                 if (b == null) {
                     UNSUPPORTED.put(model, Boolean.TRUE);
@@ -392,23 +486,8 @@ public final class GpuEntities {
             @SuppressWarnings({"unchecked", "rawtypes"})
             Model<Object> m = (Model) model;
             m.setupAnim(submit.state());
-            Look look = FRAME.get(type);
-            if (look == null || look.prepared == null) {
-                look = look == null ? new Look() : look;
-                look.prepared = type.prepare();          // textures and scissor, as the game would draw it
-                look.pipeline = type.pipeline();
-                look.modelView = RenderSystem.getModelViewMatrixCopy();
-                java.util.function.Consumer<Matrix4f> modifier = layering(setup(type));
-                if (modifier != null) {
-                    modifier.accept(look.modelView);
-                }
-                FRAME.put(type, look);
-            }
-            Group g = look.groups.get(b);
-            if (g == null) {
-                g = new Group(b);
-                look.groups.put(b, g);
-            }
+            Group g = group(type, b);
+            if (g == null) return false;
             int stride = b.stride();
             g.ensure(stride);
             int base = g.len;
@@ -416,6 +495,8 @@ public final class GpuEntities {
             g.words[base] = submit.lightCoords();
             g.words[base + 1] = submit.overlayCoords();
             g.words[base + 2] = submit.tintedColor();
+            if (uv == null) put(g.words, base + 4, 0, 0, 1, 1);
+            else put(g.words, base + 4, uv.getU(0), uv.getV(0), uv.getU(1), uv.getV(1));
             POSES.last().set(submit.pose());
             pose(b, 0, g.words, base + HEAD_WORDS);
             g.len += stride;
@@ -488,15 +569,7 @@ public final class GpuEntities {
         part.translateAndRotate(POSES);
         if (s >= 0 && !part.skipDraw) {
             PoseStack.Pose pose = POSES.last();
-            Matrix4f m = pose.pose();
-            Matrix3f n = pose.normal();
-            int o = at + s * PART_WORDS;
-            put(out, o, m.m00(), m.m10(), m.m20(), m.m30());
-            put(out, o + 4, m.m01(), m.m11(), m.m21(), m.m31());
-            put(out, o + 8, m.m02(), m.m12(), m.m22(), m.m32());
-            put(out, o + 12, n.m00(), n.m10(), n.m20(), 0f);
-            put(out, o + 16, n.m01(), n.m11(), n.m21(), 0f);
-            put(out, o + 20, n.m02(), n.m12(), n.m22(), 0f);
+            writePose(pose, out, at + s * PART_WORDS);
         }
         for (int k : kids) {
             pose(b, k, out, at);
@@ -513,21 +586,7 @@ public final class GpuEntities {
 
     // ------------------------------------------------------------------ drawing
 
-    private static final GpuBuffer[] TABLES = new GpuBuffer[3];
-    private static ByteBuffer staging;
-
-    /** One reused native buffer for the table (grown when needed). */
-    private static ByteBuffer staging(int bytes) {
-        if (staging == null || staging.capacity() < bytes) {
-            if (staging != null) {
-                MemoryUtil.memFree(staging);
-            }
-            staging = MemoryUtil.memAlloc(Math.max(1 << 18, Integer.highestOneBit(bytes) << 1)).order(ByteOrder.LITTLE_ENDIAN);
-        }
-        staging.clear();
-        return staging;
-    }
-    private static int tableAt;
+    private static DartModelRenderer renderer;
     private static long lastLog;
 
     /** Called by the game hooks of other versions; on 26.3 drawing happens in draw(pass). */
@@ -554,8 +613,8 @@ public final class GpuEntities {
             for (Look look : FRAME.values()) {
                 for (Group g : look.groups.values()) {
                     if (g.count > 0) {
-                        g.start = words;
-                        words += g.len;
+                        g.start = renderer.place(words, g.baked.stride());
+                        words = Math.addExact(g.start, g.len);
                     }
                 }
             }
@@ -563,30 +622,13 @@ public final class GpuEntities {
                 resetFrame();
                 return;
             }
-            long bytes = (long) words * 4;
-            int slot = tableAt = (tableAt + 1) % TABLES.length;
-            GpuBuffer table = TABLES[slot];
-            if (table == null || table.isClosed() || table.size() < bytes) {
-                if (table != null && !table.isClosed()) {
-                    table.close();
-                }
-                long size = Math.max(1 << 16, Long.highestOneBit(bytes) << 1);
-                table = RenderSystem.getDevice().createBuffer(() -> "DART Client GPU mob table",
-                        GpuBuffer.USAGE_UNIFORM_TEXEL_BUFFER | GpuBuffer.USAGE_COPY_DST, size);
-                TABLES[slot] = table;
-            }
-            ByteBuffer data = staging((int) bytes);
-            java.nio.IntBuffer upload = data.asIntBuffer();
-            for (Look look : FRAME.values()) {
-                for (Group g : look.groups.values()) {
-                    if (g.count > 0) {
-                        upload.position(g.start).put(g.words, 0, g.len);
+            GpuBuffer table = renderer.upload(words, upload -> {
+                for (Look look : FRAME.values()) {
+                    for (Group g : look.groups.values()) {
+                        if (g.count > 0) upload.position(g.start).put(g.words, 0, g.len);
                     }
                 }
-            }
-            data.position(0).limit((int) bytes);
-            CommandEncoder enc = RenderSystem.getDevice().createCommandEncoder();
-            enc.writeToBuffer(table.slice(0, bytes), data);
+            });
             for (Look look : FRAME.values()) {
                 if (look.prepared == null || ours(look.pipeline) == null) {
                     continue;
@@ -600,11 +642,11 @@ public final class GpuEntities {
                 if (live.isEmpty()) {
                     continue;
                 }
-                DynamicGpuData.Transform[] ts = new DynamicGpuData.Transform[live.size()];
+                DynamicGpuData.Transform[] ts = new DynamicGpuData.Transform[renderer.baseInstance() ? 1 : live.size()];
                 for (int i = 0; i < ts.length; i++) {
                     Batch g = live.get(i);
                     ts[i] = new DynamicGpuData.Transform(look.modelView, new Vector4f(1f, 1f, 1f, 1f),
-                            new Vector3f(g.start / 4f, g.baked.stride() / 4f, 0f), new Matrix4f());
+                            new Vector3f(g.start / 4f, g.baked.stride() / 4f, 0f), look.textureMatrix);
                 }
                 READY.add(new Ready(look.prepared, look.pipeline, live,
                         RenderSystem.getDynamicUniforms().writeTransforms(ts)));
@@ -617,6 +659,22 @@ public final class GpuEntities {
         } finally {
             resetFrame();
         }
+    }
+
+    public static void clear() {
+        pending = false;
+        clearReady();
+        if (renderer != null) renderer.close();
+        renderer = null;
+        for (Baked b : BAKED.values()) if (!b.vertices.isClosed()) b.vertices.close();
+        GpuItems.clear();
+        BAKED.clear();
+        UNSUPPORTED.clear();
+        OURS.clear();
+        REFUSED.clear();
+        FRAME.clear();
+        frameCopies = passedBack = 0;
+        GpuMobs.instances = GpuMobs.draws = GpuMobs.models = GpuMobs.passedBack = 0;
     }
 
     private static void resetFrame() {
@@ -654,7 +712,7 @@ public final class GpuEntities {
         }
     }
 
-    private static Field stateField, layeringField;
+    private static Field stateField, layeringField, textureField;
 
     private static RenderSetup setup(RenderType type) throws Exception {
         if (stateField == null) {
@@ -662,6 +720,8 @@ public final class GpuEntities {
             stateField.setAccessible(true);
             layeringField = RenderSetup.class.getDeclaredField("layeringTransform");
             layeringField.setAccessible(true);
+            textureField = RenderSetup.class.getDeclaredField("textureTransform");
+            textureField.setAccessible(true);
         }
         return (RenderSetup) stateField.get(type);
     }
@@ -705,9 +765,11 @@ public final class GpuEntities {
             pass.setIndexBuffer(indices, quads.type());
             for (int i = 0; i < live.size(); i++) {
                 Batch g = live.get(i);
-                pass.setUniform("DynamicTransforms", look.transforms[i]);
+                if (i == 0 || !renderer.baseInstance()) {
+                    pass.setUniform("DynamicTransforms", look.transforms[renderer.transformIndex(i)]);
+                }
                 pass.setVertexBuffer(0, g.baked.vertices.slice());
-                pass.drawIndexed(g.baked.quads * 6, g.count, 0, 0, 0);   // index count, copies, first index, base corner, first copy
+                renderer.draw(pass, g.baked.quads * 6, g.count, g.start, g.baked.stride());
             }
             if (sc.enabled()) {
                 pass.disableScissor();
@@ -735,8 +797,11 @@ public final class GpuEntities {
         long now = System.currentTimeMillis();
         if (now - lastLog > 10_000 && GpuMobs.on) {
             lastLog = now;
-            System.out.println("[DART Client] GPU mobs: up to " + peakCopies + " mobs in " + peakDraws + " draws; "
+            System.out.println("[DART Client] GPU mobs: up to " + peakCopies + " instances in " + peakDraws + " draws; "
                     + BAKED.size() + " shapes on the graphics card; " + net.minecraft.client.Minecraft.getInstance().getFps() + " FPS");
+            if (itemCopies > 0) System.out.println("[DART Client] GPU items in interval " + itemCopies
+                    + ", held " + heldCopies + ", enchanted " + enchantedCopies);
+            itemCopies = heldCopies = enchantedCopies = 0;
             peakCopies = peakDraws = 0;
         }
     }

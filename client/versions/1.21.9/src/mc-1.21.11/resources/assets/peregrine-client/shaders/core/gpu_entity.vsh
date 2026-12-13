@@ -62,7 +62,12 @@ void main() {
     uint overlay = head.y;
     uint argb = head.z;
     vec4 sprite = lc_row(copy + 1);   // where its texture is in the atlas (0 0 1 1: the whole texture)
-    int m = copy + 2 + UV1.x * 6;
+    if (head.w != 0u) {
+        // Item vertices use a negative part index for a per-quad tint.
+        sprite = vec4(0.0, 0.0, 1.0, 1.0);
+        if (UV1.x < 0) argb = lc_part[copy + 1][-1 - UV1.x];
+    }
+    int m = copy + 2 + max(0, UV1.x) * 6;
 
     vec4 p = vec4(Position, 1.0);
     vec3 pos = vec3(dot(lc_row(m), p), dot(lc_row(m + 1), p), dot(lc_row(m + 2), p));

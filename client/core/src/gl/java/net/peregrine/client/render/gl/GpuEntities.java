@@ -1,4 +1,4 @@
-package net.peregrine.client.v1_21_9;
+package net.peregrine.client.render.gl;
 
 import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
@@ -32,7 +32,6 @@ import net.minecraft.client.model.geom.builders.UVPair;
 import net.minecraft.client.renderer.ShaderDefines;
 import net.minecraft.client.renderer.SubmitNodeStorage.ItemSubmit;
 import net.minecraft.client.renderer.SubmitNodeStorage;
-import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.item.ItemStackRenderState.FoilType;
 import net.minecraft.client.renderer.rendertype.LayeringTransform;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
@@ -46,10 +45,10 @@ import net.minecraft.world.item.ItemDisplayContext;
 
 import net.peregrine.client.core.InstanceLayout;
 import net.peregrine.client.core.modules.GpuMobs;
-import net.peregrine.client.v1_21_9.mixin.GpuModelParts;
-import net.peregrine.client.v1_21_9.mixin.GpuRenderSetup;
-import net.peregrine.client.v1_21_9.mixin.GpuRenderState;
-import net.peregrine.client.v1_21_9.mixin.GpuSpritePixels;
+import net.peregrine.client.render.gl.mixin.GpuModelParts;
+import net.peregrine.client.render.gl.mixin.GpuRenderSetup;
+import net.peregrine.client.render.gl.mixin.GpuRenderState;
+import net.peregrine.client.render.gl.mixin.GpuSpritePixels;
 
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
@@ -66,7 +65,7 @@ public final class GpuEntities {
 
     static final Identifier VERTEX_SHADER = Identifier.fromNamespaceAndPath("peregrine-client", "core/gpu_entity");
     private static final Identifier GLINT_SHADER = Identifier.fromNamespaceAndPath("peregrine-client", "core/gpu_glint");
-    private static final Identifier ITEM_SHADER = Identifier.withDefaultNamespace("core/rendertype_item_entity_translucent_cull");
+    private static final Identifier ITEM_SHADER = Identifier.withDefaultNamespace(GlAdapter.SHADER);
     private static final Identifier VANILLA_GLINT = Identifier.withDefaultNamespace("core/glint");
     static final Identifier ENTITY_VERTEX_SHADER = Identifier.withDefaultNamespace("core/entity");
     /** Each 28-byte vertex carries position, UV, part index, instance stride and normal. */
@@ -90,6 +89,7 @@ public final class GpuEntities {
 
     static final class Baked {
         final Model<?> model;
+        boolean[] outerLayers, savedVisibility;
         final List<ModelPart> parts = new ArrayList<ModelPart>();   // every part, in drawing order
         final List<int[]> kids = new ArrayList<int[]>();            // children of each part (indexes)
         final List<Integer> slot = new ArrayList<Integer>();         // matrix slot of each part, -1 if it draws nothing
@@ -195,6 +195,7 @@ public final class GpuEntities {
                             buf.put(at + oNrm, normalByte(n.x()));
                             buf.put(at + oNrm + 1, normalByte(n.y()));
                             buf.put(at + oNrm + 2, normalByte(n.z()));
+                            buf.put(at + oNrm + 3, (byte) 0);
                             at += size;
                         }
                     }
@@ -339,12 +340,7 @@ public final class GpuEntities {
                 if (item) b.withShaderDefine("DART_ITEM");
                 b.withPolygonMode(v.getPolygonMode());
                 b.withCull(v.isCull());
-                b.withDepthTestFunction(v.getDepthTestFunction())
-                        .withDepthWrite(v.isWriteDepth())
-                        .withDepthBias(v.getDepthBiasScaleFactor(), v.getDepthBiasConstant())
-                        .withColorLogic(v.getColorLogic())
-                        .withColorWrite(v.isWriteColor(), v.isWriteAlpha());
-                v.getBlendFunction().ifPresent(b::withBlend);
+                GlAdapter.copyState(b, v);
                 b.withVertexFormat(FORMAT, VertexFormat.Mode.QUADS);
                 p = b.build();
                 if (!RenderSystem.getDevice().precompilePipeline(p).isValid()) {
@@ -362,29 +358,9 @@ public final class GpuEntities {
         return null;
     }
 
-    private static long irisCheckedAt;
-    private static boolean irisShaders;
-
-    private static boolean shaderPackOn() {
-        long now = System.currentTimeMillis();
-        if (now - irisCheckedAt > 1000) {
-            irisCheckedAt = now;
-            try {
-                Class<?> api = Class.forName("net.irisshaders.iris.api.v0.IrisApi");
-                Object inst = api.getMethod("getInstance").invoke(null);
-                irisShaders = (Boolean) api.getMethod("isShaderPackInUse").invoke(inst);
-            } catch (ClassNotFoundException e) {
-                irisShaders = false;
-            } catch (Throwable t) {
-                irisShaders = true;   // can't tell: be safe
-            }
-        }
-        return irisShaders;
-    }
-
     public static boolean canBatch() {
         return GpuMobs.on && inLevel && GpuMobs.broken.isEmpty()
-                && RenderSystem.outputColorTextureOverride == null && !shaderPackOn();
+                && RenderSystem.outputColorTextureOverride == null;
     }
 
     public static boolean armorGlint(RenderType type) {
@@ -403,7 +379,7 @@ public final class GpuEntities {
         return skinLayers;
     }
 
-    private static java.lang.reflect.Method meshOf;
+    private static java.lang.invoke.MethodHandle meshOf;
     private static boolean meshLookupFailed;
 
     /** 3D Skin Layers puts its 3D outer skin on some of a player's parts this frame: which ones. */
@@ -413,19 +389,23 @@ public final class GpuEntities {
         }
         try {
             if (meshOf == null) {
-                meshOf = Class.forName("dev.tr7zw.skinlayers.accessor.ModelPartInjector").getMethod("getInjectedMesh");
+                var method = Class.forName("dev.tr7zw.skinlayers.accessor.ModelPartInjector").getMethod("getInjectedMesh");
+                meshOf = java.lang.invoke.MethodHandles.publicLookup().unreflect(method)
+                        .asType(java.lang.invoke.MethodType.methodType(Object.class, ModelPart.class));
             }
-            boolean[] out = null;
+            if (b.outerLayers == null) {
+                b.outerLayers = new boolean[b.parts.size()];
+                b.savedVisibility = new boolean[b.parts.size()];
+            }
+            boolean any = false;
             for (int i = 0; i < b.parts.size(); i++) {
-                if (meshOf.invoke(b.parts.get(i)) != null) {
-                    if (out == null) {
-                        out = new boolean[b.parts.size()];
-                    }
-                    out[i] = true;
-                }
+                ModelPart part = b.parts.get(i);
+                boolean injected = (Object) meshOf.invokeExact(part) != null;
+                b.outerLayers[i] = injected;
+                any |= injected;
             }
-            return out;
-        } catch (ReflectiveOperationException | RuntimeException t) {
+            return any ? b.outerLayers : null;
+        } catch (Throwable t) {
             meshLookupFailed = true;
             return null;
         }
@@ -439,7 +419,7 @@ public final class GpuEntities {
      */
     private static void drawLayers(Model<?> model, Baked b, boolean[] layered, SubmitNodeStorage.ModelSubmit<?> submit,
                                    VertexConsumer buffer) {
-        boolean[] was = new boolean[b.parts.size()];
+        boolean[] was = b.savedVisibility;
         for (int i = 0; i < was.length; i++) {
             ModelPart part = b.parts.get(i);
             was[i] = part.skipDraw;
@@ -466,7 +446,7 @@ public final class GpuEntities {
             Model<?> model = submit.model();
             boolean foil = type.pipeline() == RenderTypes.armorEntityGlint().pipeline();
             if ((submit.sprite() != null && !(GpuMobs.blockEntities && atlasModel(model, submit.sprite()))) || submit.outlineColor() != 0 || submit.crumblingOverlay() != null
-                    || (foil ? !GpuMobs.glint : type.pipeline().getBlendFunction().isPresent() || type.sortOnUpload())
+                    || (foil ? !GpuMobs.glint : GlAdapter.blended(type) || type.sortOnUpload())
                     || type.isOutline()
                     || (model instanceof net.minecraft.client.model.player.PlayerModel && skinLayers() && (buffer == null || meshLookupFailed))
                     || model instanceof net.minecraft.client.model.player.PlayerCapeModel
@@ -521,6 +501,7 @@ public final class GpuEntities {
             }
             g.len += stride;
             activate(g);
+            if (foil) armorFoilCopies++;
             if (model instanceof net.minecraft.client.model.player.PlayerModel && !foil) playerCopies++;
             if (submit.sprite() != null) atlasCopies++;
             return true;
@@ -633,8 +614,8 @@ public final class GpuEntities {
     }
 
     // Quad lists can be reused and mutated between submissions. Verify each identity on a hit.
-    private record ItemShape(List<BakedQuad> quads, Baked geometry, int tint) {
-        boolean matches(List<BakedQuad> current) {
+    private record ItemShape(List<?> quads, Baked geometry, int tint, int palette) {
+        boolean matches(List<?> current) {
             if (quads.size() != current.size()) return false;
             for (int i = 0; i < quads.size(); i++) {
                 if (quads.get(i) != current.get(i)) return false;
@@ -643,7 +624,7 @@ public final class GpuEntities {
         }
     }
 
-    private static final Map<BakedQuad, ItemShape> ITEMS = new IdentityHashMap<>();
+    private static final Map<Object, ItemShape> ITEMS = new IdentityHashMap<>();
 
     private static final Map<SpriteContents, Boolean> CUTOUT = new IdentityHashMap<>();
 
@@ -662,30 +643,44 @@ public final class GpuEntities {
         return true;
     }
 
-    private static ItemShape itemShape(List<BakedQuad> quads) {
+    private static ItemShape itemShape(ItemSubmit item) {
+        var quads = item.quads();
         if (quads.isEmpty() || quads.size() > 512) return null;
-        BakedQuad key = quads.getFirst();
+        var key = quads.getFirst();
         ItemShape cached = ITEMS.get(key);
         if (cached != null) return cached.matches(quads) ? cached : null;
         if (ITEMS.size() >= 192) return null;
-        int tint = key.tintIndex();
-        for (BakedQuad quad : quads) {
-            if (quad.tintIndex() != tint || quad.lightEmission() != 0 ||
-                    !CUTOUT.computeIfAbsent(quad.sprite().contents(), GpuEntities::cutout)) return null;
+        int tint = GlAdapter.tint(key);
+        int palette = 0;
+        boolean mixed = false;
+        for (var quad : quads) {
+            int index = GlAdapter.tint(quad);
+            mixed |= index != tint;
+            if (index >= 0 && index < 4) palette |= 1 << index;
+            if (!GlAdapter.compatible(key, quad) ||
+                    !CUTOUT.computeIfAbsent(GlAdapter.contents(quad), GpuEntities::cutout)) return null;
+        }
+        // The four atlas words are unused for an item with baked UVs. Store up
+        // to four colors there without growing the instance data or draw count.
+        if (mixed) {
+            for (var quad : quads) if (GlAdapter.tint(quad) >= 4) return null;
+            tint = -1;
+        } else {
+            palette = 0;
         }
         Baked baked = new Baked(null);
         baked.slots = 1;
         baked.quads = quads.size();
         ByteBuffer data = MemoryUtil.memAlloc(quads.size() * 4 * FORMAT.getVertexSize()).order(ByteOrder.LITTLE_ENDIAN);
         try {
-            for (BakedQuad quad : quads) {
+            for (var quad : quads) {
                 var normal = quad.direction().getUnitVec3f();
                 for (int i = 0; i < 4; i++) {
                     var pos = quad.position(i);
                     long uv = quad.packedUV(i);
                     data.putFloat(pos.x()).putFloat(pos.y()).putFloat(pos.z());
                     data.putFloat(UVPair.unpackU(uv)).putFloat(UVPair.unpackV(uv));
-                    data.putShort((short) 0).putShort((short) (baked.stride() / 4));
+                    data.putShort((short) (mixed ? -1 - GlAdapter.tint(quad) : 0)).putShort((short) (baked.stride() / 4));
                     data.put(normalByte(normal.x())).put(normalByte(normal.y())).put(normalByte(normal.z())).put((byte) 0);
                 }
             }
@@ -693,7 +688,7 @@ public final class GpuEntities {
         } finally {
             MemoryUtil.memFree(data);
         }
-        ItemShape shape = new ItemShape(List.copyOf(quads), baked, tint);
+        ItemShape shape = new ItemShape(List.copyOf(quads), baked, tint, palette);
         ITEMS.put(key, shape);
         return shape;
     }
@@ -701,15 +696,16 @@ public final class GpuEntities {
     private static boolean takeItem(ItemSubmit item) {
         if (item.outlineColor() != 0 || item.displayContext() == ItemDisplayContext.GUI
                 || item.foilType() == FoilType.SPECIAL) return false;
-        RenderType type = unwrapType(item.renderType());
+        if (item.quads().isEmpty()) return false;
+        RenderType type = unwrapType(GlAdapter.type(item));
         boolean foil = item.foilType() != FoilType.NONE;
         if (type == null || type.isOutline()) return false;
         boolean sheet = ITEM_SHADER.equals(type.pipeline().getVertexShader());
-        if ((sheet ? net.minecraft.client.Minecraft.useShaderTransparency()
-                : type.sortOnUpload() || type.pipeline().getBlendFunction().isPresent())
+        if ((sheet ? GlAdapter.rejectSheet(type)
+                : type.sortOnUpload() || GlAdapter.blended(type))
                 || (foil && (!GpuMobs.glint || ours(RenderTypes.glint().pipeline()) == null))
                 || ours(type.pipeline()) == null) return false;
-        ItemShape shape = itemShape(item.quads());
+        ItemShape shape = itemShape(item);
         if (shape == null) return false;
         Group base = group(type, shape.geometry);
         Group shimmer = foil ? group(RenderTypes.glint(), shape.geometry) : null;
@@ -722,7 +718,16 @@ public final class GpuEntities {
         base.words[offset] = item.lightCoords();
         base.words[offset + 1] = item.overlayCoords();
         base.words[offset + 2] = color;
-        put(base.words, offset + 4, 0, 0, 1, 1);
+        base.words[offset + 3] = shape.palette;
+        if (shape.palette == 0) {
+            put(base.words, offset + 4, 0, 0, 1, 1);
+        } else {
+            for (int i = 0; i < 4; i++) {
+                int layer = (shape.palette & (1 << i)) != 0 && i < item.tintLayers().length ? item.tintLayers()[i] : -1;
+                if ((layer >>> 24) != 255) return false;
+                base.words[offset + 4 + i] = layer;
+            }
+        }
         putPose(item.pose(), base.words, offset + HEAD_WORDS);
         if (shimmer != null) {
             shimmer.ensure(stride);
@@ -733,6 +738,8 @@ public final class GpuEntities {
         base.len += stride;
         activate(base);
         itemCopies++;
+        if (item.displayContext() == ItemDisplayContext.THIRD_PERSON_LEFT_HAND
+                || item.displayContext() == ItemDisplayContext.THIRD_PERSON_RIGHT_HAND) heldCopies++;
         return true;
     }
 
@@ -856,7 +863,6 @@ public final class GpuEntities {
         ITEMS.clear();
         ITEM_COUNTS.clear();
         CUTOUT.clear();
-        irisCheckedAt = 0;
         groupCount = 0;
         UNSUPPORTED.clear();
         BATCHES.clear();
@@ -874,7 +880,7 @@ public final class GpuEntities {
             staging = null;
         }
         frameCopies = passedBack = 0;
-        renderPasses = flushes = peakCopies = peakDraws = foilDraws = playerCopies = atlasCopies = itemCopies = 0;
+        renderPasses = flushes = peakCopies = peakDraws = foilDraws = playerCopies = atlasCopies = itemCopies = heldCopies = armorFoilCopies = 0;
         GpuMobs.instances = GpuMobs.draws = GpuMobs.models = GpuMobs.passedBack = 0;
     }
 
@@ -962,7 +968,7 @@ public final class GpuEntities {
     }
 
     private static int renderPasses, flushes;
-    private static int peakCopies, peakDraws, foilDraws, playerCopies, atlasCopies, itemCopies;
+    private static int peakCopies, peakDraws, foilDraws, playerCopies, atlasCopies, itemCopies, heldCopies, armorFoilCopies;
 
     private static void report(int copies, int draws) {
         // the solid pass can run more than once a frame: keep the biggest of the last few seconds
@@ -986,9 +992,10 @@ public final class GpuEntities {
                     + (peakDraws == 1 ? " draw; " : " draws; ")
                     + BAKED.size() + " models, " + ITEMS.size() + " item shapes. Interval totals: "
                     + playerCopies + " players, " + atlasCopies + " block models, "
-                    + itemCopies + " items, " + foilDraws + " glint draws, "
+                    + itemCopies + " items (" + heldCopies + " held), " + foilDraws + " glint draws ("
+                    + armorFoilCopies + " armor layers), "
                     + renderPasses + " passes for " + flushes + " uploads");
-            renderPasses = flushes = peakCopies = peakDraws = foilDraws = playerCopies = atlasCopies = itemCopies = 0;
+            renderPasses = flushes = peakCopies = peakDraws = foilDraws = playerCopies = atlasCopies = itemCopies = heldCopies = armorFoilCopies = 0;
         }
     }
 

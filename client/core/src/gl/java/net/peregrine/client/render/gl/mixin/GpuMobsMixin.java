@@ -1,4 +1,4 @@
-package net.peregrine.client.v1_21_9.mixin;
+package net.peregrine.client.render.gl.mixin;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.util.List;
@@ -10,8 +10,8 @@ import net.minecraft.client.renderer.SubmitNodeStorage.TranslucentModelSubmit;
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.peregrine.client.core.modules.GpuMobs;
-import net.peregrine.client.v1_21_9.BatchCounts;
-import net.peregrine.client.v1_21_9.GpuEntities;
+import net.peregrine.client.render.gl.BatchCounts;
+import net.peregrine.client.render.gl.GpuEntities;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;

@@ -23,6 +23,9 @@ public final class GpuComparisonTest {
         assert normal.modelMs() == 0.5;
         assert run.summarize(true).fps() == 200;
         assert run.summarize(true).low() == 200;
+        assert run.choose(normal, run.summarize(true)) == GpuComparison.Decision.GPU;
+        assert run.choose(normal, normal) == GpuComparison.Decision.KEEP;
+        assert run.choose(normal, new GpuComparison.Stats(180, 35, 0)) == GpuComparison.Decision.KEEP;
 
         // An interrupted or slower phase contributes only its own measured frames.
         Arrays.fill(frames, 10_000_000);
@@ -43,6 +46,16 @@ public final class GpuComparisonTest {
         assert !run.complete() : "GPU draw during OFF";
         run.reset();
         assert run.phase(0) == null && !run.complete();
+        assert run.choose(normal, normal) == GpuComparison.Decision.KEEP;
+        for (int i = 0; i < GpuComparison.PHASES; i++) {
+            boolean on = GpuComparison.enabled(i);
+            Arrays.fill(frames, on ? 11_000_000 : 8_000_000);
+            run.record(i, frames, 100, 0, on ? 100 : 0);
+        }
+        assert run.choose(run.summarize(false), run.summarize(true)) == GpuComparison.Decision.STANDARD;
+        frames[4] = 0;
+        run.record(3, frames, 100, 0, 0);
+        assert !run.complete();
         System.out.println("Passed pooled GPU timing and phase validation checks");
     }
 }

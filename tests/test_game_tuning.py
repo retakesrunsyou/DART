@@ -63,6 +63,27 @@ class GameTuningTest(unittest.TestCase):
             cfg = dict(max_memory_mb=4608, min_memory_mb=3072, gc="zgc")
             self.assertIn("-XX:SoftMaxHeapSize=3072M", game.jvm_tuning(cfg, 21))
 
+    def test_laptop_collector_requires_memory_and_an_integrated_intel_gpu(self):
+        info = dict(os="linux", ram_total_mb=11653, ram_available_mb=5800, cpu_threads=4,
+                    gpus=[{"vendor": "Intel", "dedicated": False}])
+        self.assertEqual(game.hardware.recommend(info, 21)["gc"], "zgc")
+        for change in (dict(gpus=[]), dict(gpus=[{"vendor": "NVIDIA", "dedicated": True}]),
+                       dict(gpus=[{"vendor": "AMD"}]), dict(ram_available_mb=4200),
+                       dict(ram_available_mb=None), dict(cpu_threads=2), dict(os="win32")):
+            self.assertEqual(game.hardware.recommend(info | change, 21)["gc"], "g1")
+        self.assertEqual(game.hardware.recommend(info, 17)["gc"], "g1")
+        flags = self.flags(4608, threads=4, available=9000, gc="zgc")
+        self.assertIn("-Xms1024M", flags)
+        self.assertNotIn("-XX:+AlwaysPreTouch", flags)
+
+    def test_auto_respects_small_heaps_and_memory_pressure(self):
+        info = dict(ram_total_mb=32000, ram_available_mb=16000, cpu_threads=12)
+        with patch.object(game.hardware, "detect_system", return_value=info):
+            self.assertIn("-XX:+UseG1GC", game.jvm_tuning(dict(max_memory_mb=2048), 21))
+            self.assertIn("-XX:+UseZGC", game.jvm_tuning(dict(max_memory_mb=6144), 21))
+            info["ram_available_mb"] = 3900
+            self.assertIn("-XX:+UseG1GC", game.jvm_tuning(dict(max_memory_mb=6144), 21))
+
     def test_java_override_uses_supported_zgc_flags(self):
         cfg = dict(max_memory_mb=4608, gc="zgc")
         info = {"ram_available_mb": 5000, "cpu_threads": 4}

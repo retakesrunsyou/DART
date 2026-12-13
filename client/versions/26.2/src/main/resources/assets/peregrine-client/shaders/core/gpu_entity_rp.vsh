@@ -21,7 +21,7 @@ layout(location = 2) in ivec2 UV1;         // x: which body part
 layout(location = 3) in vec3 Normal;       // in the body part's own space
 
 // The table, in 16-byte rows of four 32-bit numbers. Per copy, starting at row
-// ModelOffset.x + copy * ModelOffset.y: one row (light, overlay, colour ARGB, unused),
+// base row + copy * UV1.y: one row (light, overlay, colour ARGB, unused),
 // then per body part six rows: 3 rows of its 4x4 matrix, then 3 rows of its normal matrix.
 uniform usamplerBuffer PartData;
 
@@ -43,6 +43,14 @@ layout(location = 3) out vec4 vertexPerFaceColorFront;
 layout(location = 2) out vec4 vertexColor;
 #endif
 
+#ifdef DART_ITEM
+layout(location = 3) out vec4 lightMapColor;
+layout(location = 4) out vec4 overlayColor;
+layout(location = 5) out vec2 texCoord0;
+#ifdef GLINT
+layout(location = 6) out vec2 texCoordGlint;
+#endif
+#else
 #ifndef EMISSIVE
 layout(location = 4) out vec4 lightMapColor;
 #endif
@@ -52,19 +60,26 @@ layout(location = 5) out vec4 overlayColor;
 #endif
 
 layout(location = 6) out vec2 texCoord0;
+#ifdef GLINT
+layout(location = 7) out vec2 texCoordGlint;
+#endif
+#endif
 
 vec4 lc_row(int i) {
     return uintBitsToFloat(texelFetch(PartData, i));
 }
 
 void main() {
-    // every draw starts at copy 0 (firstInstance is always 0), so this is the copy number either way
-    int copy = int(ModelOffset.x + 0.5) + gl_InstanceIndex * int(ModelOffset.y + 0.5);
+#ifdef DART_BASE_INSTANCE
+    int copy = gl_InstanceIndex * UV1.y;
+#else
+    int copy = int(ModelOffset.x + 0.5) + gl_InstanceIndex * UV1.y;
+#endif
     uvec4 head = texelFetch(PartData, copy);
     uint light = head.x;
     uint overlay = head.y;
     uint argb = head.z;
-    int m = copy + 1 + UV1.x * 6;
+    int m = copy + 2 + UV1.x * 6;
 
     vec4 p = vec4(Position, 1.0);
     vec3 pos = vec3(dot(lc_row(m), p), dot(lc_row(m + 1), p), dot(lc_row(m + 2), p));
@@ -98,5 +113,14 @@ void main() {
     overlayColor = texelFetch(Sampler1, uvOverlay, 0);
 #endif
 
-    texCoord0 = UV0;
+    vec4 region = lc_row(copy + 1);
+    vec2 uv = mix(region.xy, region.zw, UV0);
+#ifdef APPLY_TEXTURE_MATRIX
+    texCoord0 = (TextureMat * vec4(uv, 0.0, 1.0)).xy;
+#else
+    texCoord0 = uv;
+#endif
+#ifdef GLINT
+    texCoordGlint = (TextureMat * vec4(uv, 0.0, 1.0)).xy;
+#endif
 }

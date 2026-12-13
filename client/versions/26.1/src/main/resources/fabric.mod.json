@@ -15,7 +15,7 @@
 	"entrypoints": {
 		"client": ["net.peregrine.client.v26_1.PeregrineClientMod"]
 	},
-	"mixins": ["peregrine-client.mixins.json", "peregrine-client-extras.mixins.json"],
+	"mixins": ["dart-physics.mixins.json", "dart-gl.mixins.json", "peregrine-client.mixins.json", "peregrine-client-extras.mixins.json"],
 	"depends": {
 		"fabricloader": ">=0.16.0",
 		"minecraft": "${minecraft}",
