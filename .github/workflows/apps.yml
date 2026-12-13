@@ -23,6 +23,15 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        # Fetch a named ref for this SHA-256 repo, then guard against a moving branch.
+        env:
+          GIT_DEFAULT_HASH: sha256
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+      - name: Verify checkout
+        shell: bash
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -138,6 +147,15 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        # Fetch a named ref for this SHA-256 repo, then guard against a moving branch.
+        env:
+          GIT_DEFAULT_HASH: sha256
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+      - name: Verify checkout
+        shell: bash
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -232,6 +250,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        # Fetch a named ref for this SHA-256 repo, then guard against a moving branch.
+        env:
+          GIT_DEFAULT_HASH: sha256
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+      - name: Verify checkout
+        shell: bash
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - uses: actions/download-artifact@v4
         with:
           path: bundles
