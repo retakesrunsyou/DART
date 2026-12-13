@@ -3,7 +3,10 @@
 The in-game part of DART Client: press **Right Shift** in game for a see-through
 menu where you search and turn features on and off.
 
-**Main menu:** replaces Minecraft's title screen with DART Client's (can be switched off).
+**Title screen** · Choose **Edit** in the bottom row. Drag a piece to move it,
+drag its lower-right corner or scroll over it to resize, then choose **Done**.
+Right-click a piece to reset it. **Reset** centers the whole menu and brings
+back hidden items. You can switch back to Minecraft’s title screen in Modules.
 
 Out of the box only **FPS**, **Coordinates** and **Armor status** are on, at
 half size. Everything else is one click away.

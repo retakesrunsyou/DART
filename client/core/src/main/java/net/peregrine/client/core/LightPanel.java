@@ -8,6 +8,9 @@ final class LightPanel extends MenuPanel {
 
     /** What changed, newest first: {version, title, what it does}. */
     static final String[][] NEWS = {
+        {"6.3.0", "Start screen", "Centered menus and buttons that press down"},
+        {"6.3.0", "Edit layout", "Drag a corner or scroll to resize any piece"},
+        {"6.3.0", "Frame times", "Check 1% lows and stutters alongside FPS"},
         {"6.2.0", "Hand glow", "A glow round both hands and what they hold"},
         {"6.2.0", "Entity culling", "Nothing drawn behind walls, more frames"},
         {"6.2.0", "Livelier particles", "Sparks cool and bounce, trails bend smoothly"},

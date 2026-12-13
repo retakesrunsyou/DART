@@ -44,12 +44,12 @@ public final class PeregrineTitleScreen extends Screen {
 
     @Override
     public boolean mouseDragged(net.minecraft.client.input.MouseButtonEvent e, double dragX, double dragY) {
-        return menu.mouseDragged((int) e.x(), (int) e.y()) || super.mouseDragged(e, dragX, dragY);
+        return e.button() == 0 && menu.mouseDragged((int) e.x(), (int) e.y()) || super.mouseDragged(e, dragX, dragY);
     }
 
     @Override
     public boolean mouseReleased(net.minecraft.client.input.MouseButtonEvent e) {
-        return menu.mouseReleased((int) e.x(), (int) e.y()) || super.mouseReleased(e);
+        return e.button() == 0 && menu.mouseReleased((int) e.x(), (int) e.y()) || super.mouseReleased(e);
     }
 
     @Override

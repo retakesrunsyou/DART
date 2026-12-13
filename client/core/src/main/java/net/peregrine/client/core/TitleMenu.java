@@ -1,22 +1,12 @@
 package net.peregrine.client.core;
 
-/**
- * DART Client's main menu, shown instead of Minecraft's title screen: the logo, your
- * name and head, a column of buttons with icons (the first in the accent color),
- * small Realms / Language / Accessibility buttons at the bottom, and a "Jump back
- * in" card for the last server you played. Version adapters draw the panorama (unless
- * drawsBackground() says a picture replaces it), then call render().
- *
- * On the right, your player (the adapter draws it at playerBox()) and the Locker button. The
- * Locker slides in over the menu: pick your DART Client cape and the main menu's background,
- * and your player glides across to model them.
- */
+/** The in-game title page, its layout editor and the Locker. */
 public final class TitleMenu {
 
-    public static final String CLIENT_VERSION = "6.2.0";
+    public static final String CLIENT_VERSION = "6.3.0";
 
     static final String BRAND = "DART Client";
-    static final int H = 20, GAP = 4, SMALL_H = 15;
+    static final int H = 20, SMALL_H = 15;
     private static final float BRAND_SCALE = 1.45f;
     private static final int BRAND_MARK = 24, BRAND_GAP = 7;
 
@@ -102,7 +92,7 @@ public final class TitleMenu {
     private final Button[] buttons = {
         new Button("Singleplayer", "controller", Platform.Screen.SINGLEPLAYER, true).named("singleplayer"),
         new Button("Multiplayer", "globe", Platform.Screen.MULTIPLAYER, false).named("multiplayer"),
-        new Button("DART Client menu", "grid", Platform.Screen.PEREGRINE_MENU, false).named("menu"),
+        new Button("Modules", "grid", Platform.Screen.PEREGRINE_MENU, false).named("menu"),
         new Button("Settings", "sliders", Platform.Screen.OPTIONS, false).named("settings"),
         new Button("Quit game", "power", Platform.Screen.QUIT, false).named("quit"),
     };
@@ -111,18 +101,21 @@ public final class TitleMenu {
         new Button("Language", "language", Platform.Screen.LANGUAGE, false).named("language"),
         new Button("Accessibility", "person", Platform.Screen.ACCESSIBILITY, false).named("accessibility"),
     };
-    private final int[] card = new int[4];  // the "Jump back in" card: x, y, w, h (w 0 = none)
+    private final TitleLayout layout = new TitleLayout();
+    private final TitleGrid grid = new TitleGrid(layout);
+    private final int[] card = grid.get("recent").box;
     private float cardGlow;
-    private final Button newsButton = new Button("What's new", "layers", null, false).named("news");
-    private int left, homeWidth;
+    private final Button newsButton = new Button("News", "layers", null, false).named("news");
+
     static final String COPYRIGHT = "Copyright Mojang AB. Do not distribute!";
-    private final int[] header = new int[4], clientVersion = new int[4], credits = new int[4], update = new int[4];
+    private final int[] header = grid.get("header").box;
+    private int greetingWidth;
     private int headerWidth = 152, headerHeight = 26, clientVersionWidth = 118, creditsWidth = 174, updateWidth = 210;
 
     // ---- the right-hand panel and the Locker
     private final Button lockerButton = new Button("Locker", "shirt", null, false).named("locker");
     private final Button backButton = new Button("Back", "back", null, false);
-    private final int[] panel = new int[4];      // the player panel on the right: x, y, w, h (w 0 = none)
+    private final int[] panel = grid.get("player").box;
     private boolean lockerOpen;
     private float lockerT;                       // 0 = menu, 1 = Locker, eased
     private int lockerTab;                       // 0 = capes, 1 = skins, 2 = backgrounds
@@ -143,13 +136,15 @@ public final class TitleMenu {
     private int pressX;
 
     // ---- the layout editor
-    private final TitleLayout layout = new TitleLayout();
-    private boolean editing;
-    private String selectedId;
-    private String dragId;
-    private int dragDX, dragDY;
-    private boolean dragMoved;
-    private final Button editChip = new Button("Edit layout", "wrench", null, false);
+    private boolean editing, resizing, dragMoved;
+    private String selectedId, dragId;
+    private int dragDX, dragDY, initialX, initialY, initialW, initialH;
+    private boolean snapX, snapY;
+    private Button armed;
+    private boolean recentArmed;
+    private final Button editChip = new Button("Edit", "wrench", null, false).named("edit");
+    private final Button[] actions = {buttons[0], buttons[1], buttons[2], buttons[3], buttons[4],
+            lockerButton, newsButton, small[0], small[1], small[2], editChip};
     private final Button doneButton = new Button("Done", "check", null, true);
     private final Button resetButton = new Button("Reset", "reset", null, false);
     private final Button hideButton = new Button("Hide", "eye", null, false);
@@ -178,141 +173,36 @@ public final class TitleMenu {
     }
 
     private void layout(Platform p) {
-        int sw = p.screenWidth();
-        int sh = p.screenHeight();
+        layout(p, 0f);
+    }
+
+    private void layout(Platform p, float dt) {
+        int sw = p.screenWidth(), sh = p.screenHeight();
+        if (grid.resized(sw, sh)) {
+            if (dragId != null) layout.save();
+            cancelInput();
+        }
         layout.load(p.configFile(), sw, sh);
         var mm = mainMenu();
-        int pw = Math.min(122, sw / 5), ph = Math.min(178, sh - 71);
-        boolean player = (mm == null || mm.player.value) && ph >= 96 && sw >= 380;
-        boolean playerPanel = player && !layout.hidden("player");
-        left = Math.max(12, sw / 15);
-        homeWidth = Math.min(182, Math.max(106, sw - 2 * left - (playerPanel ? pw + 30 : 0)));
-        boolean recent = pc.lastServerName() != null && p.supportsJoin() && sh >= 180 && !layout.hidden("recent");
-        boolean recentFlows = recent && !layout.moved("recent");
-        boolean shortScreen = sh < 205;
-        int rowHeight = shortScreen ? 15 : 20;
-        int rowGap = shortScreen ? 3 : 5;
-        int headerSpace = layout.hidden("header") ? 3 : headerHeight + (shortScreen ? 5 : 11);
-        int recentHeight = shortScreen ? 28 : 36;
-        int flowing = 0;
-        for (Button b : buttons) {
-            if (flows(b)) flowing++;
+        grid.arrange(sw, sh, headerWidth, headerHeight, clientVersionWidth, creditsWidth,
+                UpdateNotice.available() == null ? 0 : updateWidth, greetingWidth, mm == null || mm.player.value,
+                pc.lastServerName() != null && p.supportsJoin(), pc.animations() && !editing, dt);
+        for (Button b : actions) {
+            int[] r = grid.get(b.id).box;
+            b.place(r[0], r[1], r[2], r[3]);
         }
-        int stackHeight = headerSpace + (recentFlows ? recentHeight + 7 : 0) + flowing * (rowHeight + rowGap);
-        int headerY = Math.max(7, (sh - 34 - stackHeight) / 2);
-        int y = headerY + headerSpace;
-        card[0] = left;
-        card[1] = y;
-        card[2] = recent ? homeWidth : 0;
-        card[3] = recentHeight;
-        if (recentFlows) y += recentHeight + 7;
-        for (Button button : buttons) {
-            button.place(left, y, homeWidth, rowHeight);
-            if (flows(button)) {
-                y += rowHeight + rowGap;
-            }
-        }
-
-        // Reserve room for the remaining shortcuts and the actual width of the footer text.
-        int footerY = Math.max(y + 4, sh - 26);
-        int textWidth = flows("credits") ? creditsWidth : 0;
-        if (flows("client-version")) textWidth = Math.max(textWidth, clientVersionWidth);
-        if (flows("update") && UpdateNotice.available() != null) textWidth = Math.max(textWidth, updateWidth);
-        int end = sw - textWidth - 14;
-        Button[] row = {lockerButton, newsButton, small[0], small[1], small[2]};
-        int remaining = 0;
-        for (Button b : row) if (flows(b)) remaining++;
-        int gap = remaining < 2 ? 5 : clamp((end - left - 18 * remaining) / (remaining - 1), 2, 5);
-        int fx = left;
-        for (Button b : row) {
-            int bw = chipWidth(b.label);
-            if (flows(b)) {
-                remaining--;
-                if (fx + bw + remaining * (18 + gap) > end) bw = 18;
-                b.place(fx, footerY, bw, 18);
-                fx += bw + gap;
-            } else {
-                b.place(fx, footerY, bw, 18);
-            }
-        }
-        if (playerPanel) {
-            panel[0] = sw - left - pw;
-            panel[1] = Math.max(12, (sh - ph) / 2 - 10);
-            panel[2] = pw;
-            panel[3] = ph;
-        } else {
-            panel[2] = 0;
-        }
-        applyLayout(sw, sh);
-        place("header", header, sw, sh, left, headerY, headerWidth, headerHeight);
-        place("client-version", clientVersion, sw, sh, sw - clientVersionWidth - 8, sh - 22, clientVersionWidth, 11);
-        place("credits", credits, sw, sh, sw - creditsWidth - 8, sh - 11, creditsWidth, 10);
-        place("update", update, sw, sh, sw - updateWidth - 8, sh - 33,
-                UpdateNotice.available() == null ? 0 : updateWidth, 11);
-    }
-
-    // ------------------------------------------------------------------ the player's own layout
-
-    /** Whether a button takes its place in the default stack or row (not hidden, not moved). */
-    private boolean flows(Button b) {
-        return flows(b.id);
-    }
-
-    private boolean flows(String id) {
-        return !layout.hidden(id) && !layout.moved(id);
-    }
-
-    private void place(String id, int[] bounds, int sw, int sh, int x, int y, int w, int h) {
-        bounds[2] = layout.hidden(id) ? 0 : clamp(w, 0, sw);
-        bounds[3] = h;
-        if (bounds[2] == 0) {
-            return;
-        }
-        if (layout.moved(id)) {
-            TitleLayout.Entry position = layout.get(id);
-            x = Math.round(position.fx * sw);
-            y = Math.round(position.fy * sh);
-        }
-        bounds[0] = clamp(x, 0, sw - bounds[2]);
-        bounds[1] = clamp(y, 0, sh - h);
-    }
-
-    /** Puts moved buttons where the player left them and takes hidden ones out of play. */
-    private void applyLayout(int sw, int sh) {
-        for (Button b : allButtons()) {
-            if (layout.hidden(b.id)) {
-                b.place(0, 0, 0, 0);
-            } else if (layout.moved(b.id)) {
-                TitleLayout.Entry e = layout.get(b.id);
-                b.place(clamp(Math.round(e.fx * sw), 0, sw - b.w), clamp(Math.round(e.fy * sh), 0, sh - b.h), b.w, b.h);
-            }
-        }
-        if (layout.moved("recent") && card[2] > 0) {
-            TitleLayout.Entry e = layout.get("recent");
-            card[0] = clamp(Math.round(e.fx * sw), 0, sw - card[2]);
-            card[1] = clamp(Math.round(e.fy * sh), 0, sh - card[3]);
-        }
-        place("player", panel, sw, sh, panel[0], panel[1], panel[2], panel[3]);
     }
 
     private static int clamp(int v, int lo, int hi) {
         return Math.max(lo, Math.min(Math.max(lo, hi), v));
     }
 
-    private java.util.List<Button> allButtons() {
-        java.util.List<Button> all = new java.util.ArrayList<Button>();
-        java.util.Collections.addAll(all, buttons);
-        all.add(lockerButton);
-        all.add(newsButton);
-        java.util.Collections.addAll(all, small);
-        return all;
-    }
-
     private static String labelOf(String id) {
         switch (id) {
             case "singleplayer": return "Singleplayer";
             case "multiplayer": return "Multiplayer";
-            case "menu": return "DART Client menu";
+            case "menu": return "Modules";
+            case "edit": return "Edit layout";
             case "settings": return "Settings";
             case "quit": return "Quit game";
             case "realms": return "Realms";
@@ -323,58 +213,34 @@ public final class TitleMenu {
             case "header": return "DART Client header";
             case "player": return "Player preview";
             case "client-version": return "Client version";
+            case "greeting": return "Holiday greeting";
             case "credits": return "Credits";
             case "update": return "Update label";
             default: return "Jump back in";
         }
     }
 
-    /** Everything the player may rearrange, by id, in drawing order. */
-    private java.util.List<String> editableIds() {
-        java.util.List<String> ids = new java.util.ArrayList<String>();
-        for (Button b : allButtons()) {
-            ids.add(b.id);
-        }
-        ids.add("recent");
-        java.util.Collections.addAll(ids, "header", "player", "client-version", "credits", "update");
-        return ids;
-    }
-
-    /** {x, y, w, h} of an editable thing right now (w 0 = not on screen). */
-    private int[] rectOf(String id) {
-        switch (id) {
-            case "recent": return card;
-            case "header": return header;
-            case "player": return panel;
-            case "client-version": return clientVersion;
-            case "credits": return credits;
-            case "update": return update;
-            default: break;
-        }
-        for (Button b : allButtons()) {
-            if (b.id.equals(id)) {
-                return new int[] {b.x, b.y, b.w, b.h};
-            }
-        }
-        return new int[] {0, 0, 0, 0};
-    }
+    private int[] rectOf(String id) { return grid.get(id).box; }
 
     private static final int TRAY_H = 14;
-
-    /** The Edit button's place: the top right corner. */
-    private void placeEditChip(int sw) {
-        int width = sw >= 340 ? 78 : 18;
-        editChip.place(sw - 8 - width, 6, width, 18);
-    }
+    private static final String[] EDIT_HINTS = {"Drag", "to move", "Scroll", "to resize", "Right-click", "to reset"};
 
     private void layoutEditBar(int sw) {
-        doneButton.place(sw - 8 - 50, 6, 50, 18);
-        resetButton.place(doneButton.x - 60, 6, 56, 18);
-        hideButton.place(resetButton.x - 54, 6, 50, 18);
+        int bw = clamp((sw - buttons[0].w) / 2 - 10, 42, 58);
+        doneButton.place(5, 5, bw, 18);
+        resetButton.place(5, 26, bw, 18);
+        hideButton.place(5, 47, bw, 18);
+    }
+
+    private boolean onHandle(String id, int mx, int my) {
+        if (id == null) return false;
+        int[] r = rectOf(id);
+        int dx = mx - r[0] - r[2], dy = my - r[1] - r[3];
+        return r[2] > 0 && dx >= -6 && dx <= 2 && dy >= -6 && dy <= 2;
     }
 
     private String editableAt(int mx, int my) {
-        java.util.List<String> ids = editableIds();
+        java.util.List<String> ids = grid.ids;
         for (int i = ids.size() - 1; i >= 0; i--) {
             String id = ids.get(i);
             int[] r = rectOf(id);
@@ -386,53 +252,64 @@ public final class TitleMenu {
     }
 
     private boolean canHideSelection() {
-        return selectedId != null && !selectedId.equals("credits");
+        return selectedId != null && !selectedId.equals("credits") && !selectedId.equals("edit");
     }
 
     /** Arrangement controls, selection outline, and chips that restore hidden items. */
     private void drawEditLayer(Draw d, Platform p, int mx, int my, float dt, int a) {
         int sw = p.screenWidth();
         trayHits.clear();
-        if (!editing) {
-            if (lockerOpen) return;
-            placeEditChip(sw);
-            drawAction(d, editChip, mx, my, dt, a);
-            if (editChip.w < 24 && editChip.contains(mx, my)) {
-                d.text(editChip.label, editChip.x - 6 - d.width(editChip.label), editChip.y + 5, Theme.MUTED, true);
-            }
-            return;
-        }
+        if (!editing || lockerOpen) return;
         layoutEditBar(sw);
         String hover = dragId == null ? editableAt(mx, my) : null;
-        for (String id : editableIds()) {
-            if (layout.hidden(id)) continue;
+        if (onHandle(selectedId, mx, my)) hover = selectedId;
+        if (snapX) d.rect(sw / 2, 0, 1, p.screenHeight(), 0xACFFFFFF);
+        if (snapY) d.rect(0, p.screenHeight() / 2, sw, 1, 0xACFFFFFF);
+        for (String id : grid.ids) {
             int[] r = rectOf(id);
             if (r[2] <= 0) continue;
-            boolean selected = id.equals(selectedId);
-            d.roundOutline(r[0] - 1, r[1] - 1, r[2] + 2, r[3] + 2, 4,
-                    selected ? a : id.equals(hover) ? 0xA0FFFFFF : 0x54FFFFFF);
+            boolean selected = id.equals(selectedId), over = id.equals(hover);
+            d.outline(r[0] - 1, r[1] - 1, r[2] + 2, r[3] + 2,
+                    selected ? a : over ? 0xCAFFFFFF : 0x48FFFFFF);
+            if (selected || over) {
+                int hx = r[0] + r[2], hy = r[1] + r[3];
+                d.rect(hx - 5, hy - 5, 6, 6, 0xFF151515);
+                d.rect(hx - 4, hy - 4, 4, 4, selected ? a : 0xFFFFFFFF);
+            }
         }
+        p.setCursor(resizing || onHandle(hover, mx, my) ? 3 : 0);
         drawAction(d, resetButton, mx, my, dt, a);
         drawAction(d, doneButton, mx, my, dt, a);
-        if (canHideSelection()) {
-            drawAction(d, hideButton, mx, my, dt, a);
+        if (canHideSelection()) drawAction(d, hideButton, mx, my, dt, a);
+        if (dragId != null) {
+            int[] r = rectOf(dragId);
+            String size = r[2] + " × " + r[3];
+            int w = d.width(size) + 10;
+            int x = clamp(mx - w / 2, 2, sw - w - 2);
+            int y = my < 21 ? my + 9 : my - 19;
+            d.rect(x, y, w, 14, 0xED141416);
+            d.text(size, x + 5, y + 3, Theme.TEXT, true);
         } else {
-            String hint = "Drag to move";
-            int x = resetButton.x - d.width(hint) - 8;
-            if (x >= 8) {
-                d.text(hint, x, resetButton.y + (resetButton.h - d.lineHeight()) / 2 + 1, Theme.MUTED, true);
+            int room = (sw - buttons[0].w) / 2 - 12;
+            if (room >= d.width("Right-click") + 6 && p.screenHeight() >= 175) {
+                int y = 74;
+                for (int i = 0; i < EDIT_HINTS.length; i += 2) {
+                    d.text(EDIT_HINTS[i], 8, y, Theme.TEXT, true);
+                    d.text(EDIT_HINTS[i + 1], 8, y + 10, Theme.MUTED, true);
+                    y += 26;
+                }
             }
         }
         java.util.List<String> hidden = new java.util.ArrayList<String>();
-        for (String id : editableIds()) {
+        for (String id : grid.ids) {
             if (layout.hidden(id)) hidden.add(id);
         }
         if (!hidden.isEmpty()) {
-            int x = sw - 8, y = 43;
+            int x = sw - 5, y = 21;
             for (String id : hidden) {
                 String label = labelOf(id);
                 int w = Math.min(sw - 16, d.width(label) + 22);
-                if (x - w < 8) {
+                if (x - w < resetButton.x + resetButton.w + 5) {
                     x = sw - 8;
                     y += TRAY_H + 4;
                 }
@@ -450,21 +327,10 @@ public final class TitleMenu {
     private boolean editClick(int mx, int my) {
         Platform p = pc.platform();
         layoutEditBar(p.screenWidth());
-        if (doneButton.contains(mx, my)) {
-            stopEditing();
-            return true;
-        }
-        if (resetButton.contains(mx, my)) {
-            selectedId = null;
-            layout.reset();
-            return true;
-        }
-        if (canHideSelection() && hideButton.contains(mx, my)) {
-            layout.get(selectedId).hidden = true;
-            selectedId = null;
-            layout.save();
-            return true;
-        }
+        if (doneButton.contains(mx, my)) armed = doneButton;
+        else if (resetButton.contains(mx, my)) armed = resetButton;
+        else if (canHideSelection() && hideButton.contains(mx, my)) armed = hideButton;
+        if (armed != null) return true;
         for (Object[] t : trayHits) {
             int x = (Integer) t[1], y = (Integer) t[2], w = (Integer) t[3], h = (Integer) t[4];
             if (mx >= x && mx < x + w && my >= y && my < y + h) {
@@ -474,50 +340,64 @@ public final class TitleMenu {
                 return true;
             }
         }
-        selectedId = editableAt(mx, my);
+        if (!onHandle(selectedId, mx, my)) selectedId = editableAt(mx, my);
         if (selectedId != null) {
             int[] r = rectOf(selectedId);
             dragId = selectedId;
-            dragDX = mx - r[0];
-            dragDY = my - r[1];
+            resizing = onHandle(selectedId, mx, my);
+            dragDX = mx;
+            dragDY = my;
+            initialX = r[0];
+            initialY = r[1];
+            initialW = r[2];
+            initialH = r[3];
             dragMoved = false;
         }
-        return true;   // nothing else works while arranging
+        return true;
     }
 
     private void stopEditing() {
         editing = false;
         selectedId = null;
-        dragId = null;
+        cancelInput();
+        pc.platform().setCursor(0);
         layout.save();
     }
 
+    private void cancelInput() {
+        armed = null;
+        recentArmed = pressedPlayer = false;
+        dragId = null;
+        resizing = snapX = snapY = false;
+        preview.release();
+    }
+
     private boolean editDrag(int mx, int my) {
-        if (dragId == null) {
-            return editing;
-        }
+        if (dragId == null) return editing;
         Platform p = pc.platform();
         int sw = p.screenWidth(), sh = p.screenHeight();
-        int[] r = rectOf(dragId);
-        int nx = clamp(mx - dragDX, 0, sw - r[2]), ny = clamp(my - dragDY, 0, sh - r[3]);
-        if (!dragMoved && Math.abs(nx - r[0]) < 2 && Math.abs(ny - r[1]) < 2) {
-            return true;
-        }
+        int dx = mx - dragDX, dy = my - dragDY;
+        if (!dragMoved && Math.abs(dx) < 2 && Math.abs(dy) < 2) return true;
         dragMoved = true;
+        TitleGrid.Slot slot = grid.get(dragId);
         TitleLayout.Entry e = layout.get(dragId);
-        e.fx = nx / (float) sw;
-        e.fy = ny / (float) sh;
+        int x = initialX, y = initialY;
+        if (resizing) {
+            e.anchor(x, y, sw - initialW, sh - initialH);
+            slot.resize(e, initialW + dx, initialH + dy, initialW, initialH);
+            layout(p);
+        } else {
+            x += dx;
+            y += dy;
+        }
+        int roomX = sw - slot.box[2], roomY = sh - slot.box[3];
+        snapX = !resizing && Math.abs(x - roomX / 2) <= 3;
+        snapY = !resizing && Math.abs(y - roomY / 2) <= 3;
+        e.anchor(snapX ? roomX / 2 : x, snapY ? roomY / 2 : y, roomX, roomY);
+        if (snapX) e.fx = 0.5f;
+        if (snapY) e.fy = 0.5f;
         return true;
     }
-
-    /** A footer chip's width: icon, label, padding (about 5.5 GUI px a letter). */
-    private static int chipWidth(String label) {
-        Integer measured = CHIP_W.get(label);
-        return measured != null ? measured : 26 + Math.round(label.length() * 5.6f);
-    }
-
-    /** Footer chips' widths as last drawn (the font decides): the layout uses them from then on. */
-    private static final java.util.Map<String, Integer> CHIP_W = new java.util.HashMap<>();
 
     private static int lockerLeft(int sw) {
         return Math.max(14, Math.round(sw * 0.06f));
@@ -531,6 +411,7 @@ public final class TitleMenu {
 
     /** Call when the main menu screen is created, so it fades in. */
     public void shown() {
+        cancelInput();
         shownAt = System.currentTimeMillis();
         UpdateNotice.atTitle();
     }
@@ -565,6 +446,7 @@ public final class TitleMenu {
 
         drawBackground(base, sw, sh, now);
         int holiday = mm == null ? Holidays.NONE : mm.holidayTheme();
+        greetingWidth = holiday == Holidays.NONE ? 0 : raw.width(Holidays.greeting(holiday)) + 24;
 
         // A vignette: the world darkens towards the edges and the bottom, so the middle glows
         float shade = 1f - ed;
@@ -593,8 +475,12 @@ public final class TitleMenu {
             base = new FadeDraw(base, 1f - ed);
         }
 
-        layout(p);
-        layoutLocker(p, base, sw, sh);
+        if (!p.windowActive() && (armed != null || recentArmed || dragId != null || pressedPlayer)) {
+            if (dragId != null) layout.save();
+            cancelInput();
+        }
+        layout(p, dt);
+        if (lockerOpen || lockerT > 0f) layoutLocker(p, base, sw, sh);
 
         // the menu slides left and fades as the Locker comes in
         if (e < 0.999f) {
@@ -620,53 +506,58 @@ public final class TitleMenu {
 
         if (e < 0.98f) {
             Draw vd = e > 0.01f ? new FadeDraw(base, 1f - e) : base;
-            if (holiday != Holidays.NONE && !editing) {
-                Holidays.greetingChip(vd, holiday, sw / 2, 6);
+            TitleGrid.Slot greeting = grid.get("greeting");
+            if (greeting.box[2] > 0) {
+                vd.pushScale(greeting.box[0], greeting.box[1], greeting.textScale());
+                Holidays.greetingChip(vd, holiday, greetingWidth / 2, 0);
+                vd.popScale();
             }
-            drawLabel(vd, clientVersion, versionLine(), Theme.MUTED);
-            drawLabel(vd, credits, COPYRIGHT, Theme.MUTED);
-            drawLabel(vd, update, updateLine(), a);
+            drawLabel(vd, "client-version", versionLine(), Theme.MUTED);
+            drawLabel(vd, "credits", COPYRIGHT, Theme.MUTED);
+            drawLabel(vd, "update", updateLine(), a);
             drawEditLayer(vd, p, mx, my, dt, a);
         }
         editor.render(editorLayer, p, mm, mx, my, dt, a);
-        UpdateNotice.render(raw, p, mx, my, a);
+        if (!editing) UpdateNotice.render(raw, p, mx, my, a);
     }
 
     private void drawHome(Draw d, Platform p, int mx, int my, float dt, int a) {
         if (header[2] > 0) {
-            drawBrand(d, header[0], header[1], header[2], minecraftVersion(p));
+            d.pushScale(header[0], header[1], grid.get("header").textScale());
+            drawBrand(d, 0, 0, headerWidth, minecraftVersion(p));
+            d.popScale();
         }
-        if (card[2] > 0) drawCard(d, p, mx, my, dt, a);
-        for (Button button : buttons) {
-            if (button.w > 0) drawAction(d, button, mx, my, dt, a);
-        }
-        boolean measured = false;
-        for (Button b : new Button[] {lockerButton, newsButton, small[0], small[1], small[2]}) {
-            int real = d.width(b.label) + 30;
-            if (!Integer.valueOf(real).equals(CHIP_W.get(b.label))) {
-                CHIP_W.put(b.label, real);
-                measured = true;
-            }
-        }
-        if (measured) {
-            layout(p);
-        }
-        if (lockerButton.w > 0) drawAction(d, lockerButton, mx, my, dt, a);
-        if (newsButton.w > 0) drawAction(d, newsButton, mx, my, dt, a);
-        for (Button button : small) if (button.w > 0) drawAction(d, button, mx, my, dt, a);
+        if (card[2] >= 8 && card[3] >= 8) drawCard(d, p, mx, my, dt, a);
+        for (Button b : actions) if (b.w > 0) drawAction(d, b, mx, my, dt, a);
 
         if (panel[2] > 0) {
-            int x = panel[0], y = panel[1], w = panel[2], h = panel[3];
-            MenuStyle.panel(d, x, y, w, h, 0xD5181818);
-            d.rect(x + 12, y + h - 19, w - 24, 1, Theme.HAIRLINE);
-            String name = d.trim(p.playerName(), Math.max(0, w - 16));
-            d.text(name, x + (w - d.width(name)) / 2, y + h - 14, Theme.TEXT, true);
+            float scale = grid.get("player").textScale();
+            int w = grid.get("player").baseW, h = grid.get("player").baseH;
+            d.pushScale(panel[0], panel[1], scale);
+            String name = d.trim(p.playerName(), w - 8);
+            int tw = d.width(name);
+            d.rect((w - tw) / 2 - 4, h - 13, tw + 8, 13, 0xA0000000);
+            d.text(name, (w - tw) / 2, h - 10, Theme.TEXT, true);
+            d.popScale();
+        }
+        if (!editing && !lockerOpen) {
+            for (Button b : actions) {
+                if (!b.contains(mx, my) || (b.w > 30 && b != editChip && b != newsButton)) continue;
+                String label = labelOf(b.id);
+                int tw = d.width(label);
+                int tx = clamp(b.x + (b.w - tw) / 2, 5, p.screenWidth() - tw - 5);
+                int ty = b.y < 18 ? b.y + b.h + 3 : b.y - 16;
+                d.rect(tx - 4, ty, tw + 8, 14, 0xF0101114);
+                d.text(label, tx, ty + 3, Theme.TEXT, true);
+            }
         }
     }
 
-    private static void drawLabel(Draw d, int[] bounds, String text, int color) {
-        if (bounds[2] > 0 && !text.isEmpty()) {
-            d.text(d.trim(text, bounds[2]), bounds[0], bounds[1], color, true);
+    private void drawLabel(Draw d, String id, String text, int color) {
+        TitleGrid.Slot slot = grid.get(id);
+        int[] r = slot.box;
+        if (r[2] > 0 && !text.isEmpty()) {
+            d.textScaled(text, r[0], r[1], color, slot.textScale(), true);
         }
     }
 
@@ -693,17 +584,50 @@ public final class TitleMenu {
         d.text(d.trim(subtitle, tw), tx, textY + brandLineHeight(d) + 2, Theme.MUTED, true);
     }
 
-    /** Keep the label and icon aligned while the face responds to hover and press. */
-    private void drawAction(Draw d, Button button, int mx, int my, float dt, int accent) {
-        boolean hover = button.contains(mx, my);
+    /** Draw the front and its contents at the same depth. The outside hit box stays fixed. */
+    private static int keyFace(Draw d, int x, int y, int w, int h, float hover, boolean down) {
+        int travel = down ? Math.min(2, (h - 5) / 2) : 0;
+        int top = y + travel;
+        int faceH = Math.max(1, h - 4);
+        int fill = Theme.mix(0xFF505156, 0xFF717379, hover);
+        if (down) fill = 0xFF38393D;
+        d.rect(x, top, w, h - travel, 0xFF0A0A0B);
+        if (!down) d.rect(x + 1, y + h - 3, w - 2, 2, 0xFF242529);
+        d.rect(x + 1, top + 1, w - 2, faceH, fill);
+        if (d.hasTextures() && w > 6 && faceH > 2) {
+            d.texture(Draw.GUI + "button-grain.png", x + 2, top + 2, w - 4, faceH - 2,
+                    0f, 0f, Math.min(1f, w / 192f), Math.min(1f, faceH / 48f), 0x19FFFFFF);
+        }
+        int lit = down ? 0x60000000 : 0x54FFFFFF;
+        int dark = down ? 0x38FFFFFF : 0x66000000;
+        d.rect(x + 1, top + 1, w - 2, 1, lit);
+        d.rect(x + 1, top + 2, 1, faceH - 1, lit);
+        d.rect(x + 2, top + faceH, w - 3, 1, dark);
+        d.rect(x + w - 2, top + 2, 1, faceH - 2, dark);
+        if (hover > 0.01f) d.outline(x, top, w, h - travel, Theme.withAlpha(0xFFFFFF, Math.round(255 * hover)));
+        return top + 1 + faceH / 2;
+    }
+
+    private void drawAction(Draw d, Button b, int mx, int my, float dt, int accent) {
+        if (b.w < 8 || b.h < 8) return;
+        boolean hover = (!editing || b.id == null) && b.contains(mx, my) && (armed == null || armed == b);
         float target = hover ? 1f : 0f;
-        button.glow = pc.animations() ? MenuStyle.follow(button.glow, target, 30, dt) : target;
-        float g = button.glow;
-        int x = button.x, y = button.y, w = button.w, h = button.h;
-        boolean pressed = hover && pc.platform().mouseHeld() == 1;
-        MenuStyle.button(d, x, y, w, h, button.primary, g, accent, pressed);
-        int fg = button.primary ? Theme.onColor(accent) : Theme.mix(0xFFDDE0E8, Theme.TEXT, g);
-        MenuStyle.navigation(d, button, fg, true);
+        b.glow = pc.animations() ? MenuStyle.follow(b.glow, target, 32, dt) : target;
+        int cy = keyFace(d, b.x, b.y, b.w, b.h, b.glow, hover && armed == b);
+        int cx = b.x + b.w / 2;
+        int color = Theme.mix(0xFFF5F5F5, Theme.mix(0xFFFFFFFF, accent, 0.2f), b.glow);
+        int tw = d.width(b.label);
+        if (b.w <= 30 || b.w - 6 < tw * 0.65f) {
+            int side = clamp(Math.round((b.h - 3) * 0.60f), 6, Math.max(6, Math.min(b.w, b.h) - 5));
+            MenuIcons.draw(d, b.icon, cx - side / 2, cy - side / 2, side, color);
+        } else {
+            float scale = b.id == null ? 1f : Math.min(2f, grid.get(b.id).textScale());
+            scale = Math.min(scale, Math.min((b.w - 6f) / Math.max(1, tw), (b.h - 5f) / d.lineHeight()));
+            int tx = cx - Math.round(tw * scale / 2f);
+            int ty = cy - Math.round((d.lineHeight() - 1) * scale / 2f);
+            if (scale == 1f) d.text(b.label, tx, ty, color, true);
+            else d.textScaled(b.label, tx, ty, color, scale, true);
+        }
     }
 
     // ------------------------------------------------------------------ the Locker
@@ -941,7 +865,11 @@ public final class TitleMenu {
      *  from the menu's panel to the Locker as that opens. */
     public int[] playerBox() {
         float e = lockerT * lockerT * (3 - 2 * lockerT);
-        int[] from = panel[2] > 0 ? new int[] {panel[0] + 8, panel[1] + 8, panel[2] - 16, panel[3] - 52} : null;
+        float scale = grid.get("player").textScale();
+        int pad = Math.round(4 * scale);
+        int[] from = panel[2] > 0 ? new int[] {panel[0] + pad, panel[1] + pad,
+                panel[2] - 2 * pad, panel[3] - Math.round(24 * scale)} : null;
+        if (e == 0f) return from;
         int[] to = new int[] {lockerPlayer[0] + 6, lockerPlayer[1] + 6, lockerPlayer[2] - 12, lockerPlayer[3] - 12};
         if (from == null) {
             return e > 0.5f ? to : null;
@@ -968,8 +896,10 @@ public final class TitleMenu {
             return editor.mouseDragged(pc, mainMenu(), mx, my);
         }
         if (editing) {
+            layout(pc.platform());
             return editDrag(mx, my);
         }
+        if (armed != null || recentArmed) return true;
         if (pressedPlayer) {
             preview.drag(mx);
             return true;
@@ -981,13 +911,32 @@ public final class TitleMenu {
         if (editor.isOpen()) {
             return editor.mouseReleased(pc);
         }
-        if (editing) {
-            if (dragId != null) {
-                dragId = null;
-                layout.save();
+        if (grid.resized(pc.platform().screenWidth(), pc.platform().screenHeight())) {
+            layout(pc.platform());
+            return true;
+        }
+        if (editing && dragId != null) {
+            editDrag(mx, my);
+            dragId = null;
+            resizing = snapX = snapY = false;
+            layout.save();
+            return true;
+        }
+        if (armed != null) {
+            Button hit = armed;
+            armed = null;
+            if (hit.contains(mx, my)) activate(hit);
+            return true;
+        }
+        if (recentArmed) {
+            recentArmed = false;
+            if (!editing && grid.get("recent").contains(mx, my) && pc.lastServerName() != null) {
+                pc.platform().playUiSound("minecraft:ui.button.click", 0.45f, 1f);
+                pc.platform().joinServer(pc.lastServerAddress(), pc.lastServerName());
             }
             return true;
         }
+        if (editing) return true;
         if (!pressedPlayer) {
             return false;
         }
@@ -999,9 +948,18 @@ public final class TitleMenu {
         return true;
     }
 
-    /** Esc in the Locker goes back to the menu. */
     public boolean mouseScrolled(int mx, int my, double amount) {
-        return editor.isOpen() && editor.mouseScrolled(pc, mainMenu(), mx, my, amount);
+        if (editor.isOpen()) return editor.mouseScrolled(pc, mainMenu(), mx, my, amount);
+        if (!editing || dragId != null || !Double.isFinite(amount) || amount == 0) return false;
+        layout(pc.platform());
+        String id = editableAt(mx, my);
+        if (id == null) return false;
+        selectedId = id;
+        TitleLayout.Entry e = layout.get(id);
+        float factor = (float) Math.pow(1.1, Math.max(-4, Math.min(4, amount)));
+        e.size(e.sx * factor, e.sy * factor);
+        layout(pc.platform());
+        return true;
     }
 
     /** For the self-test: the picture editor. */
@@ -1192,12 +1150,13 @@ public final class TitleMenu {
     }
 
     private void drawCard(Draw d, Platform p, int mx, int my, float dt, int a) {
-        int x = card[0], y = card[1], w = card[2], h = card[3];
-        boolean hover = mx >= x && mx < x + w && my >= y && my < y + h;
-        cardGlow = hover ? Math.min(1f, cardGlow + dt * 9f) : Math.max(0f, cardGlow - dt * 6f);
-        d.shadow(x, y, w, h);
-        d.roundRect(x, y, w, h, 5, Theme.mix(0xB8181818, 0xD8262626, cardGlow));
-        d.roundOutline(x, y, w, h, 5, Theme.mix(Theme.withAlpha(a, 0x70), Theme.withAlpha(a, 0xE0), cardGlow));
+        boolean hover = !editing && grid.get("recent").contains(mx, my);
+        cardGlow = pc.animations() ? MenuStyle.follow(cardGlow, hover ? 1 : 0, 32, dt) : (hover ? 1 : 0);
+        boolean down = hover && recentArmed;
+        keyFace(d, card[0], card[1], card[2], card[3], cardGlow, down);
+        float scale = grid.get("recent").textScale();
+        int x = 0, y = 0, w = Math.round(card[2] / scale), h = Math.round(card[3] / scale);
+        d.pushScale(card[0], card[1] + (down ? 2 : 0) - 1, scale);
         int[] icon = ServerIcons.get(pc.lastServerAddress(), null);
         int is = Math.min(26, h - 8), ix = x + 5, iy = y + (h - is) / 2;
         if (icon != null) {
@@ -1213,9 +1172,9 @@ public final class TitleMenu {
             MenuIcons.draw(d, "globe", ix + 7, iy + 7, Theme.TEXT);
         }
         int tx = ix + is + 7;
-        boolean roomy = h >= 34;
+        boolean roomy = h >= 38 && pc.lastServerAddress() != null && !pc.lastServerAddress().equals(pc.lastServerName());
         int textTop = y + (h - (roomy ? 30 : 21)) / 2;
-        d.text("Jump back in", tx, textTop, Theme.withAlpha(a, 0xE0), false);
+        d.text("Jump back in", tx, textTop, 0xFFE5E5E5, true);
         d.text(d.trim(pc.lastServerName(), x + w - 22 - tx), tx, textTop + 10, Theme.TEXT, true);
         String addr = pc.lastServerAddress();
         if (roomy && addr != null && !addr.equals(pc.lastServerName())) {
@@ -1227,13 +1186,46 @@ public final class TitleMenu {
             int half = r < 4 ? r : 6 - r;
             d.rect(px, py - 3 + r, half + 1, 1, Theme.mix(a, 0xFFFFFFFF, cardGlow * 0.4f));
         }
+        d.popScale();
+    }
+
+    private void activate(Button hit) {
+        Platform p = pc.platform();
+        p.playUiSound("minecraft:ui.button.click", 0.45f, 1f);
+        if (hit == editChip) {
+            editing = true;
+        } else if (hit == doneButton) {
+            stopEditing();
+        } else if (hit == resetButton) {
+            selectedId = null;
+            layout.reset();
+        } else if (hit == hideButton && canHideSelection()) {
+            layout.get(selectedId).hidden = true;
+            selectedId = null;
+            layout.save();
+        } else if (hit == lockerButton) {
+            lockerOpen = true;
+            tabT = 0f;
+        } else if (hit == newsButton) {
+            pc.menu().choose("news");
+            p.openScreen(Platform.Screen.PEREGRINE_MENU);
+        } else if (hit.action != null) {
+            p.openScreen(hit.action);
+        }
     }
 
     public boolean mouseClicked(int mx, int my, int button) {
         SelfTest.count("titleclick@" + mx + "," + my + "/" + button);
-        if (button != 0) {
-            return false;
+        if (button == 1 && editing && dragId == null) {
+            layout(pc.platform());
+            String id = editableAt(mx, my);
+            if (id != null) layout.reset(id);
+            selectedId = null;
+            return true;
         }
+        if (button != 0) return false;
+        armed = null;
+        recentArmed = false;
         if (!editing && UpdateNotice.click(mx, my)) {
             return true;
         }
@@ -1245,12 +1237,9 @@ public final class TitleMenu {
         if (editing) {
             return editClick(mx, my);
         }
-        if (!lockerOpen) {
-            placeEditChip(p.screenWidth());
-            if (editChip.contains(mx, my)) {
-                editing = true;
-                return true;
-            }
+        if (!lockerOpen && editChip.contains(mx, my)) {
+            armed = editChip;
+            return true;
         }
         int[] box = playerBox();
         if (box != null && mx >= box[0] && mx < box[0] + box[2] && my >= box[1] && my < box[1] + box[3]) {
@@ -1329,33 +1318,14 @@ public final class TitleMenu {
             }
             return false;
         }
-        if (lockerButton.contains(mx, my)) {
-            lockerOpen = true;
-            tabT = 0f;
-            return true;
-        }
-        if (newsButton.contains(mx, my)) {
-            pc.menu().choose("news");
-            p.openScreen(Platform.Screen.PEREGRINE_MENU);
-            return true;
-        }
-        for (Button b : buttons) {
+        for (Button b : actions) {
             if (b.contains(mx, my)) {
-                p.openScreen(b.action);
+                armed = b;
                 return true;
             }
         }
-        for (Button b : small) {
-            if (b.contains(mx, my)) {
-                p.openScreen(b.action);
-                return true;
-            }
-        }
-        if (card[2] > 0 && mx >= card[0] && mx < card[0] + card[2] && my >= card[1] && my < card[1] + card[3]) {
-            p.joinServer(pc.lastServerAddress(), pc.lastServerName());
-            return true;
-        }
-        return false;
+        recentArmed = grid.get("recent").contains(mx, my);
+        return recentArmed;
     }
 
     /** For the self-test: centre of the Locker button (or the back button while the Locker is open). */

@@ -7,6 +7,9 @@ from .theme import Theme
 
 # Newest first: (version, title, what it does). Keep in step with the game's What's new page.
 NOTES = [
+    ("6.3.0", "A new start screen", "The menu centers itself when you switch to fullscreen. Buttons press down under your cursor. Drag off a button before letting go to cancel."),
+    ("6.3.0", "Make it fit", "Choose Edit, then drag a corner or scroll to resize any part of the title screen. Right-click to reset a single piece. Reset brings the whole menu back to the middle."),
+    ("6.3.0", "Frame times", "Compare average FPS, 1% lows and stutters in the same scene. You can also try the experimental GPU batching options on supported versions."),
     ("6.2.0", "Hand glow", "Hand aura now lights the exact outline of both hands and whatever they hold, main hand and off hand. Pick Soft, Outline, Energy or Neon, two colors, the glow size, an inner light and the animation speed. Particles round the hand are still there if you want them."),
     ("6.2.0", "Entity culling", "Mobs, dropped items, chests, signs and banners hidden behind walls aren't drawn anymore, for more frames in bases, caves and farms. Players are left alone unless you turn that on."),
     ("6.2.0", "Livelier particles", "Hit sparks start white hot and cool to their color, bounce and skid when they land, embers and hearts sway as they rise, and trails bend smoothly."),

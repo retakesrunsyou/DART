@@ -12,15 +12,34 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Where the player has put the main menu's buttons: each one can be hidden, or moved to a
- * spot of the player's choosing (kept as a fraction of the screen, so it survives a window
- * resize). Saved as title-layout.txt beside the client's config, one line per button:
- * {@code id hidden fx fy}, with fx = -1 for "not moved".
+ * One line per title element. Old four-field entries use fractions of screen size.
+ * New entries also store scale on each axis and the coordinate mode. Travel means
+ * the fraction of available movement, so a centered item stays centered at any size.
  */
 final class TitleLayout {
 
     static final class Entry {
-        boolean hidden;
+        boolean hidden, travel;
+        float sx = 1f, sy = 1f;
+
+        void size(float width, float height) {
+            sx = scale(width);
+            sy = scale(height);
+        }
+
+        private static float scale(float value) {
+            return Float.isFinite(value) ? Math.max(0.60f, Math.min(2.5f, value)) : 1f;
+        }
+
+        boolean changed() {
+            return hidden || moved() || sx != 1f || sy != 1f;
+        }
+
+        void anchor(int x, int y, int roomX, int roomY) {
+            travel = true;
+            fx = roomX > 0 ? Math.max(0f, Math.min(1f, x / (float) roomX)) : 0.5f;
+            fy = roomY > 0 ? Math.max(0f, Math.min(1f, y / (float) roomY)) : 0.5f;
+        }
         float fx = -1f, fy = -1f;
 
         boolean moved() {
@@ -68,7 +87,11 @@ final class TitleLayout {
                 try {
                     float fx = Float.parseFloat(t[2]);
                     float fy = Float.parseFloat(t[3]);
+                    float sx = t.length >= 6 ? Float.parseFloat(t[4]) : 1f;
+                    float sy = t.length >= 6 ? Float.parseFloat(t[5]) : 1f;
                     Entry e = get(t[0]);
+                    e.size(sx, sy);
+                    e.travel = t.length >= 7 && "travel".equals(t[6]);
                     e.hidden = "1".equals(t[1]);
                     e.fx = fx;
                     e.fy = fy;
@@ -113,8 +136,9 @@ final class TitleLayout {
             List<String> lines = new ArrayList<String>();
             for (Map.Entry<String, Entry> en : entries.entrySet()) {
                 Entry e = en.getValue();
-                if (e.hidden || e.moved()) {
-                    lines.add(en.getKey() + " " + (e.hidden ? 1 : 0) + " " + e.fx + " " + e.fy);
+                if (e.changed()) {
+                    lines.add(en.getKey() + " " + (e.hidden ? 1 : 0) + " " + e.fx + " " + e.fy
+                            + " " + e.sx + " " + e.sy + (e.travel ? " travel" : " screen"));
                 }
             }
             if (lines.isEmpty()) {
@@ -138,6 +162,11 @@ final class TitleLayout {
         }
     }
 
+    void reset(String id) {
+        entries.remove(id);
+        save();
+    }
+
     /** Back to the default layout. */
     void reset() {
         entries.clear();
@@ -146,7 +175,7 @@ final class TitleLayout {
 
     boolean customised() {
         for (Entry e : entries.values()) {
-            if (e.hidden || e.moved()) {
+            if (e.changed()) {
                 return true;
             }
         }

@@ -65,7 +65,7 @@ if (project.minecraft_version == '1.21.11') {
 			}
 		}
 	}
-	['core.InstanceLayoutTest', 'core.modules.GpuComparisonTest', 'core.modules.CoordsHudTest',
+	['core.InstanceLayoutTest', 'core.TitleMenuTest', 'core.modules.GpuComparisonTest', 'core.modules.CoordsHudTest',
 	 'core.modules.PerformanceTest', 'v1_21_9.BatchCountsTest'].each { testClass ->
 		def rendererCheck = tasks.register("run${testClass.tokenize('.').last()}", JavaExec) {
 			group = 'verification'
