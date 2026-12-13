@@ -13,6 +13,10 @@ on:
         description: "Only build this Minecraft version (empty = all)"
         required: false
         default: ""
+      stage_release:
+        description: "Attach a complete build to the existing versioned draft instead of test-build"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -37,7 +41,7 @@ jobs:
       - name: Check the version number
         if: github.event_name == 'release'
         run: |
-          tag="${{ github.event.release.tag_name }}"
+          tag="$GITHUB_REF_NAME"
           tag="${tag#v}"
           version="$(sed -n 's/^VERSION = "\(.*\)"/\1/p' peregrine/__init__.py)"
           if [ "$tag" != "$version" ]; then
@@ -57,7 +61,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp ../dart-client-launcher.zip ../peregrine-launcher.zip
-          gh release upload "${{ github.event.release.tag_name }}" ../dart-client-launcher.zip ../peregrine-launcher.zip --clobber
+          gh release upload "$GITHUB_REF_NAME" ../dart-client-launcher.zip ../peregrine-launcher.zip --clobber
 
       # Java 25 builds every version (26.x needs it; 1.21.x targets Java 21 either way).
       - uses: actions/setup-java@v4
@@ -67,25 +71,35 @@ jobs:
           cache: gradle
 
       - name: Build the in-game mod for every Minecraft version
+        env:
+          MINECRAFT: ${{ inputs.minecraft }}
         run: |
           chmod +x client/build.sh client/gradlew
-          client/build.sh ${{ github.event.inputs.minecraft }} || echo "MOD_BUILD_FAILED=1" >> "$GITHUB_ENV"
+          client/build.sh "$MINECRAFT"
+
+      - name: Verify the complete set of game builds
+        if: github.event_name == 'release' || inputs.stage_release
+        run: |
+          python3 client/verify-release.py
 
       - name: Attach the in-game mod
-        if: github.event_name == 'release'
+        if: github.event_name == 'release' || inputs.stage_release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          shopt -s nullglob
-          jars=(client/dist/*.jar)
-          if [ ${#jars[@]} -gt 0 ]; then
-            gh release upload "${{ github.event.release.tag_name }}" "${jars[@]}" --clobber
+          tag="$GITHUB_REF_NAME"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            tag="v$(sed -n 's/^VERSION = "\(.*\)"/\1/p' peregrine/__init__.py)"
+            target=$(gh release view "$tag" --json isDraft,targetCommitish --jq 'select(.isDraft) | .targetCommitish')
+            if [ "$target" != "$GITHUB_SHA" ]; then
+              echo "::error::Staging requires a draft for $tag targeting commit $GITHUB_SHA."
+              exit 1
+            fi
           fi
+          gh release upload "$tag" client/dist/*.jar --clobber
 
-      # Manual builds go to a draft release named "test-build" (only the repo's owners can
-      # see drafts, and the launcher only looks at the latest published release).
       - name: Keep the in-game mod (manual builds)
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && !inputs.stage_release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -94,10 +108,3 @@ jobs:
           [ ${#jars[@]} -gt 0 ] || exit 0
           gh release view test-build >/dev/null 2>&1 || gh release create test-build --draft --title "Test build" --notes "For testing only; not a release."
           gh release upload test-build "${jars[@]}" --clobber
-
-      # Versions that built are already attached; this just makes a failure visible.
-      - name: Report versions that failed to build
-        if: env.MOD_BUILD_FAILED == '1'
-        run: |
-          echo "::error::Some Minecraft versions failed to build. Open the 'Build the in-game mod' step above for the error."
-          exit 1

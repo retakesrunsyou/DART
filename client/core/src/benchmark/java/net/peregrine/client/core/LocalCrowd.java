@@ -5,17 +5,24 @@ import java.util.List;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.phys.Vec3;
 
 /** Temporary rendering fixtures. Server entities, commands and the saved world are untouched. */
 public final class LocalCrowd implements Platform.TestCrowd {
-    private static final List<Identifier> TYPES = List.of("cow", "pig", "sheep", "chicken", "villager", "goat")
-            .stream().map(Identifier::withDefaultNamespace).toList();
+    private static final List<EntityType<?>> TYPES = List.of(
+            type("cow"), type("pig"), type("sheep"), type("chicken"), type("villager"), type("goat"));
+
+    // The registry supplies the Minecraft namespace and the right key type on each version.
+    private static EntityType<?> type(String path) {
+        var registry = BuiltInRegistries.ENTITY_TYPE;
+        return registry.getValue(registry.getDefaultKey().withPath(path));
+    }
+
     private final ClientLevel level = Minecraft.getInstance().level;
     private final Vec3 origin = Minecraft.getInstance().player.position();
     private final List<Mob> created = new ArrayList<>(300);
@@ -23,8 +30,8 @@ public final class LocalCrowd implements Platform.TestCrowd {
     @Override
     public boolean add(int index, double offsetX, double offsetZ) {
         if (Minecraft.getInstance().level != level) return false;
-        var type = BuiltInRegistries.ENTITY_TYPE.getValue(TYPES.get(index % TYPES.size()));
-        if (type == null || !(type.create(level, EntitySpawnReason.COMMAND) instanceof Mob mob)
+        EntityType<?> type = TYPES.get(index % TYPES.size());
+        if (!(type.create(level, EntitySpawnReason.COMMAND) instanceof Mob mob)
                 || level.getEntity(mob.getId()) != null) return false;
         mob.snapTo(origin.x + offsetX, origin.y, origin.z + offsetZ, 0, 0);
         mob.setNoAi(true);
