@@ -637,7 +637,13 @@ def jvm_tuning(cfg: dict, java_major: int) -> list:
     # ZGC: tiny pauses even with lots of RAM. Generational ZGC needs Java 21+.
     if gc == "zgc" and java_major >= 21:
         return common + ["-XX:+UseZGC", "-XX:+ZGenerational"]
-    # G1 tuned for a game: short pauses, room for the young generation.
+    # A fixed 30% nursery and 16 MiB regions leave G1 little room to shorten
+    # pauses on small heaps and CPUs with few workers. The pause target is
+    # a hint. Let HotSpot choose the region size and adjust the young generation.
+    if java_major >= 21 and (mx <= 3072 or (system.get("cpu_threads") or 4) <= 4):
+        return common + [
+            "-XX:+UseG1GC", "-XX:+ParallelRefProcEnabled", "-XX:MaxGCPauseMillis=12",
+        ]
     return common + [
         "-XX:+UseG1GC", "-XX:+ParallelRefProcEnabled", "-XX:+UnlockExperimentalVMOptions",
         "-XX:G1NewSizePercent=30", "-XX:G1MaxNewSizePercent=40", "-XX:G1ReservePercent=20",

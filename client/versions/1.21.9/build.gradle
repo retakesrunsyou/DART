@@ -60,7 +60,8 @@ if (project.minecraft_version == '1.21.11') {
 			runtimeClasspath = output + compileClasspath
 		}
 	}
-	['core.InstanceLayoutTest', 'core.modules.GpuComparisonTest', 'v1_21_9.BatchCountsTest'].each { testClass ->
+	['core.InstanceLayoutTest', 'core.modules.GpuComparisonTest', 'core.modules.CoordsHudTest',
+	 'v1_21_9.BatchCountsTest'].each { testClass ->
 		def rendererCheck = tasks.register("run${testClass.tokenize('.').last()}", JavaExec) {
 			group = 'verification'
 			mainClass = "net.peregrine.client.${testClass}"

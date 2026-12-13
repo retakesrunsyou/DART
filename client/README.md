@@ -32,6 +32,10 @@ all four runs. The game log lists each phase and how many models reached the GPU
 **300 mobs** creates a temporary crowd in singleplayer creative. The test removes
 the crowd afterward and restores your camera angle if you haven’t moved it.
 
+**Benchmark** flies the camera around you for two laps. It warms up for five seconds
+and records the next 50. Keep the window focused. The results include 1% lows,
+0.1% lows, stutters and Java memory pauses.
+
 **Item, XP and TNT collisions** is a separate switch. It skips downward checks
 for settled entities on full blocks. Moving entities and partial blocks use
 the usual collision engine. On multiplayer servers the server still runs its

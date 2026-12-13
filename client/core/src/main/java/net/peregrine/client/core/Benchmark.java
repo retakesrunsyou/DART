@@ -11,7 +11,7 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * The performance test: for a minute the camera flies the same path round where you stand
+ * The performance test flies the same path around the player
  * (two laps, looking out over the world, rising and dipping), while every frame's time is
  * recorded. Then: average FPS, 1% and 0.1% lows, stutters, garbage-collector pauses. Results
  * are kept in peregrine-benchmarks.txt beside the config so runs can be compared (vanilla,
@@ -22,7 +22,10 @@ public final class Benchmark {
 
     public static final Benchmark INSTANCE = new Benchmark();
 
-    static final double WARMUP = 5, LENGTH = 60;
+    // Finish both laps before Minecraft's 60-second inactivity limit kicks in.
+    private static final int WARMUP = 5;
+    public static final int LENGTH = 50;
+    private static final int DEADLINE = 59;
     private static final int MAX = 400_000;
 
     private volatile boolean running;
@@ -71,6 +74,12 @@ public final class Benchmark {
             return;
         }
         double t = elapsed(now);
+        if (t >= DEADLINE) {
+            running = false;
+            result = Arrays.asList("Benchmark", "Test interrupted. Keep the game in focus and try again.");
+            resultAt = System.currentTimeMillis();
+            return;
+        }
         if (t >= WARMUP) {
             if (lastNs != 0 && count < MAX) {
                 frames[count++] = now - lastNs;
@@ -215,19 +224,18 @@ public final class Benchmark {
             resultAt = System.currentTimeMillis();
             return;
         }
-        long[] f = Arrays.copyOf(frames, n);
+        long[] sorted = Arrays.copyOf(frames, n);
         long total = 0;
-        for (long v : f) {
+        for (long v : sorted) {
             total += v;
         }
-        long[] sorted = f.clone();
         Arrays.sort(sorted);
         double avgFps = n / (total / 1e9);
         double low1 = lowFps(sorted, 0.01), low01 = lowFps(sorted, 0.001);
         long median = sorted[n / 2];
         long stutterAt = Math.max(median * 5 / 2, median + 20_000_000L);
         int stutters = 0;
-        for (long v : f) {
+        for (long v : sorted) {
             if (v > stutterAt) {
                 stutters++;
             }
@@ -239,10 +247,9 @@ public final class Benchmark {
         r.add("Benchmark");
         r.add(String.format("%.0f FPS average", avgFps));
         r.add(String.format("%.0f FPS 1%% low   %.0f FPS 0.1%% low", low1, low01));
-        r.add(String.format("%d stutters   worst frame %.0f ms", stutters, worst));
-        r.add(longestPause > 0
-                ? String.format("%d memory clean-up pauses, %d ms in all, longest %d ms", gcCount, gcMs, longestPause)
-                : String.format("%d memory clean-up pauses, %d ms in all", gcCount, gcMs));
+        r.add(String.format("%d %s   worst frame %.0f ms", stutters, stutters == 1 ? "stutter" : "stutters", worst));
+        String pauses = gcCount + (gcCount == 1 ? " GC pause" : " GC pauses");
+        r.add(pauses + "   " + gcMs + " ms total" + (longestPause > 0 ? "   longest " + longestPause + " ms" : ""));
         result = r;
         resultAt = System.currentTimeMillis();
         save(r);
@@ -280,7 +287,7 @@ public final class Benchmark {
         int sw = p.screenWidth();
         if (running) {
             double t = elapsed(System.nanoTime());
-            String what = t < WARMUP ? "Benchmark: getting ready..." : String.format("Benchmark: %d s left", (int) Math.ceil(WARMUP + LENGTH - t));
+            String what = t < WARMUP ? "Benchmark: getting ready..." : "Benchmark: " + Math.max(0, (int) Math.ceil(WARMUP + LENGTH - t)) + " s left";
             int w = Math.max(160, d.width(what) + 20), x = (sw - w) / 2, y = 8;
             d.roundRect(x, y, w, 24, 6, 0xB0101216);
             d.text(what, x + (w - d.width(what)) / 2, y + 5, Theme.TEXT, false);

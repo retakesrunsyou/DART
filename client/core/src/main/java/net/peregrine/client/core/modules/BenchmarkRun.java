@@ -7,10 +7,10 @@ import net.peregrine.client.core.Peregrine;
 import net.peregrine.client.core.Platform;
 import net.peregrine.client.core.settings.ActionSetting;
 
-/** Benchmark: a one-minute flight round where you stand that measures your FPS, lows and stutters. */
+/** A two-lap camera flight measuring FPS, lows and stutters. */
 public final class BenchmarkRun extends Module {
 
-    public final ActionSetting run = add(new ActionSetting("run", "Run 1-minute test",
+    public final ActionSetting run = add(new ActionSetting("run", "Run " + Benchmark.LENGTH + "-second test",
             () -> Benchmark.INSTANCE.running() ? "Stop" : "Start", () -> {
                 Benchmark b = Benchmark.INSTANCE;
                 if (b.running()) {
