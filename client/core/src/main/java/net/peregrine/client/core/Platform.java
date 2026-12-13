@@ -16,6 +16,9 @@ public interface Platform {
     /** True while a world is loaded and the player exists. */
     boolean inWorld();
 
+    /** Background caps should never be interpreted as rendering pressure. */
+    boolean windowActive();
+
     /** Whether a Fabric mod is loaded in this game instance. */
     default boolean isModLoaded(String id) {
         return false;
@@ -424,13 +427,13 @@ public interface Platform {
     /**
      * One of the game's video settings by name, as a number: "clouds" (0 off, 1 fast, 2 fancy),
      * "smooth_lighting" (0/1), "biome_blend" (0-7), "mipmaps" (0-4), "entity_shadows" (0/1),
-     * "max_fps" (10-260, 260 = unlimited), "vsync" (0/1), "simulation" (chunks). -1 if unknown.
+     * "max_fps" (10-260, 260 = unlimited), "vsync" (0/1), "refresh" (monitor Hz, read only), "simulation" (chunks). -1 if unknown.
      */
     default int video(String key) {
         return -1;
     }
 
-    /** Changes one of the video settings above (the Light Engine presets). */
+    /** Changes one of the video settings above (the DART presets). */
     default void setVideo(String key, int value) {
     }
 

@@ -1,9 +1,9 @@
 package net.peregrine.client.core;
 
-import net.peregrine.client.core.modules.LightEngine;
+import net.peregrine.client.core.modules.PerformancePresets;
 import net.peregrine.client.core.modules.Saturation;
 
-/** The Performance page (Light Engine presets, saturation) and the What's new page in the Right Shift menu. */
+/** The Performance page (DART presets, saturation) and the What's new page in the Right Shift menu. */
 final class LightPanel extends MenuPanel {
 
     /** What changed, newest first: {version, title, what it does}. */
@@ -61,7 +61,7 @@ final class LightPanel extends MenuPanel {
         {"2.2.0", "Holiday themes", "Seasonal colors and effects"},
         {"2.2.0", "Music in the pause menu", "Song, cover and controls"},
         {"2.2.0", "New skies", "Realistic stars, sun and moon"},
-        {"2.2.0", "Light Engine", "One-click FPS presets"},
+        {"2.2.0", "DART presets", "One-click FPS presets"},
         {"2.2.0", "Lyrics", "Synced lyrics on screen or in 3D"},
         {"2.2.0", "Dropdown menus", "Pick options from a list"},
         {"2.2.0", "Server icons", "Real icons in the HUD and pause menu"},
@@ -101,9 +101,9 @@ final class LightPanel extends MenuPanel {
     // ---- Performance
 
     private int performance(Draw d, int mx, int my, float dt, long now, int accent, int y) {
-        LightEngine engine = (LightEngine) pc.module("light_engine");
+        PerformancePresets engine = (PerformancePresets) pc.module("light_engine");
         Platform p = pc.platform();
-        d.textScaled("Light Engine", x + 8, y + 4, Theme.TEXT, 1.28f, false);
+        d.textScaled("DART presets", x + 8, y + 4, Theme.TEXT, 1.28f, false);
         String fps = p == null ? "" : p.fps() + " FPS";
         d.text(fps, x + w - 8 - d.width(fps), y + 7, accent, false);
         d.text("One-click FPS presets", x + 8, y + 20, Theme.MUTED, false);
@@ -113,7 +113,7 @@ final class LightPanel extends MenuPanel {
         int bx = x + 3, bw = w - 6;
         float hv = glow("engine", in(mx, my, bx, y, bw, 30), dt);
         MenuStyle.panel(d, bx, y, bw, 30, Theme.mix(MenuStyle.ROW, MenuStyle.ROW_HOVER, hv));
-        d.text(on ? "On: " + LightEngine.PRESETS[engine.preset.index] : "Off: your own settings", bx + 10, y + 6, Theme.TEXT, false);
+        d.text(on ? "On: " + PerformancePresets.PRESETS[engine.preset.index] : "Off: your own settings", bx + 10, y + 6, Theme.TEXT, false);
         d.text(on ? "Turn off to restore your settings" : "Turn on to apply the preset", bx + 10, y + 17,
                 Theme.MUTED, false);
         toggle(d, bx + bw - 34, y + 9, on, accent);
@@ -121,7 +121,7 @@ final class LightPanel extends MenuPanel {
         y += 36;
         // presets, two to a row
         int gap = 4, cw = (bw - gap) / 2;
-        for (int i = 0; i < LightEngine.PRESETS.length; i++) {
+        for (int i = 0; i < PerformancePresets.PRESETS.length; i++) {
             int cx = bx + (i % 2) * (cw + gap), cy = y + (i / 2) * 42;
             boolean picked = on && engine.preset.index == i;
             float g = glow("preset:" + i, in(mx, my, cx, cy, cw, 38), dt);
@@ -129,8 +129,8 @@ final class LightPanel extends MenuPanel {
             if (picked) {
                 d.roundOutline(cx, cy, cw, 38, 3, Theme.withAlpha(accent, 0xC0));
             }
-            d.text(LightEngine.PRESETS[i], cx + 8, cy + 6, picked ? accent : Theme.TEXT, false);
-            d.text(d.trim(LightEngine.ABOUT[i], cw - 14), cx + 8, cy + 19, Theme.MUTED, false);
+            d.text(PerformancePresets.PRESETS[i], cx + 8, cy + 6, picked ? accent : Theme.TEXT, false);
+            d.text(d.trim(PerformancePresets.ABOUT[i], cw - 14), cx + 8, cy + 19, Theme.MUTED, false);
             spot("preset:" + i, cx, cy, cw, 38);
         }
         y += 2 * 42 + 4;
@@ -215,7 +215,7 @@ final class LightPanel extends MenuPanel {
         if (button != 0 || !performance) {
             return false;
         }
-        LightEngine engine = (LightEngine) pc.module("light_engine");
+        PerformancePresets engine = (PerformancePresets) pc.module("light_engine");
         Platform p = pc.platform();
         if (id.equals("modules")) {
             menu.choose("cat:PERFORMANCE");
@@ -223,8 +223,8 @@ final class LightPanel extends MenuPanel {
         }
         if (id.equals("engine") && engine != null) {
             engine.setEnabled(!engine.enabled());
-            say(engine.enabled() ? "Light Engine is on: " + LightEngine.PRESETS[engine.preset.index]
-                    : "Light Engine off, your settings restored");
+            say(engine.enabled() ? "Preset enabled • " + PerformancePresets.PRESETS[engine.preset.index]
+                    : "Preset off • Settings restored");
             pc.markDirty();
             return true;
         }
@@ -237,7 +237,7 @@ final class LightPanel extends MenuPanel {
             if (p != null && p.inWorld()) {
                 engine.apply(p, i);
             }
-            say(LightEngine.PRESETS[i] + " is on");
+            say(PerformancePresets.PRESETS[i] + " is on");
             pc.markDirty();
             return true;
         }

@@ -8,6 +8,19 @@ public final class Compat {
 
     private static final String[] FACING = {"South", "West", "North", "East"};
 
+    // Minecraft dimension keys are immutable. The HUD asks for the same one
+    // repeatedly for layout and drawing, and the benchmark checks it every frame.
+    private record Dimension(Object key, String id) {}
+    private static volatile Dimension lastDimension;
+
+    public static String dimensionId(Object key) {
+        Dimension last = lastDimension;
+        if (last != null && last.key == key) return last.id;
+        String id = keyId(key);
+        lastDimension = new Dimension(key, id);
+        return id;
+    }
+
     private Compat() {
     }
 

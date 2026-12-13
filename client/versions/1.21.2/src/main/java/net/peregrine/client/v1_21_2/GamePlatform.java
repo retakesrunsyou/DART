@@ -51,6 +51,11 @@ final class GamePlatform implements Platform {
     }
 
     @Override
+    public boolean windowActive() {
+        return mc().isWindowActive();
+    }
+
+    @Override
     public int fps() {
         return mc().getFps();
     }
@@ -405,7 +410,7 @@ final class GamePlatform implements Platform {
 
     @Override
     public String dimension() {
-        return mc().level == null ? "" : Compat.keyId(mc().level.dimension());
+        return mc().level == null ? "" : Compat.dimensionId(mc().level.dimension());
     }
 
     @Override

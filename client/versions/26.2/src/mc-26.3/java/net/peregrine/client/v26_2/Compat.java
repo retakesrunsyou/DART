@@ -6,6 +6,11 @@ public final class Compat {
     private Compat() {
     }
 
+    static int refreshRate(com.mojang.blaze3d.platform.Window window) {
+        var mode = window.getActiveVideoMode();
+        return mode == null ? -1 : Math.round(mode.getRefreshRate());
+    }
+
     /** How far through its swing the player's arm is (0 to 1). */
     public static float attackAnim(net.minecraft.world.entity.player.Player player, float partial) {
         return 0.0F;  // 26.3: OldAnimationsMixin takes the swing from submitArmWithItem instead

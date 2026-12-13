@@ -503,20 +503,20 @@ def build_command(profile: dict, info: dict, java: str, account: dict,
         game.append("--fullscreen")
 
     major = int(profile.get("javaVersion", {}).get("majorVersion", 8))
-    tuned = jvm_tuning(cfg, major)
+    have = java_major(java) or major
+    tuned = jvm_tuning(cfg, major, runtime_major=have)
     if major >= 19 and cfg.get("fast_start", True):
         # Class snapshot: the first launch records the classes Java loaded, later
         # launches map them straight in instead of loading them one by one.
         # One file per Java version (a snapshot from another Java can't be used),
         # and Java's notes about it stay out of the game log.
-        have = java_major(java) or major
         coh = have >= 25 and cfg.get("compact_objects", True)
         cds = paths.CACHE / "cds" / f"{profile['id']}-java{have}{'-coh' if coh else ''}.jsa"
         cds.parent.mkdir(parents=True, exist_ok=True)
         tuned += ["-XX:+AutoCreateSharedArchive", f"-XX:SharedArchiveFile={cds}", "-Xlog:cds*=off"]
         if have >= 25:
             tuned.append("-Xlog:aot*=off")
-    if (java_major(java) or major) >= 25 and cfg.get("compact_objects", True):
+    if have >= 25 and cfg.get("compact_objects", True):
         # Java 25's smaller object headers: every object takes less memory, so the game
         # fits more in the CPU's cache and the garbage collector has less to do.
         tuned.append("-XX:+UseCompactObjectHeaders")
@@ -600,14 +600,14 @@ def accent_from_game() -> bool:
     return True
 
 
-def jvm_tuning(cfg: dict, java_major: int) -> list:
+def jvm_tuning(cfg: dict, java_major: int, *, runtime_major: int | None = None) -> list:
     """Memory and garbage-collector settings that cut stutter in Minecraft."""
     from .config import MAX_MEMORY_MB, MIN_MEMORY_MB
     mx = max(MIN_MEMORY_MB, min(MAX_MEMORY_MB, int(cfg["max_memory_mb"])))
     system = hardware.detect_system(include_gpus=False)
     available = system.get("ram_available_mb")
     # Leave physical RAM for the desktop, native allocations, and the graphics driver.
-    preload = cfg.get("smooth_join", True) and (available is None or available >= mx + 2048)
+    preload = cfg.get("smooth_join", True) and available is not None and available >= mx + 2048
     ms = mx if preload else min(int(cfg.get("min_memory_mb") or 1024), mx)
     gc = cfg.get("gc", "auto")
     if gc == "auto":
@@ -636,7 +636,21 @@ def jvm_tuning(cfg: dict, java_major: int) -> list:
         common.append("-XX:+AlwaysPreTouch")
     # ZGC: tiny pauses even with lots of RAM. Generational ZGC needs Java 21+.
     if gc == "zgc" and java_major >= 21:
-        return common + ["-XX:+UseZGC", "-XX:+ZGenerational"]
+        flags = common + ["-XX:+UseZGC"]
+        # A Java 21 game can run on a newer JVM that has removed this switch.
+        if (runtime_major or java_major) < 24:
+            flags.append("-XX:+ZGenerational")
+        # Leave ZGC room to absorb bursts of chunk generation without aiming to
+        # fill the entire heap on a busy laptop. This is a target, not a cap.
+        custom_heap = any(arg.startswith(("-Xmx", "-Xms", "-XX:MaxHeapSize=",
+                                          "-XX:InitialHeapSize=", "-XX:SoftMaxHeapSize="))
+                          for arg in cfg.get("extra_jvm_args", "").split())
+        if (not custom_heap and mx >= 4096 and available is not None and available < mx + 2048
+                and (system.get("cpu_threads") or 0) in range(1, 5)):
+            soft = max(ms, mx // 2)
+            if soft < mx:
+                flags.append(f"-XX:SoftMaxHeapSize={soft}M")
+        return flags
     # A fixed 30% nursery and 16 MiB regions leave G1 little room to shorten
     # pauses on small heaps and CPUs with few workers. The pause target is
     # a hint. Let HotSpot choose the region size and adjust the young generation.

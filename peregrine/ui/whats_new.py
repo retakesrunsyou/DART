@@ -80,7 +80,7 @@ NOTES = [
     ("2.2.0", "DART Client", "New name, logo and main menu."),
     ("2.2.0", "GPU mobs", "Mobs drawn on the graphics card for more FPS (experimental)."),
     ("2.2.0", "Faster with lots of items", "Far items, XP, item frames and displays are skipped."),
-    ("2.2.0", "Light Engine", "One-click FPS presets: Potato, Balanced, Max FPS, Quality."),
+    ("2.2.0", "DART presets", "One-click FPS presets: Potato, Balanced, Max FPS, Quality."),
     ("2.2.0", "Saturation", "Make the world more vivid or greyer."),
     ("2.2.0", "Lyrics", "Synced lyrics on screen or in 3D, with word-by-word fill."),
     ("2.2.0", "Dropdown menus", "Pick options from a list."),

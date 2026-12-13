@@ -10,14 +10,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-/**
- * The performance test flies the same path around the player
- * (two laps, looking out over the world, rising and dipping), while every frame's time is
- * recorded. Then: average FPS, 1% and 0.1% lows, stutters, garbage-collector pauses. Results
- * are kept in peregrine-benchmarks.txt beside the config so runs can be compared (vanilla,
- * Sodium, DART Client's own boosts, different settings). Only the camera moves: you stay put, so
- * it's fine on servers.
- */
+/** Measures either an orbit around a stationary player or a player's own route through the world. */
 public final class Benchmark {
 
     public static final Benchmark INSTANCE = new Benchmark();
@@ -29,8 +22,14 @@ public final class Benchmark {
     private static final int MAX = 400_000;
 
     private volatile boolean running;
+    private Platform platform;
+    private String dimension;
+    private boolean gameplay;
+    private final double[] pose = new double[5];
+    private String countdown;
+    private int remaining;
     private long startNs, lastNs;
-    private final long[] frames = new long[MAX];
+    private long[] frames;
     private int count;
     private long gcCount0, gcTime0;
     private double cx, cy, cz;
@@ -48,12 +47,22 @@ public final class Benchmark {
     }
 
     /** Starts a run (renderDistance in chunks: the path stays well inside it). */
-    public void start(Platform p) {
+    public void start(Platform p, boolean gameplay) {
+        if (running || !p.inWorld() || !p.windowActive()) return;
+        this.platform = p;
+        this.gameplay = gameplay;
+        dimension = p.dimension();
+        remaining = -1;
+        countdown = "Getting ready…";
+        if (frames == null) frames = new long[MAX];
         count = 0;
         lastNs = 0;
         centred = false;
         radius = Math.max(16, Math.min(96, p.renderDistance() * 16 * 0.45f));
-        setup = "Minecraft " + p.minecraftVersion() + ", render distance " + p.renderDistance() + ", " + collector() + ", " + mods(p);
+        setup = (gameplay ? "Gameplay" : "Camera flight") + ", Minecraft " + p.minecraftVersion()
+                + ", render distance " + p.renderDistance() + ", simulation " + p.video("simulation")
+                + ", FPS limit " + p.video("max_fps") + ", VSync " + p.video("vsync")
+                + ", " + collector() + ", " + mods(p);
         listen();
         result = null;
         startNs = System.nanoTime();
@@ -74,14 +83,21 @@ public final class Benchmark {
             return;
         }
         double t = elapsed(now);
-        if (t >= DEADLINE) {
+        if (t >= DEADLINE || !platform.inWorld() || !platform.windowActive()
+                || !platform.showing(Platform.Screen.NONE) || !java.util.Objects.equals(dimension, platform.dimension())) {
             running = false;
-            result = Arrays.asList("Benchmark", "Test interrupted. Keep the game in focus and try again.");
+            result = Arrays.asList("Benchmark", "Test stopped. Stay in the game with menus closed.");
             resultAt = System.currentTimeMillis();
             return;
         }
         if (t >= WARMUP) {
-            if (lastNs != 0 && count < MAX) {
+            if (count == MAX) {
+                running = false;
+                result = Arrays.asList("Benchmark", "Frame limit reached. Try an FPS cap.");
+                resultAt = System.currentTimeMillis();
+                return;
+            }
+            if (lastNs != 0) {
                 frames[count++] = now - lastNs;
             } else if (lastNs == 0) {
                 long[] gc = gc();
@@ -102,7 +118,7 @@ public final class Benchmark {
      * eye position given; null when no test is running.
      */
     public double[] camera(double ex, double ey, double ez) {
-        if (!running) {
+        if (!running || gameplay) {
             return null;
         }
         if (!centred) {
@@ -122,7 +138,12 @@ public final class Benchmark {
         double dx = Math.cos(heading), dz = Math.sin(heading);
         float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
         float pitch = (float) (12 + 10 * Math.sin(t * 0.29));
-        return new double[] {x, y, z, yaw, pitch};
+        pose[0] = x;
+        pose[1] = y;
+        pose[2] = z;
+        pose[3] = yaw;
+        pose[4] = pitch;
+        return pose;
     }
 
     /** {pauses, paused ms} so far: collections that stop the game (not the background ones). */
@@ -234,8 +255,10 @@ public final class Benchmark {
         double low1 = lowFps(sorted, 0.01), low01 = lowFps(sorted, 0.001);
         long median = sorted[n / 2];
         long stutterAt = Math.max(median * 5 / 2, median + 20_000_000L);
-        int stutters = 0;
+        int stutters = 0, overBudget = 0, over50 = 0;
         for (long v : sorted) {
+            if (v > 1_000_000_000L / 60) overBudget++;
+            if (v > 50_000_000L) over50++;
             if (v > stutterAt) {
                 stutters++;
             }
@@ -244,10 +267,11 @@ public final class Benchmark {
         long gcCount = gc[0] - gcCount0, gcMs = gc[1] - gcTime0;
         double worst = sorted[n - 1] / 1e6;
         List<String> r = new ArrayList<String>();
-        r.add("Benchmark");
+        r.add(gameplay ? "Gameplay" : "Camera flight");
         r.add(String.format("%.0f FPS average", avgFps));
         r.add(String.format("%.0f FPS 1%% low   %.0f FPS 0.1%% low", low1, low01));
         r.add(String.format("%d %s   worst frame %.0f ms", stutters, stutters == 1 ? "stutter" : "stutters", worst));
+        r.add(overBudget + " over 16.7 ms   " + over50 + " over 50 ms");
         String pauses = gcCount + (gcCount == 1 ? " GC pause" : " GC pauses");
         r.add(pauses + "   " + gcMs + " ms total" + (longestPause > 0 ? "   longest " + longestPause + " ms" : ""));
         result = r;
@@ -257,7 +281,7 @@ public final class Benchmark {
 
     /** The average FPS of the slowest share of frames. */
     private static double lowFps(long[] sorted, double share) {
-        int k = Math.max(1, (int) Math.round(sorted.length * share));
+        int k = Math.max(1, (int) (sorted.length * share));
         long sum = 0;
         for (int i = sorted.length - k; i < sorted.length; i++) {
             sum += sorted[i];
@@ -267,8 +291,7 @@ public final class Benchmark {
 
     private void save(List<String> r) {
         try {
-            Platform p = Peregrine.get().platform();
-            Path file = p.configFile().resolveSibling("peregrine-benchmarks.txt");
+            Path file = platform.configFile().resolveSibling("peregrine-benchmarks.txt");
             StringBuilder sb = new StringBuilder();
             sb.append(new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm").format(new java.util.Date()))
                     .append("  ").append(setup).append('\n');
@@ -287,7 +310,12 @@ public final class Benchmark {
         int sw = p.screenWidth();
         if (running) {
             double t = elapsed(System.nanoTime());
-            String what = t < WARMUP ? "Benchmark: getting ready..." : "Benchmark: " + Math.max(0, (int) Math.ceil(WARMUP + LENGTH - t)) + " s left";
+            int seconds = Math.max(0, (int) Math.ceil(WARMUP + LENGTH - t));
+            if (t >= WARMUP && seconds != remaining) {
+                remaining = seconds;
+                countdown = (gameplay ? "Gameplay" : "Camera flight") + "  ·  " + seconds + " s left";
+            }
+            String what = countdown;
             int w = Math.max(160, d.width(what) + 20), x = (sw - w) / 2, y = 8;
             d.roundRect(x, y, w, 24, 6, 0xB0101216);
             d.text(what, x + (w - d.width(what)) / 2, y + 5, Theme.TEXT, false);

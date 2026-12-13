@@ -28,15 +28,18 @@ public final class ParticleControl extends Module {
     }
 
     private void apply() {
-        float[] keep = new float[kinds.length];
-        for (int i = 0; i < kinds.length; i++) {
-            keep[i] = enabled() ? KEEP[kinds[i].index] : 1f;
-        }
+        float[] previous = Hooks.particleKeep;
+        float[] keep = previous;
         boolean any = false;
-        for (float k : keep) {
-            any |= k < 1f;
+        for (int i = 0; i < kinds.length; i++) {
+            float value = enabled() ? KEEP[kinds[i].index] : 1f;
+            if (previous[i] != value) {
+                if (keep == previous) keep = previous.clone();
+                keep[i] = value;
+            }
+            any |= value < 1f;
         }
-        Hooks.particleKeep = keep;
+        if (keep != previous) Hooks.particleKeep = keep;
         Hooks.particlesFiltered = any;
     }
 

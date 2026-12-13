@@ -15,8 +15,8 @@ from functools import lru_cache
 from pathlib import Path
 
 
-@lru_cache(maxsize=2)
 def detect_system(include_gpus=True) -> dict:
+    """Sample free memory on each launch. Only the slower GPU inventory is stable."""
     total, available = _memory()
     return {
         "os": sys.platform,
@@ -76,6 +76,7 @@ def _command_int(command):
         return None
 
 
+@lru_cache(maxsize=1)
 def _gpus():
     if sys.platform == "win32":
         return _windows_gpus()

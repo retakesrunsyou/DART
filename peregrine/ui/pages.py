@@ -861,8 +861,8 @@ class SettingsPage(QWidget):
         gc = Segmented([("auto", "Balanced"), ("zgc", "Low pause")], cfg["gc"])
         gc.changed.connect(lambda k: self.save("gc", k))
         perf.row("Memory cleanup", gc,
-                 "Low pause uses ZGC for smoother frames with 6 GB+ of memory. "
-                 "Needs Minecraft 1.20.5 or newer; older versions use Balanced.")
+                 "Low pause uses ZGC on Minecraft 1.20.5 and newer. It can reduce hitches while "
+                 "exploring, but needs more memory. Instance settings take priority.")
         perf.row("Graphics driver boost", self._check(cfg, "driver_boost"),
                  "Runs the graphics driver on its own CPU thread. Often a big FPS gain on AMD and Intel.")
         if not game.WINDOWS:  # Windows picks the GPU in its own graphics settings

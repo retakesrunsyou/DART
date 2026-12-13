@@ -46,7 +46,7 @@ import net.peregrine.client.core.modules.Flag;
 import net.peregrine.client.core.modules.FoodHud;
 import net.peregrine.client.core.modules.MemoryHud;
 import net.peregrine.client.core.modules.PieChart;
-import net.peregrine.client.core.modules.LightEngine;
+import net.peregrine.client.core.modules.PerformancePresets;
 import net.peregrine.client.core.modules.Saturation;
 import net.peregrine.client.core.modules.PacksHud;
 import net.peregrine.client.core.modules.PotionCountHud;
@@ -82,6 +82,8 @@ public final class Peregrine {
     private final Deque<Long> rightClicks = new ArrayDeque<Long>();
     private int accent = 0xFFFFFFFF;
     private final SessionStats stats = new SessionStats();
+    private final PerformancePresets presets = new PerformancePresets();
+    private final StableFps stableFps = new StableFps();
     private final JoinScreen joinScreen = new JoinScreen();
     private boolean dirty;
     private int saveCountdown;
@@ -115,7 +117,7 @@ public final class Peregrine {
         modules.add(new MemoryHud());
         modules.add(new PieChart());
         modules.add(new net.peregrine.client.core.modules.Lyrics());
-        modules.add(new LightEngine());
+        modules.add(presets);
         modules.add(new Saturation());
         modules.add(new FoodHud());
         modules.add(new PotionCountHud());
@@ -160,7 +162,7 @@ public final class Peregrine {
         modules.add(new ChunkHud());
         modules.add(new LightHud());
         // Performance
-        modules.add(new StableFps());
+        modules.add(stableFps);
         modules.add(new SmoothJoin());
         modules.add(new net.peregrine.client.core.modules.ChatTweaks());
         modules.add(new net.peregrine.client.core.modules.Snaplook());
@@ -602,6 +604,8 @@ public final class Peregrine {
             Hooks.schematicGhostAlpha = Math.round(sh.ghostOpacity.value * 2.55f);
         }
         if (platform.inWorld()) {
+            stableFps.recover(platform);
+            presets.recover(platform);
             rememberServer();
             net.peregrine.client.core.fx.SharedFx.tick();
             for (Module m : modules) {
@@ -610,6 +614,9 @@ public final class Peregrine {
                 }
             }
         } else {
+            Benchmark.INSTANCE.stop();
+            joinScreen.disconnect();
+            stableFps.shutdown(platform);
             gpuMobs.disconnect(platform);
             net.peregrine.client.core.modules.PileCollisions.active = false;
         }

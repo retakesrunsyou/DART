@@ -2,6 +2,7 @@ package net.peregrine.client.core.modules;
 
 import java.util.Arrays;
 
+import net.peregrine.client.core.Benchmark;
 import net.peregrine.client.core.Draw;
 import net.peregrine.client.core.Module;
 import net.peregrine.client.core.Peregrine;
@@ -126,6 +127,10 @@ public final class GpuMobs extends Module {
             finishTest(p, "stopped");
             return;
         }
+        if (Benchmark.INSTANCE.running()) {
+            p.showMessage("Finish the benchmark first.");
+            return;
+        }
         if (!p.inWorld() || (spawn && (!p.localWorld() || p.gameMode() != 1)) || !broken.isEmpty()) {
             p.showMessage(broken.isEmpty() ? "Use a singleplayer creative world for the crowd test." : summary());
             return;
@@ -157,6 +162,10 @@ public final class GpuMobs extends Module {
     }
 
     private void testTick(Platform p) {
+        if (!p.windowActive() || !p.showing(Platform.Screen.NONE)) {
+            finishTest(p, "lost focus");
+            return;
+        }
         if (!sameWorld(p) || (spawnTest && p.gameMode() != 1) || !broken.isEmpty()) {
             finishTest(p, "interrupted");
             return;
@@ -281,7 +290,9 @@ public final class GpuMobs extends Module {
                     off.fps(), off.low(), off.modelMs(), gpu.fps(), gpu.low(), gpu.modelMs()));
         } else {
             String message = "GPU test incomplete. See the game log for phase results.";
-            if ("timed out".equals(how)) {
+            if ("lost focus".equals(how)) {
+                message = "GPU test stopped. Stay in the game with menus closed.";
+            } else if ("timed out".equals(how)) {
                 message = "Test stopped before the idle FPS limit. Keep the game in focus and try again.";
             } else if (noDraws && "done".equals(how)) {
                 message = repeatedOnly ? "No GPU batches. Try a crowd or set Batch size to All sizes."

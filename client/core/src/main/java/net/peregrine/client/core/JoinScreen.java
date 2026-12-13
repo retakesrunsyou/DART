@@ -15,6 +15,11 @@ final class JoinScreen {
     private long since;       // when the hold began (0: not holding)
     private long readyAt;     // when the world was ready (the fade starts)
 
+    void disconnect() {
+        wasInWorld = false;
+        since = readyAt = 0;
+    }
+
     void render(Draw d, Platform p, int accent, boolean on) {
         long now = System.currentTimeMillis();
         boolean in = p.inWorld();

@@ -4,7 +4,7 @@ import net.minecraft.client.CloudStatus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 
-/** The game's video settings the Light Engine presets change, by name (the same on every version). */
+/** The game's video settings the DART presets change, by name (the same on every version). */
 final class VideoOptions {
 
     private VideoOptions() {
@@ -23,6 +23,7 @@ final class VideoOptions {
             case "entity_shadows": return o.entityShadows().get() ? 1 : 0;
             case "max_fps": return o.framerateLimit().get();                 // 260 = unlimited
             case "vsync": return o.enableVsync().get() ? 1 : 0;
+            case "refresh": return Compat.refreshRate(Minecraft.getInstance().getWindow());
             case "simulation": return o.simulationDistance().get();
             default: return -1;
         }

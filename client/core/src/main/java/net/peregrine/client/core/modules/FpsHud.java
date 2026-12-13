@@ -8,15 +8,25 @@ public final class FpsHud extends LineHud {
 
     private final net.peregrine.client.core.settings.BoolSetting minimal = add(new net.peregrine.client.core.settings.BoolSetting("plain", "Number only (no drawn count)", false));
 
+    private int lastDrawn, lastShown;
+    private boolean lastBreakdown;
+    private String text;
+
     public FpsHud() {
         super("fps", "FPS", "Frames per second", "FPS", true, 0f, 0f);
     }
 
     @Override
     String value(Platform p) {
-        int shown = p.shownFps();
-        if (shown <= 0) return String.valueOf(p.fps());
-        return breakdown.value && !minimal.value ? shown + "  (" + p.fps() + " drawn)" : String.valueOf(shown);
+        int drawn = p.fps(), shown = p.shownFps();
+        boolean both = shown > 0 && breakdown.value && !minimal.value;
+        if (text == null || drawn != lastDrawn || shown != lastShown || both != lastBreakdown) {
+            lastDrawn = drawn;
+            lastShown = shown;
+            lastBreakdown = both;
+            text = both ? shown + "  (" + drawn + " drawn)" : String.valueOf(shown > 0 ? shown : drawn);
+        }
+        return text;
     }
 
     @Override

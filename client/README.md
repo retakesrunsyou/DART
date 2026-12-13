@@ -32,9 +32,17 @@ all four runs. The game log lists each phase and how many models reached the GPU
 **300 mobs** creates a temporary crowd in singleplayer creative. The test removes
 the crowd afterward and restores your camera angle if you haven’t moved it.
 
-**Benchmark** flies the camera around you for two laps. It warms up for five seconds
-and records the next 50. Keep the window focused. The results include 1% lows,
-0.1% lows, stutters and Java memory pauses.
+Under **Right Shift → Benchmark**, right-click the module and choose a test.
+
+- **Camera flight** circles the player twice. Use it to compare the same view.
+- **Play normally** leaves you in control. Fly, sprint or walk a familiar route.
+  For new terrain comparisons, start from fresh copies of the same world.
+
+Both tests warm up for five seconds and record the next 50. Keep the game
+focused with menus closed. Stable FPS holds its settings during both tests
+and the GPU comparison. The result shows average FPS, 1% and 0.1% lows,
+stutters, frames over 16.7 and 50 ms, and Java pauses. Previous results
+are in the instance’s `config/peregrine-benchmarks.txt`.
 
 **Item, XP and TNT collisions** is a separate switch. It skips downward checks
 for settled entities on full blocks. Moving entities and partial blocks use
@@ -82,9 +90,11 @@ coordinates, so a screenshot or stream can be traced back to where you are.
 Anti base leak draws every block with the same rotation, centres plants, and
 shows bedrock as diamond blocks. Only your screen changes.
 
-**Performance:** Stable FPS (on by default: keeps FPS above your target by
-easing off particles, entity distance, then render distance, and putting them
-back when there's room), fewer particles.
+**Performance:** Stable FPS eases off particles, entity distance and then render
+distance under sustained load. It respects the FPS limit, ignores background
+frames and waits for terrain builds before adjusting render distance.
+DART presets keep your FPS cap and VSync. Turn a preset off to restore
+your previous video options and module choices.
 
 **Utility:** toggle sprint, toggle sneak, zoom (hold C), freelook (hold Left
 Alt to look around in third person), fullbright.

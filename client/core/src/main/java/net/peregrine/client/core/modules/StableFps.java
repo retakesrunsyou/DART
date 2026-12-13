@@ -1,5 +1,6 @@
 package net.peregrine.client.core.modules;
 
+import net.peregrine.client.core.Benchmark;
 import net.peregrine.client.core.Module;
 import net.peregrine.client.core.Platform;
 import net.peregrine.client.core.settings.BoolSetting;
@@ -29,7 +30,10 @@ public final class StableFps extends Module {
     private double origEntity;
     private int origParticles;
     private int setRender = -1; // what we last set, to notice changes made by the player
+    private int setParticles = -1;
+    private double setEntity;
     private int slow, fast, settle;
+    private int refresh, refreshCountdown;
     private boolean checkedLeftovers;
 
     public StableFps() {
@@ -39,8 +43,7 @@ public final class StableFps extends Module {
     }
 
     /** Applies a policy from the Performance page while retaining the player's base video settings. */
-    public void applyPreset(int targetIndex, boolean lowerDistance, int minimumChunks) {
-        if (level > 0) restore(platform(), true);
+    void applyPreset(int targetIndex, boolean lowerDistance, int minimumChunks) {
         target.index = targetIndex;
         distance.value = lowerDistance;
         floor.value = minimumChunks;
@@ -58,7 +61,8 @@ public final class StableFps extends Module {
      * If it's still there at the next start, those are put back first.
      */
     private java.nio.file.Path leftovers(Platform p) {
-        java.nio.file.Path cfg = net.peregrine.client.core.Peregrine.get().configPath();
+        // Video options belong to an instance, even when DART's module config is shared.
+        java.nio.file.Path cfg = p.configFile();
         return cfg == null ? null : cfg.resolveSibling("peregrine-stable-fps.txt");
     }
 
@@ -69,7 +73,8 @@ public final class StableFps extends Module {
         }
         try {
             java.nio.file.Files.createDirectories(f.getParent());
-            java.nio.file.Files.write(f, (origRender + " " + origEntity + " " + origParticles + "\n")
+            java.nio.file.Files.write(f, (origRender + " " + origEntity + " " + origParticles
+                    + " " + setRender + " " + setEntity + " " + setParticles + "\n")
                     .getBytes(java.nio.charset.StandardCharsets.UTF_8));
         } catch (Exception e) {
             // not fatal: the normal restore still runs
@@ -87,43 +92,56 @@ public final class StableFps extends Module {
         }
     }
 
-    private void restoreLeftovers(Platform p) {
+    /** Run before presets, including when the module was disabled in another instance. */
+    public void recover(Platform p) {
+        if (checkedLeftovers) return;
+        checkedLeftovers = true;
         java.nio.file.Path f = leftovers(p);
-        if (f == null || !java.nio.file.Files.isRegularFile(f)) {
-            return;
-        }
+        if (f == null || !java.nio.file.Files.isRegularFile(f)) return;
         try {
-            String[] v = new String(java.nio.file.Files.readAllBytes(f), java.nio.charset.StandardCharsets.UTF_8)
-                    .trim().split(" ");
-            int r = Integer.parseInt(v[0]);
-            if (r > 0) {
-                p.setRenderDistance(r);
-            }
-            p.setEntityDistance(Double.parseDouble(v[1]));
-            p.setParticleLevel(Integer.parseInt(v[2]));
-        } catch (Exception e) {
-            // a damaged file: just drop it
+            String[] v = java.nio.file.Files.readString(f).trim().split(" ");
+            if (v.length != 3 && v.length != 6) return;
+            int render = Integer.parseInt(v[0]);
+            double entity = Double.parseDouble(v[1]);
+            int particles = Integer.parseInt(v[2]);
+            if (!Double.isFinite(entity) || entity < 0.5 || entity > 5 || particles < 0 || particles > 2) return;
+            // An edit in the launcher after a crash takes precedence over our recovery note.
+            boolean legacy = v.length == 3;
+            boolean sameRender = legacy || Integer.parseInt(v[3]) == p.renderDistance();
+            boolean sameEntity = legacy || Double.compare(Double.parseDouble(v[4]), p.entityDistance()) == 0;
+            boolean sameParticles = legacy || Integer.parseInt(v[5]) == p.particleLevel();
+            if (sameRender && render > 0 && render != p.renderDistance()) p.setRenderDistance(render);
+            if (sameEntity) p.setEntityDistance(entity);
+            if (sameParticles) p.setParticleLevel(particles);
+            p.saveOptions();
+            forget(p);
+        } catch (NumberFormatException e) {
+            forget(p);
+        } catch (java.io.IOException e) {
+            // Keep the note if reading failed.
         }
-        forget(p);
     }
 
     @Override
     public void tick(Platform p) {
-        if (!checkedLeftovers) {
-            checkedLeftovers = true;
-            if (level == 0) {
-                restoreLeftovers(p);
-            }
-        }
-        if (!p.showing(Platform.Screen.NONE)) {
-            slow = fast = 0;  // menus and loading screens don't count
+        recover(p);
+        if (!p.windowActive() || !p.showing(Platform.Screen.NONE)
+                || Benchmark.INSTANCE.running() || GpuMobs.timing) {
+            slow = fast = refreshCountdown = 0;
             return;
         }
-        if (level > 0 && setRender >= 0 && p.renderDistance() != setRender) {
-            // The player changed render distance themselves: that's the new normal.
-            origRender = p.renderDistance();
-            level = 0;
-            restore(p, false);
+        if (level > 0 && playerChangedOptions(p)) {
+            reset(p);
+            settle = SETTLE_TICKS;
+            return;
+        }
+        if (level > 2 && (!distance.value || level > maxLevel()
+                || setRender < Math.min(origRender, Math.round(floor.value)))) {
+            level = Math.min(level, maxLevel());
+            apply(p);
+            slow = fast = 0;
+            settle = SETTLE_TICKS;
+            return;
         }
         if (settle > 0) {
             settle--;
@@ -133,24 +151,43 @@ public final class StableFps extends Module {
         if (fps <= 0) {
             return;
         }
-        int want = TARGETS[target.index];
+        // A fixed frame limit can make both the target and the recovery threshold unreachable.
+        int limit = p.video("max_fps");
+        if (limit >= 260) limit = 0;
+        if (p.video("vsync") == 1) {
+            // Query the current monitor infrequently, and again after changing windows.
+            if (refreshCountdown-- <= 0) {
+                refresh = p.video("refresh");
+                refreshCountdown = 99;
+            }
+            if (refresh > 0 && (limit <= 0 || refresh < limit)) limit = refresh;
+        } else {
+            refreshCountdown = 0;
+        }
+        boolean capped = limit > 0;
+        int want = capped ? Math.min(limit, TARGETS[target.index]) : TARGETS[target.index];
+        double recoverAt = capped ? Math.min(limit * 0.95, want * 1.3) : want * 1.3;
         slow = fps < want * 0.85 ? slow + 1 : 0;
-        fast = level > 0 && fps > want * 1.3 ? fast + 1 : 0;
+        fast = level > 0 && fps >= recoverAt ? fast + 1 : 0;
         if (slow >= SLOW_TICKS) {
             slow = 0;
             if (level == 0) {
                 origRender = p.renderDistance();
                 origEntity = p.entityDistance();
                 origParticles = p.particleLevel();
-                remember(p);
             }
-            if (level < maxLevel()) {
+            // A distance change rebuilds the view. Do not restart a build already in flight.
+            if (level < maxLevel() && (level < 2 || p.terrainReady())) {
                 level++;
                 apply(p);
                 settle = SETTLE_TICKS;
             }
         } else if (fast >= FAST_TICKS) {
             fast = 0;
+            if (level > 2 && !p.terrainReady()) {
+                fast = FAST_TICKS - 20;
+                return;
+            }
             level--;
             apply(p);
             settle = SETTLE_TICKS;
@@ -167,7 +204,7 @@ public final class StableFps extends Module {
 
     private void apply(Platform p) {
         if (level <= 0) {
-            restore(p, true);
+            reset(p);
             return;
         }
         p.setParticleLevel(Math.max(origParticles, 2));
@@ -180,43 +217,44 @@ public final class StableFps extends Module {
             if (p.renderDistance() != r) {
                 p.setRenderDistance(r);
             }
-            setRender = r;
+            setRender = p.renderDistance();
         }
+        setParticles = p.particleLevel();
+        setEntity = p.entityDistance();
+        remember(p);
     }
 
-    private void restore(Platform p, boolean render) {
-        restore(p, render, true);
+    private boolean playerChangedOptions(Platform p) {
+        return (setRender >= 0 && p.renderDistance() != setRender)
+                || p.particleLevel() != setParticles || Double.compare(p.entityDistance(), setEntity) != 0;
     }
 
-    private void restore(Platform p, boolean render, boolean forgetFile) {
-        p.setParticleLevel(origParticles);
-        p.setEntityDistance(origEntity);
-        if (render && origRender > 0 && p.renderDistance() != origRender) {
+    /** Release only the options we still own. A manual edit always wins. */
+    void reset(Platform p) {
+        slow = fast = settle = 0;
+        if (setParticles < 0) return;
+        if (p.particleLevel() == setParticles) p.setParticleLevel(origParticles);
+        if (Double.compare(p.entityDistance(), setEntity) == 0) p.setEntityDistance(origEntity);
+        if (origRender > 0 && p.renderDistance() == setRender && setRender != origRender) {
             p.setRenderDistance(origRender);
         }
         level = 0;
-        setRender = -1;
+        setRender = setParticles = -1;
         origRender = -1;
-        if (forgetFile) {
-            forget(p);
-        }
+        forget(p);
     }
 
     @Override
     protected void onDisable() {
-        if (level > 0) {
-            level = 0;
-            restore(platform(), true);
-        }
+        shutdown(platform());
     }
 
     @Override
     public void shutdown(Platform p) {
-        if (level > 0) {
-            level = 0;
-            // Put them back, and keep the note: if Minecraft saved its options while they
-            // were lowered, the next start puts the originals back from it.
-            restore(p, true, false);
+        slow = fast = settle = 0;
+        if (setParticles >= 0) {
+            reset(p);
+            p.saveOptions();
         }
     }
 }

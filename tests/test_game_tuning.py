@@ -33,6 +33,46 @@ class GameTuningTest(unittest.TestCase):
         self.assertIn("-Xms1024M", flags)
         self.assertNotIn("-XX:+AlwaysPreTouch", flags)
 
+    def test_each_launch_uses_current_memory_pressure(self):
+        settings = dict(max_memory_mb=4096, min_memory_mb=1024, gc="g1", smooth_join=True)
+        with patch.object(game.hardware, "_memory", side_effect=[(12000, 8500), (12000, 3100), (12000, None)]):
+            first, busy, unknown = [game.jvm_tuning(settings, 21) for _ in range(3)]
+        self.assertIn("-XX:+AlwaysPreTouch", first)
+        self.assertIn("-Xms4096M", first)
+        for flags in (busy, unknown):
+            self.assertIn("-Xms1024M", flags)
+            self.assertIn("-Xmx4096M", flags)
+            self.assertNotIn("-XX:+AlwaysPreTouch", flags)
+
+    def test_low_pause_soft_target_keeps_the_requested_maximum(self):
+        flags = self.flags(4608, threads=4, available=5000, gc="zgc")
+        self.assertIn("-Xmx4608M", flags)
+        self.assertIn("-XX:SoftMaxHeapSize=2304M", flags)
+        for flags in (self.flags(4608, threads=4, available=8000, gc="zgc"),
+                      self.flags(4608, threads=8, available=5000, gc="zgc"),
+                      self.flags(3072, threads=4, available=3500, gc="zgc"),
+                      self.flags(4608, threads=4, available=5000, gc="g1")):
+            self.assertFalse(any(f.startswith("-XX:SoftMaxHeapSize=") for f in flags))
+
+    def test_no_soft_target_conflict_with_custom_heap(self):
+        info = {"ram_available_mb": 5000, "cpu_threads": 4}
+        with patch.object(game.hardware, "detect_system", return_value=info):
+            for custom in ("-Xmx2G", "-XX:MaxHeapSize=2G", "-XX:SoftMaxHeapSize=2048M"):
+                cfg = dict(max_memory_mb=4608, gc="zgc", extra_jvm_args=custom)
+                self.assertFalse(any(f.startswith("-XX:SoftMaxHeapSize=") for f in game.jvm_tuning(cfg, 21)))
+            cfg = dict(max_memory_mb=4608, min_memory_mb=3072, gc="zgc")
+            self.assertIn("-XX:SoftMaxHeapSize=3072M", game.jvm_tuning(cfg, 21))
+
+    def test_java_override_uses_supported_zgc_flags(self):
+        cfg = dict(max_memory_mb=4608, gc="zgc")
+        info = {"ram_available_mb": 5000, "cpu_threads": 4}
+        with patch.object(game.hardware, "detect_system", return_value=info):
+            for runtime in (21, 24, 25):
+                flags = game.jvm_tuning(cfg, 21, runtime_major=runtime)
+                self.assertIn("-XX:+UseZGC", flags)
+                self.assertEqual("-XX:+ZGenerational" in flags, runtime == 21)
+                self.assertIn("-XX:SoftMaxHeapSize=2304M", flags)
+
     def test_other_profiles_keep_their_collector(self):
         zgc = self.flags(3072, gc="zgc")
         self.assertIn("-XX:+UseZGC", zgc)

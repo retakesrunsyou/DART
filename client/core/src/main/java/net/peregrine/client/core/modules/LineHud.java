@@ -19,6 +19,8 @@ abstract class LineHud extends HudModule {
             .withText(v -> v <= 0f ? "Every frame" : String.format("%.0f ms", v)));
     private String cached;
     private long cachedAt;
+    private int renderedStyle = -1, renderedCase;
+    private String renderedValue, renderedHead, renderedPrefix, renderedTail, renderedLine;
 
     LineHud(String id, String name, String description, String label, float fx, float fy) {
         this(id, name, description, label, false, fx, fy);
@@ -39,13 +41,17 @@ abstract class LineHud extends HudModule {
         }
     }
 
-    private String tail() {
-        return style.index == 3 ? "]" : "";
-    }
-
     private String line(String v) {
-        String h = head();
-        return cased((h.isEmpty() ? "" : h + " ") + v + tail());
+        if (renderedStyle != style.index || renderedCase != textCase.index || !v.equals(renderedValue)) {
+            renderedStyle = style.index;
+            renderedCase = textCase.index;
+            renderedValue = v;
+            renderedHead = cased(head());
+            renderedPrefix = renderedHead.isEmpty() ? "" : renderedHead + " ";
+            renderedTail = cased(style.index == 3 ? v + "]" : v);
+            renderedLine = renderedPrefix + renderedTail;
+        }
+        return renderedLine;
     }
 
     private String cased(String t) {
@@ -127,15 +133,14 @@ abstract class LineHud extends HudModule {
         if (v == null) {
             return;
         }
-        panel(d, x, y, width(d, p), height(d, p));
+        panel(d, x, y, d.width(line(v)) + 8, height(d, p));
         int c = labelColor(p);
-        String h = head();
         int tx = x + 4;
         int vc = valueColor(p);
-        if (!h.isEmpty()) {
-            d.text(cased(h), tx, y + 4, c == 0 ? net.peregrine.client.core.Peregrine.get().accent() : c, true);
-            tx += d.width(cased(h + " "));
+        if (!renderedHead.isEmpty()) {
+            d.text(renderedHead, tx, y + 4, c == 0 ? net.peregrine.client.core.Peregrine.get().accent() : c, true);
+            tx += d.width(renderedPrefix);
         }
-        d.text(cased(v + tail()), tx, y + 4, vc, true);
+        d.text(renderedTail, tx, y + 4, vc, true);
     }
 }
