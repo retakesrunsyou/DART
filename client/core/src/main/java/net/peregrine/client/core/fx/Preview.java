@@ -56,6 +56,13 @@ public final class Preview {
         }
     }
 
+    /** Project the foot and crest of a raised ring onto the preview floor. */
+    public static void raisedRing(Draw d, float cx, float cy, float radius, float height, int color, float alpha) {
+        ring(d, Fx.RING, cx, cy, radius, 0.3f, Fx.rgba(color, alpha * 0.35f));
+        ring(d, Fx.RING, cx, cy - radius * height, radius * 0.96f, 0.3f,
+                Fx.rgba(Fx.mix(color, 0xFFFFFF, 0.34f), alpha));
+    }
+
     /** A picture centred on (cx, cy), size in pixels, turned by rot radians. */
     public static void sprite(Draw d, String tex, float cx, float cy, float w, float h, float rot, int argb) {
         if ((argb >>> 24) == 0 || w < 0.5f) {

@@ -104,7 +104,8 @@ public final class KillEffects extends FxModule {
                     float a = t < 0.15f ? 1 : (1 - t) / 0.85f;
                     float flicker = (int) (age * 30) % 3 == 0 ? 0.5f : 1f;
                     bolt(i, x[i], y[i], z[i], Fx.rgba(Fx.mix(c, 0xFFFFFF, 0.5f), a * flicker));
-                    Fx.flat(Fx.SHOCK, x[i], y[i] + 0.03, z[i], 0.85f + t * 1.4f, 0, Fx.rgba(c, a * 0.72f));
+                    Fx.groundRing(x[i], y[i] + 0.03, z[i], 0.85f + t * 1.4f, 0.14f + 0.16f * t,
+                            0.11f * a + 0.028f, c, a * 0.72f);
                     break;
                 }
                 case 3: {   // firework: the burst is all particles; a flash here
@@ -124,7 +125,8 @@ public final class KillEffects extends FxModule {
                     }
                     float ease = 1 - (1 - t) * (1 - t);
                     float a = (1 - t);
-                    Fx.flat(Fx.SHOCK, x[i], y[i] + 0.03, z[i], 0.4f + ease * 2.9f, 0, Fx.rgba(c, a * a * 0.92f));
+                    Fx.groundRing(x[i], y[i] + 0.03, z[i], 0.4f + ease * 2.9f, 0.12f + 0.30f * ease,
+                            0.27f * a + 0.04f, c, a * a * 0.92f);
                     break;
                 }
             }
@@ -199,7 +201,8 @@ public final class KillEffects extends FxModule {
                         lx = nx;
                         ly = ny;
                     }
-                    Preview.ring(d, Fx.SHOCK, cx, gy, Math.min(w * 0.46f, (0.85f + q * 1.4f) * u), 0.3f, Fx.rgba(c, a * 0.72f));
+                    float radius = 0.85f + q * 1.4f;
+                    Preview.raisedRing(d, cx, gy, Math.min(w * 0.46f, radius * u), (0.11f * a + 0.028f) / radius, c, a * 0.72f);
                 }
                 break;
             }
@@ -223,7 +226,8 @@ public final class KillEffects extends FxModule {
                 float q = e / 0.68f;
                 if (q < 1) {
                     float a = 1 - q, ease = 1 - a * a;
-                    Preview.ring(d, Fx.SHOCK, cx, gy, Math.min(w * 0.46f, (0.4f + ease * 2.9f) * u), 0.3f, Fx.rgba(c, a * a * 0.92f));
+                    float radius = 0.4f + ease * 2.9f;
+                    Preview.raisedRing(d, cx, gy, Math.min(w * 0.46f, radius * u), (0.27f * a + 0.04f) / radius, c, a * a * 0.92f);
                     for (int i = 0; i < 8; i++) {
                         double angle = Math.PI * i / 4;
                         float r = ease * 1.45f * u;

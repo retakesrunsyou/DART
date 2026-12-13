@@ -78,30 +78,34 @@ public final class JumpCircles extends FxModule {
             float turn = (float) (f.time * 0.8 + i);
             switch (style.index) {
                 case 1:
-                    Fx.flat(Fx.RING, x[i], y[i], z[i], r, turn, Fx.rgba(c, a));
-                    Fx.flat(Fx.RING, x[i], y[i] + 0.005, z[i], r * 0.6f, -turn, Fx.rgba(c, a * 0.8f));
+                    ring(i, r, 0.09f, 0.042f, c, a);
+                    ring(i, r * 0.64f, 0.07f, 0.026f, c, a * 0.7f);
                     break;
                 case 2:
                     Fx.flat(Fx.RUNE, x[i], y[i], z[i], r, turn * 0.6f, Fx.rgba(c, a));
                     Fx.flat(Fx.GLOW, x[i], y[i] - 0.005, z[i], r * 0.9f, 0, Fx.rgba(c, a * 0.35f));
                     break;
                 case 3:
-                    Fx.flat(Fx.SHOCK, x[i], y[i], z[i], r * 1.3f, turn, Fx.rgba(c, a));
-                    Fx.band(Fx.BEAM, x[i], y[i], y[i] + 0.25 * (1 - t), z[i], r * 1.08f, 20, 0, Fx.rgba(c, a * 0.42f), Fx.rgba(c, 0));
+                    ring(i, r * 1.23f, 0.14f + 0.09f * t, 0.19f * (1 - t) + 0.025f, c, a);
                     break;
                 case 4: {
                     // the ring turns as it opens; the mark in the middle stays square to it, fading first
                     float ring = -(float) (t * 1.2 + i);
-                    Fx.flat(Fx.LOGO_RING, x[i], y[i], z[i], r, ring, Fx.rgba(c, a));
+                    ring(i, r, 0.085f, 0.042f, c, a * 0.8f);
+                    Fx.flat(Fx.LOGO_RING, x[i], y[i] + 0.005, z[i], r * 0.91f, ring, Fx.rgba(c, a * 0.64f));
                     float la = a * Math.max(0, 1 - t * 1.4f);
                     Fx.flat(Fx.LOGO, x[i], y[i] + 0.004, z[i], r * 0.7f, (float) Math.PI, Fx.rgba(Fx.mix(c, 0xFFFFFF, 0.55f), la));
                     break;
                 }
                 default:
-                    Fx.flat(Fx.RING, x[i], y[i], z[i], r, turn, Fx.rgba(c, a));
+                    ring(i, r, 0.09f, 0.042f, c, a);
                     break;
             }
         }
+    }
+
+    private void ring(int i, float radius, float width, float height, int color, float alpha) {
+        Fx.groundRing(x[i], y[i], z[i], radius, radius * width, radius * height, color, alpha);
     }
 
     @Override
@@ -127,12 +131,18 @@ public final class JumpCircles extends FxModule {
             }
             float r = rmax * (0.25f + 0.75f * ease(since));
             float a = since < 0.08f ? since / 0.08f : Math.min(1, (1 - since) * (1 - since) / 0.846f);
-            String ring = style.index == 4 ? Fx.LOGO_RING : style.index == 2 ? Fx.RUNE : style.index == 3 ? Fx.SHOCK : Fx.RING;
-            Preview.ring(d, ring, cx, gy, r, 0.3f, Fx.rgba(c, a));
+            if (style.index == 2) {
+                Preview.ring(d, Fx.RUNE, cx, gy, r, 0.3f, Fx.rgba(c, a));
+            } else if (style.index == 3) {
+                Preview.raisedRing(d, cx, gy, r * 1.23f, 0.19f * (1 - since) + 0.025f, c, a);
+            } else {
+                Preview.raisedRing(d, cx, gy, r, 0.042f, c, a);
+            }
             if (style.index == 1) {
-                Preview.ring(d, Fx.RING, cx, gy, r * 0.6f, 0.3f, Fx.rgba(c, a * 0.8f));
+                Preview.raisedRing(d, cx, gy, r * 0.64f, 0.026f, c, a * 0.7f);
             }
             if (style.index == 4) {
+                Preview.ring(d, Fx.LOGO_RING, cx, gy, r * 0.91f, 0.3f, Fx.rgba(c, a * 0.64f));
                 float la = a * Math.max(0, 1 - since * 1.4f);
                 Preview.ring(d, Fx.LOGO, cx, gy, r * 0.7f, 0.3f, Fx.rgba(Fx.mix(c, 0xFFFFFF, 0.55f), la));
             }

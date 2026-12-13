@@ -368,6 +368,72 @@ public final class Fx {
         o.vertex(x - c + s, y, z - s - c, 0, -1, 0, 0, 0, argb);
     }
 
+    private static final float[] RING_NEAR = circle(48), RING_MID = circle(32), RING_FAR = circle(16);
+
+    private static float[] circle(int segments) {
+        float[] points = new float[segments * 2];
+        for (int i = 0; i < segments; i++) {
+            double angle = Math.PI * 2 * i / segments;
+            points[2 * i] = (float) Math.cos(angle);
+            points[2 * i + 1] = (float) Math.sin(angle);
+        }
+        return points;
+    }
+
+    /** A swept ridge with inward and outward slopes, sitting just above the ground. */
+    public static void groundRing(double wx, double wy, double wz, float radius, float width, float height, int color, float alpha) {
+        Frame f = FRAME;
+        float x = f.rx(wx), y = f.ry(wy), z = f.rz(wz);
+        float distance = x * x + y * y + z * z, radiusSq = radius * radius;
+        if (distance > 36f * 36f) {
+            alpha *= (48f * 48f - distance) / (48f * 48f - 36f * 36f);
+        }
+        if (alpha < 0.01f) {
+            return;
+        }
+        float[] circle = distance < 36 * radiusSq ? RING_NEAR : distance < 225 * radiusSq ? RING_MID : RING_FAR;
+        float crest = radius - width * 0.35f, inset = radius - width, top = y + height;
+        // Both slopes share the same correction for the chord between two circle points.
+        float planeScale = 1 + circle[2];
+        float outerFacing = planeScale * (height * crest + top * (radius - crest));
+        float innerFacing = planeScale * (height * crest + top * (inset - crest));
+        int edge = rgba(color, alpha * 0.14f);
+        int inner = rgba(color, alpha * 0.24f);
+        int light = rgba(mix(color, 0xFFFFFF, 0.34f), alpha * 0.9f);
+        int shade = rgba(color, alpha * 0.58f);
+        OUT.begin(Out.ADD, PIXEL);
+        int i = circle.length - 2;
+        for (int j = 0; j < circle.length; j += 2) {
+            float ux = circle[i], uz = circle[i + 1], vx = circle[j], vz = circle[j + 1];
+            float facing = (-(ux + vx) * x - (uz + vz) * z) * height;
+            float x0 = x + crest * ux, z0 = z + crest * uz, x1 = x + crest * vx, z1 = z + crest * vz;
+            floorSlope(x0, z0, x1, z1, top,
+                    x + radius * ux, z + radius * uz, x + radius * vx, z + radius * vz, y,
+                    light, edge, facing >= outerFacing);
+            floorSlope(x0, z0, x1, z1, top,
+                    x + inset * ux, z + inset * uz, x + inset * vx, z + inset * vz, y,
+                    shade, inner, facing >= innerFacing);
+            i = j;
+        }
+    }
+
+    private static void floorSlope(float x0, float z0, float x1, float z1, float top,
+                                   float x2, float z2, float x3, float z3, float base,
+                                   int ridge, int edge, boolean outward) {
+        // Choose the camera-facing winding once, including when viewed from below.
+        if (outward) {
+            OUT.vertex(x0, top, z0, 0, 1, 0, 0.5f, 0.5f, ridge);
+            OUT.vertex(x1, top, z1, 0, 1, 0, 0.5f, 0.5f, ridge);
+            OUT.vertex(x3, base, z3, 0, 1, 0, 0.5f, 0.5f, edge);
+            OUT.vertex(x2, base, z2, 0, 1, 0, 0.5f, 0.5f, edge);
+        } else {
+            OUT.vertex(x2, base, z2, 0, 1, 0, 0.5f, 0.5f, edge);
+            OUT.vertex(x3, base, z3, 0, 1, 0, 0.5f, 0.5f, edge);
+            OUT.vertex(x1, top, z1, 0, 1, 0, 0.5f, 0.5f, ridge);
+            OUT.vertex(x0, top, z0, 0, 1, 0, 0.5f, 0.5f, ridge);
+        }
+    }
+
     /**
      * A band round a vertical axis: a ring of upright quads from y0 to y1 at this radius, the
      * texture running round it (u) and up it (v). Both sides drawn.

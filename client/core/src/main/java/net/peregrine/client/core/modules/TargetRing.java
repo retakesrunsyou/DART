@@ -37,23 +37,18 @@ public final class TargetRing extends FxModule {
         int c = color.value(0);
         float a = shown;
         if (style.index == 0 || style.index == 2) {
-            Fx.flat(Fx.RING_SEG, x, y + 0.03, z, r * 1.25f, (float) t * 1.4f, Fx.rgba(c, a));
-            Fx.flat(Fx.GLOW, x, y + 0.02, z, r * 1.3f, 0, Fx.rgba(c, a * 0.25f));
+            Fx.groundRing(x, y + 0.025, z, r * 1.25f, r * 0.12f, 0.038f, c, a * 0.88f);
+            Fx.flat(Fx.RING_SEG, x, y + 0.035, z, r * 1.1f, (float) t * 1.4f, Fx.rgba(c, a * 0.65f));
         }
         if (style.index == 1 || style.index == 2) {
-            // a ring of light sliding up and down the body, trailing a soft glow behind it
             double s = (Math.sin(t * 2.6) + 1) * 0.5;
-            double ry = y + s * f.th;
-            double dir = Math.cos(t * 2.6) >= 0 ? -1 : 1;   // the trail follows behind the way it moves
-            double tail = 0.3;
-            Fx.band(Fx.BEAM, x, Math.min(ry, ry + dir * tail), Math.max(ry, ry + dir * tail), z, r, 40, 0,
-                    Fx.rgba(c, dir > 0 ? a * 0.32f : 0), Fx.rgba(c, dir > 0 ? 0 : a * 0.32f));
-            Fx.band(Fx.BEAM, x, ry - 0.012, ry + 0.012, z, r, 40, 0, Fx.rgba(c, a * 0.95f), Fx.rgba(c, a * 0.95f));
+            Fx.groundRing(x, y + 0.03 + s * f.th, z, r, r * 0.12f, 0.052f, c, a);
         }
         if (style.index == 3) {
             float p = (float) ((t * 1.2) % 1.0);
-            Fx.flat(Fx.RING, x, y + 0.03, z, r * (0.6f + p * 1.2f), 0, Fx.rgba(c, a * (1 - p)));
-            Fx.flat(Fx.RING, x, y + 0.03, z, r * (0.6f + ((p + 0.5f) % 1) * 1.2f), 0, Fx.rgba(c, a * (1 - (p + 0.5f) % 1)));
+            float next = (p + 0.5f) % 1;
+            Fx.groundRing(x, y + 0.03, z, r * (0.6f + p * 1.2f), r * 0.13f, 0.047f, c, a * (1 - p));
+            Fx.groundRing(x, y + 0.03, z, r * (0.6f + next * 1.2f), r * 0.13f, 0.047f, c, a * (1 - next));
         }
     }
 
@@ -69,17 +64,18 @@ public final class TargetRing extends FxModule {
         float gy = Preview.floor(by, h), cx = bx + w / 2f, ph = h * 0.6f, u = ph / 1.8f, r = 0.55f * u;
         Preview.figure(d, p, cx, gy, ph, 160f + 20f * (float) Math.sin(t * 0.5), t);
         if (style.index == 0 || style.index == 2) {
-            Preview.ring(d, Fx.RING_SEG, cx, gy, r * 1.25f, 0.3f, Fx.rgba(c, 1f));
+            Preview.raisedRing(d, cx, gy, r * 1.25f, 0.055f, c, 0.88f);
+            Preview.ring(d, Fx.RING_SEG, cx, gy, r * 1.1f, 0.3f, Fx.rgba(c, 0.65f));
         }
         if (style.index == 1 || style.index == 2) {
             float s = (float) (Math.sin(t * 2.6) + 1) * 0.5f;
-            Preview.ring(d, Fx.RING, cx, gy - s * ph, r * 1.15f, 0.3f, Fx.rgba(c, 0.95f));
+            Preview.raisedRing(d, cx, gy - s * ph, r, 0.1f, c, 1);
         }
         if (style.index == 3) {
             float q = (t * 1.2f) % 1f;
-            Preview.ring(d, Fx.RING, cx, gy, r * (0.6f + q * 1.2f), 0.3f, Fx.rgba(c, 1 - q));
+            Preview.raisedRing(d, cx, gy, r * (0.6f + q * 1.2f), 0.08f, c, 1 - q);
             float q2 = (q + 0.5f) % 1f;
-            Preview.ring(d, Fx.RING, cx, gy, r * (0.6f + q2 * 1.2f), 0.3f, Fx.rgba(c, 1 - q2));
+            Preview.raisedRing(d, cx, gy, r * (0.6f + q2 * 1.2f), 0.08f, c, 1 - q2);
         }
     }
 }

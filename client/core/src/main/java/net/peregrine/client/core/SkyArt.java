@@ -60,15 +60,16 @@ public final class SkyArt {
 
     /** face 0..5, or 6 for the cloud band. */
     public static String fileName(int sky, int face) {
-        return "painted_" + VERSION + "_" + sky + "_" + face + ".png";
+        String revision = sky == 8 && face == FEATURE ? "_v2" : "";
+        return "painted_" + VERSION + "_" + sky + "_" + face + revision + ".png";
     }
 
     public static String previewName(int sky) {
-        return "preview_" + VERSION + "_" + sky + ".png";
+        return "preview_" + VERSION + "_" + sky + (sky == 8 ? "_v2" : "") + ".png";
     }
 
     public static String previewFeatureName(int sky) {
-        return "preview_feature_" + VERSION + "_" + sky + ".png";
+        return "preview_feature_" + VERSION + "_" + sky + (sky == 8 ? "_v2" : "") + ".png";
     }
 
     /** Paint a small panorama from the same sky and cloud colours used in the world. */
@@ -175,8 +176,9 @@ public final class SkyArt {
                         int n = faceSize(face - WISP0, size) / 2;
                         png = png(wisps(sky, face - WISP0, n), n, n, 4);
                     } else if (face == FEATURE) {
-                        int fw = sky == 10 ? 256 : 1024, fh = sky == 10 ? 1024 : 1024;
-                        png = png(feature(sky, fw, fh), fw, fh, 4);
+                        int fw = sky == 10 ? 256 : 1024, fh = sky == 8 ? 512 : 1024;
+                        byte[] pixels = sky == 8 ? RingedPlanet.atlas(fw, fh) : feature(sky, fw, fh);
+                        png = png(pixels, fw, fh, 4);
                     } else {
                         png = png(face(sky, face, faceSize(face, size)), faceSize(face, size), faceSize(face, size), 3);
                     }
@@ -480,7 +482,7 @@ public final class SkyArt {
                 double x = 2 * (i + 0.5) / w - 1, y = 1 - 2 * (j + 0.5) / h;
                 int o = (j * w + i) * 4;
                 switch (sky) {
-                    case 8: planetPixel(x, y, rgba, o); break;
+                    case 8: RingedPlanet.write(rgba, o, RingedPlanet.preview(x, y)); break;
                     case 9: coronaPixel(x, y, rgba, o); break;
                     case 10: boltPixel(x, y, rgba, o); break;
                     default: moonPixel(x, y, rgba, o); break;
@@ -495,66 +497,6 @@ public final class SkyArt {
         rgba[o + 1] = (byte) Math.max(0, Math.min(255, Math.round(g * 255)));
         rgba[o + 2] = (byte) Math.max(0, Math.min(255, Math.round(b * 255)));
         rgba[o + 3] = (byte) Math.max(0, Math.min(255, Math.round(a * 255)));
-    }
-
-    /** A gas giant lit from the left, banded, with a thin atmosphere and wide tilted rings (front half over it). */
-    private static void planetPixel(double x, double y, byte[] rgba, int o) {
-        double R = 0.42;
-        // rings: an ellipse tilted a little, in the plane through the planet's middle
-        double tilt = 0.22, cosT = Math.cos(tilt), sinT = Math.sin(tilt);
-        double rx = x * cosT + y * sinT, ry = -x * sinT + y * cosT;
-        double ringR = Math.sqrt(rx * rx + (ry / 0.24) * (ry / 0.24));
-        boolean front = ry < 0;   // the near half of the rings, below the middle
-        double ringA = 0;
-        double[] ringC = {0, 0, 0};
-        if (ringR > 0.55 && ringR < 0.98) {
-            double q = (ringR - 0.55) / 0.43;
-            double bands = 0.55 + 0.45 * Math.sin(q * 38 + Math.sin(q * 9) * 2);
-            double gap = smooth(0.6, 0.62, q) * (1 - smooth(0.66, 0.68, q));
-            ringA = (0.25 + 0.65 * bands) * (1 - gap * 0.9) * smooth(0, 0.05, q) * smooth(1, 0.9, q);
-            double shade = 0.75 + 0.25 * (-rx / 0.98);
-            ringC = new double[] {0.86 * shade, 0.78 * shade, 0.66 * shade};
-        }
-        double d2 = x * x + y * y;
-        if (d2 < R * R) {
-            double z = Math.sqrt(R * R - d2);
-            double nx = x / R, ny = y / R, nz = z / R;
-            double lat = ny;
-            double band = fbm(lat * 9, 0.5, 2.1, 4) * 0.5 + 0.5;
-            band = 0.5 * band + 0.5 * (0.5 + 0.5 * Math.sin(lat * 22 + fbm(nx * 3, lat * 5, 1, 3) * 3));
-            double r = lerp(0.62, 0.95, band), g = lerp(0.42, 0.78, band), b = lerp(0.36, 0.6, band);
-            // a big storm
-            double sx = nx + 0.25, sy = ny + 0.28;
-            double storm = Math.exp(-(sx * sx / 0.012 + sy * sy / 0.004));
-            r = lerp(r, 0.9, storm * 0.8);
-            g = lerp(g, 0.45, storm * 0.8);
-            b = lerp(b, 0.35, storm * 0.8);
-            double light = Math.max(0, -nx * 0.75 + ny * 0.25 + nz * 0.6);
-            light = 0.06 + 0.94 * Math.pow(light, 0.8);
-            double rim = Math.pow(1 - nz, 3) * 0.6 * Math.max(0, -nx + 0.3);
-            // the rings' shadow across it
-            double shadowRy = -(x + 0.06) * sinT + (y + 0.05) * cosT;
-            double shadow = Math.abs(shadowRy) < 0.02 ? 0.55 : 1;
-            r = r * light * shadow + rim * 0.5;
-            g = g * light * shadow + rim * 0.65;
-            b = b * light * shadow + rim * 0.9;
-            if (front && ringA > 0) {
-                r = lerp(r, ringC[0], ringA);
-                g = lerp(g, ringC[1], ringA);
-                b = lerp(b, ringC[2], ringA);
-            }
-            double edge = smooth(R, R - 0.004, Math.sqrt(d2));
-            put(rgba, o, r, g, b, edge);
-            return;
-        }
-        // a thin glow of atmosphere just outside
-        double rr = Math.sqrt(d2);
-        double glow = Math.exp(-(rr - R) / 0.012) * 0.6 * Math.max(0, -x / rr + 0.4);
-        double a = Math.max(ringA, glow);
-        if (a > 0.003) {
-            double r = ringA >= glow ? ringC[0] : 0.6, g = ringA >= glow ? ringC[1] : 0.75, b = ringA >= glow ? ringC[2] : 1.0;
-            put(rgba, o, r, g, b, a);
-        }
     }
 
     /** The eclipse: a black moon over the sun, and the corona's streamers round it. */

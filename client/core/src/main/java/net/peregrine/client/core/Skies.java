@@ -213,7 +213,7 @@ public final class Skies {
         if (vis > 0.004f) {
             switch (which) {
                 case 1:
-                    aurora(out, vis, secs);
+                    aurora(vis, secs);
                     break;
                 case 2:
                     meteors(vis, ms, true);
@@ -398,19 +398,8 @@ public final class Skies {
             case 6:
                 meteors(vis, ms, false);
                 break;
-            case 8: {   // a ringed planet hanging low, drifting very slowly, a little moon going round
-                double az = Math.toRadians(115) + Math.sin(secs * 0.01) * 0.03, el = Math.toRadians(24) + Math.sin(secs * 0.013) * 0.01;
-                double[] at = spin3(dir(az, el), ct, st);
-                double orbit = secs * 0.05;
-                double[] moonAt = spin3(dir(az + Math.cos(orbit) * 0.5, el + Math.sin(orbit) * 0.12), ct, st);
-                boolean behind = Math.sin(orbit) > 0;   // the upper half of its path is the far side: the planet hides it
-                if (behind) {
-                    billboard(quad(tex("moon_0.png")), moonAt, 0.05, 0, argb(v * 0.95f, 0xD8D4CC));
-                }
-                billboard(quad(ids[SkyArt.FEATURE]), at, 0.85, Math.sin(secs * 0.02) * 0.03, argb(v, 0xFFFFFF));
-                if (!behind) {
-                    billboard(quad(tex("moon_0.png")), moonAt, 0.05, 0, argb(v * 0.95f, 0xD8D4CC));
-                }
+            case 8: {
+                ringedPlanet(ids[SkyArt.FEATURE], v, secs, ct, st);
                 meteors(vis, ms, false);
                 break;
             }
@@ -571,9 +560,13 @@ public final class Skies {
     }
 
     private static void corner(Quad q, int i, double[] d, float u, float v) {
-        q.xyz[i * 3] = (float) (d[0] * RADIUS);
-        q.xyz[i * 3 + 1] = (float) (d[1] * RADIUS);
-        q.xyz[i * 3 + 2] = (float) (d[2] * RADIUS);
+        corner(q, i, d[0], d[1], d[2], u, v);
+    }
+
+    private static void corner(Quad q, int i, double x, double y, double z, float u, float v) {
+        q.xyz[i * 3] = (float) (x * RADIUS);
+        q.xyz[i * 3 + 1] = (float) (y * RADIUS);
+        q.xyz[i * 3 + 2] = (float) (z * RADIUS);
         q.uv[i * 2] = u;
         q.uv[i * 2 + 1] = v;
     }
@@ -663,7 +656,7 @@ public final class Skies {
             return;
         }
         double k = (1 - u0) / (u1 - u0);
-        double[] am = norm(lerp(a0, a1, k)), bm = norm(lerp(b0, b1, k));
+        double[] am = lerp(a0, a1, k), bm = lerp(b0, b1, k);
         strip(tex, a0, b0, bm, am, u0, 1.0, vTop, vBot, argb);
         strip(tex, am, bm, b1, a1, 0.0, u1 - 1.0, vTop, vBot, argb);
     }
@@ -887,6 +880,83 @@ public final class Skies {
         }
     }
 
+    private static final int PLANET_RING_SEGMENTS = 48;
+    private static final double[][] PLANET_RING = new double[PLANET_RING_SEGMENTS + 1][];
+
+    static {
+        double c = Math.cos(RingedPlanet.TILT), s = Math.sin(RingedPlanet.TILT);
+        for (int i = 0; i < PLANET_RING_SEGMENTS; i++) {
+            double angle = i * Math.PI * 2 / PLANET_RING_SEGMENTS;
+            double across = Math.cos(angle), away = Math.sin(angle);
+            PLANET_RING[i] = new double[] {c * across - s * RingedPlanet.OPENING * away,
+                s * across + c * RingedPlanet.OPENING * away, RingedPlanet.DEPTH * away};
+        }
+        PLANET_RING[PLANET_RING_SEGMENTS] = PLANET_RING[0];
+    }
+
+    private static void ringedPlanet(String atlas, float vis, double secs, double ct, double st) {
+        double az = Math.toRadians(115) + Math.sin(secs * 0.01) * 0.03;
+        double el = Math.toRadians(24) + Math.sin(secs * 0.013) * 0.01;
+        double[] at = spin3(dir(az, el), ct, st);
+        double[][] axes = tangents(at);
+        double roll = Math.sin(secs * 0.02) * 0.045;
+        double c = Math.cos(roll), s = Math.sin(roll);
+        double[] right = add(new double[3], axes[0], c, axes[1], s);
+        double[] up = add(new double[3], axes[0], -s, axes[1], c);
+        double orbit = secs * 0.043 + 0.55;
+        double away = Math.sin(orbit);
+        double moonDepth = 1 + 0.38 * away;
+        double[] satellite = moon ? add(new double[] {at[0] * moonDepth, at[1] * moonDepth, at[2] * moonDepth},
+                right, 0.46 * Math.cos(orbit), up, 0.18 * away) : null;
+        int tint = argb(vis, 0xFFFFFF);
+
+        if (satellite != null && away >= 0) {
+            planetMoon(satellite, moonDepth, vis);
+        }
+        // The sky uses painter's order. The two half-rings meet at the globe's centre depth.
+        int half = PLANET_RING_SEGMENTS / 2;
+        planetRing(atlas, at, right, up, 0, half, tint);
+        double h = RingedPlanet.GLOBE_HALF;
+        Quad globe = quad(atlas);
+        planetCorner(globe, 0, at, right, up, -h, h, 1, 0, 0);
+        planetCorner(globe, 1, at, right, up, -h, -h, 1, 0, 1);
+        planetCorner(globe, 2, at, right, up, h, -h, 1, 0.5f, 1);
+        planetCorner(globe, 3, at, right, up, h, h, 1, 0.5f, 0);
+        globe.argb = tint;
+        planetRing(atlas, at, right, up, half, PLANET_RING_SEGMENTS, tint);
+        if (satellite != null && away < 0) {
+            planetMoon(satellite, moonDepth, vis);
+        }
+    }
+
+    private static void planetMoon(double[] at, double depth, float vis) {
+        billboard(quad(tex("moon_0.png")), norm(at), 0.047 / depth, 0.13, argb(vis * 0.9f, 0xCFD8DF));
+    }
+
+    private static void planetRing(String atlas, double[] at, double[] right, double[] up, int start, int end, int tint) {
+        for (int i = start; i < end; i++) {
+            double[] a = PLANET_RING[i], b = PLANET_RING[i + 1];
+            float v0 = i / (float) PLANET_RING_SEGMENTS, v1 = (i + 1f) / PLANET_RING_SEGMENTS;
+            Quad q = quad(atlas);
+            planetRingCorner(q, 0, at, right, up, a, RingedPlanet.INNER_RING, 0.5f, v0);
+            planetRingCorner(q, 1, at, right, up, a, RingedPlanet.OUTER_RING, 1, v0);
+            planetRingCorner(q, 2, at, right, up, b, RingedPlanet.OUTER_RING, 1, v1);
+            planetRingCorner(q, 3, at, right, up, b, RingedPlanet.INNER_RING, 0.5f, v1);
+            q.argb = tint;
+        }
+    }
+
+    private static void planetRingCorner(Quad q, int i, double[] at, double[] right, double[] up,
+                                         double[] orbit, double radius, float u, float v) {
+        planetCorner(q, i, at, right, up, orbit[0] * radius, orbit[1] * radius, 1 + orbit[2] * radius, u, v);
+    }
+
+    private static void planetCorner(Quad q, int i, double[] at, double[] right, double[] up,
+                                     double x, double y, double depth, float u, float v) {
+        corner(q, i, at[0] * depth + right[0] * x + up[0] * y, at[1] * depth + right[1] * x + up[1] * y,
+                at[2] * depth + right[2] * x + up[2] * y, u, v);
+    }
+
     /** A square picture facing you at direction d, `size` radians across, turned by `rot`. */
     private static void billboard(Quad q, double[] d, double size, double rot, int argb) {
         double[][] t = tangents(d);
@@ -902,52 +972,65 @@ public final class Skies {
 
     // ------------------------------------------------------------------ northern lights
 
-    private static void aurora(List<Quad> out, float vis, double t) {
-        // a faint green glow over the northern sky, under the curtains
-        int segs0 = 16;
-        for (int s = 0; s < segs0; s++) {
-            double a0 = Math.toRadians(-110) + Math.toRadians(220) * s / segs0, a1 = Math.toRadians(-110) + Math.toRadians(220) * (s + 1) / segs0;
-            double x = (s + 0.5) / segs0;
-            float k = (float) Math.sin(Math.PI * x);
-            Quad q = quad(tex("horizon.png"));
-            corner(q, 0, dir(a0, Math.toRadians(50)), 0, 0);
-            corner(q, 1, dir(a0, Math.toRadians(-2)), 0, 1);
-            corner(q, 2, dir(a1, Math.toRadians(-2)), 1, 1);
-            corner(q, 3, dir(a1, Math.toRadians(50)), 1, 0);
-            q.argb = argb(vis * 0.30f * k * (float) (0.8 + 0.2 * Math.sin(t * 0.2)), 0x2FD787);
+    private static void aurora(float vis, double t) {
+        String haze = tex("sunglow.png");
+        for (int i = 0; i < 4; i++) {
+            double centre = Math.toRadians(-75 + i * 43);
+            double lo = centre - 0.66, hi = centre + 0.66;
+            float fade = (float) (0.10 + 0.022 * Math.sin(t * 0.2 + i));
+            strip(haze, dir(lo, 0.70), dir(lo, -0.25), dir(hi, -0.25), dir(hi, 0.70), 0, 1, 0, 1,
+                    argb(vis * fade, 0x48C986));
         }
-        // three curtains low in the north, each rippling on its own
-        double[][] curtains = {
-            {Math.toRadians(-95), Math.toRadians(90), 8, 34, 4.4, 0.6},
-            {Math.toRadians(-40), Math.toRadians(110), 16, 52, 2.1, 0.8},
-            {Math.toRadians(-70), Math.toRadians(150), 10, 46, 0.0, 1.0},
-        };
-        int segs = 64;
-        for (double[] c : curtains) {
-            double start = c[0], span = c[1], low = Math.toRadians(c[2]), high = Math.toRadians(c[3]), ph = c[4];
-            float pulse = (float) (0.7 + 0.3 * Math.sin(t * 0.35 + ph));
-            for (int s = 0; s < segs; s++) {
-                double x0 = s / (double) segs, x1 = (s + 1) / (double) segs;
-                double[] p0b = curtainPoint(start, span, low, x0, t, ph, false);
-                double[] p0t = curtainPoint(start, span, high, x0, t, ph, true);
-                double[] p1b = curtainPoint(start, span, low, x1, t, ph, false);
-                double[] p1t = curtainPoint(start, span, high, x1, t, ph, true);
-                // fade at the curtain's two ends; rays drift sideways; bright patches race along it
-                double xm = (x0 + x1) / 2;
-                float edge = (float) Math.min(1, Math.min(x0, 1 - x1) / 0.12);
-                float wave = (float) (0.55 + 0.30 * Math.sin(xm * 11 - t * 0.9 + ph) + 0.15 * Math.sin(xm * 29 + t * 1.7 + ph * 3));
-                double u0 = x0 * 1.6 + t * 0.012 + ph, u1 = x1 * 1.6 + t * 0.012 + ph;
-                strip(tex("aurora.png"), p0t, p0b, p1b, p1t, u0, u1, 0f, 1f, argb(vis * pulse * edge * wave * (float) c[5] * 1.25f, 0xFFFFFF));
+        String texture = tex("aurora.png");
+        int segments = 28;
+        for (double[] curtain : CURTAINS) {
+            double start = curtain[0], span = curtain[1], low = curtain[2], high = curtain[3], phase = curtain[4];
+            float pulse = (float) (0.84 + 0.16 * Math.sin(t * 0.35 + phase));
+            double[][] left = new double[3][3], right = new double[3][3];
+            curtainSection(left, start, span, low, high, 0, t, phase);
+            for (int s = 0; s < segments; s++) {
+                double x0 = s / (double) segments, x1 = (s + 1) / (double) segments;
+                curtainSection(right, start, span, low, high, x1, t, phase);
+                double mid = (x0 + x1) * 0.5;
+                double edge = Math.min(1, Math.min(mid, 1 - mid) / 0.16);
+                edge = edge * edge * (3 - 2 * edge);
+                double wave = 0.72 + 0.18 * Math.sin(mid * 12 - t * 0.65 + phase)
+                        + 0.10 * Math.sin(mid * 25 + t * 0.94 + phase * 3);
+                double u0 = x0 * 1.6 + t * 0.012 + phase, u1 = x1 * 1.6 + t * 0.012 + phase;
+                int tint = argb((float) (vis * pulse * edge * wave * curtain[5]), 0xFFFFFF);
+                strip(texture, left[2], left[1], right[1], right[2], u0, u1, 0f, 0.48f, tint);
+                strip(texture, left[1], left[0], right[0], right[1], u0, u1, 0.48f, 1f, tint);
+                double[][] swap = left;
+                left = right;
+                right = swap;
             }
         }
     }
 
-    private static double[] curtainPoint(double start, double span, double el, double x, double t, double ph, boolean top) {
-        // the curtain folds: its path wanders in azimuth and height, slowly
-        double az = start + span * x + 0.10 * Math.sin(x * 7 + t * 0.22 + ph) + 0.04 * Math.sin(x * 19 - t * 0.5 + ph * 2);
-        double lift = Math.toRadians(7) * Math.sin(x * 4.3 + t * 0.16 + ph) + Math.toRadians(2.5) * Math.sin(x * 13 - t * 0.4 + ph)
-                + (top ? Math.toRadians(8) * Math.sin(x * 2.7 - t * 0.11 + ph) : 0);
-        return dir(az, el + lift);
+    private static final double[][] CURTAINS = {
+        {Math.toRadians(-95), Math.toRadians(90), Math.toRadians(8), Math.toRadians(37), 4.4, 0.70},
+        {Math.toRadians(-40), Math.toRadians(110), Math.toRadians(16), Math.toRadians(55), 2.1, 0.83},
+        {Math.toRadians(-70), Math.toRadians(150), Math.toRadians(10), Math.toRadians(46), 0.0, 1.0},
+    };
+
+    private static void curtainSection(double[][] points, double start, double span, double low, double high,
+                                       double x, double t, double phase) {
+        double fold = x * 11 - t * 0.33 + phase;
+        double sway = Math.sin(fold);
+        double az = start + span * x + 0.12 * Math.sin(x * 6 + t * 0.22 + phase) + 0.065 * sway;
+        double lift = 0.12 * Math.sin(x * 4.3 + t * 0.16 + phase) + 0.035 * Math.sin(x * 13 - t * 0.4 + phase);
+        double lean = 0.09 * Math.sin(x * 3.6 - t * 0.19 + phase) + 0.04 * sway;
+        double depth = 1 + 0.07 * Math.cos(fold);
+        curtainVertex(points[0], az, low + lift, depth);
+        curtainVertex(points[1], az + lean * 0.35, low * 0.48 + high * 0.52 + lift, depth + 0.03 * sway);
+        curtainVertex(points[2], az + lean, high + lift + 0.12 * Math.sin(x * 2.7 - t * 0.11 + phase), depth + 0.10 * sway);
+    }
+
+    private static void curtainVertex(double[] point, double az, double elevation, double distance) {
+        double ground = Math.cos(elevation) * distance;
+        point[0] = Math.sin(az) * ground;
+        point[1] = Math.sin(elevation) * distance;
+        point[2] = -Math.cos(az) * ground;
     }
 
     // ------------------------------------------------------------------ meteors and shooting stars
