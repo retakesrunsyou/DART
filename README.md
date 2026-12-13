@@ -11,11 +11,11 @@ A Minecraft: Java Edition launcher with an in-game client for Windows and Linux.
 
 ## Install
 
-**Windows:** Download and run [DART-Client-Setup.exe](https://github.com/retakesrunsyou/DART/releases/latest).
+[Windows installer](https://github.com/retakesrunsyou/DART/releases/latest/download/DART-Client-Setup.exe) · [Linux installer](https://github.com/retakesrunsyou/DART/releases/latest/download/DART-Client-Linux-Setup) · [Portable Linux AppImage](https://github.com/retakesrunsyou/DART/releases/latest/download/DART-Client-x86_64.AppImage)
 
-**Linux:** Download and run `DART-Client-Linux-Setup` from the [latest release](https://github.com/retakesrunsyou/DART/releases/latest). For a portable install, use `DART-Client-x86_64.AppImage`.
+On Linux, allow the downloaded file to run as a program before opening it.
 
-The launcher checks for updates. Your worlds and settings stay on your computer.
+**Coming from 6.2.0 or earlier?** Close Minecraft and the old launcher, then install DART once. Leave your existing folders in place. Open DART and check your instances and worlds before removing any old files. Future updates come through DART.
 
 ## Your data
 
