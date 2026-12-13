@@ -213,18 +213,26 @@ public final class TitleMenu {
             }
         }
 
-        // the bottom row: separate chips, each its own size
+        // Reserve room for the remaining shortcuts and the actual width of the footer text.
         int footerY = Math.max(y + 4, sh - 26);
-        int fx = left;
+        int textWidth = flows("credits") ? creditsWidth : 0;
+        if (flows("client-version")) textWidth = Math.max(textWidth, clientVersionWidth);
+        if (flows("update") && UpdateNotice.available() != null) textWidth = Math.max(textWidth, updateWidth);
+        int end = sw - textWidth - 14;
         Button[] row = {lockerButton, newsButton, small[0], small[1], small[2]};
+        int remaining = 0;
+        for (Button b : row) if (flows(b)) remaining++;
+        int gap = remaining < 2 ? 5 : clamp((end - left - 18 * remaining) / (remaining - 1), 2, 5);
+        int fx = left;
         for (Button b : row) {
             int bw = chipWidth(b.label);
-            if (fx + bw > sw - left - 200 && b != lockerButton) {   // narrow windows: icons only
-                bw = 18;
-            }
-            b.place(fx, footerY, bw, 18);
             if (flows(b)) {
-                fx += bw + 5;
+                remaining--;
+                if (fx + bw + remaining * (18 + gap) > end) bw = 18;
+                b.place(fx, footerY, bw, 18);
+                fx += bw + gap;
+            } else {
+                b.place(fx, footerY, bw, 18);
             }
         }
         if (playerPanel) {
@@ -529,7 +537,7 @@ public final class TitleMenu {
 
     public void render(Draw raw, int mx, int my) {
         SelfTest.count("title");
-        float t = shownAt < 0 ? 1f : FadeDraw.progress(shownAt, 400);
+        float t = !pc.animations() || shownAt < 0 ? 1f : FadeDraw.progress(shownAt, 200);
         Draw base = t < 1f ? new FadeDraw(raw, t) : raw;
         Platform p = pc.platform();
         int sw = p.screenWidth();
@@ -545,11 +553,11 @@ public final class TitleMenu {
         float dt = lastFrame == 0 ? 0f : Math.min(0.1f, (now - lastFrame) / 1000f);
         lastFrame = now;
         float target = lockerOpen ? 1f : 0f;
-        lockerT += (target - lockerT) * Math.min(1f, dt * 9f);
+        lockerT = pc.animations() ? MenuStyle.follow(lockerT, target, 20, dt) : target;
         if (Math.abs(target - lockerT) < 0.002f) {
             lockerT = target;
         }
-        tabT = Math.min(1f, tabT + dt * 2.2f);
+        tabT = pc.animations() ? Math.min(1f, tabT + dt * 5f) : 1f;
         float e = lockerT * lockerT * (3 - 2 * lockerT);  // smoothstep
         net.peregrine.client.core.modules.MainMenu mm = mainMenu();
         editor.update(mm, dt);
@@ -625,35 +633,16 @@ public final class TitleMenu {
     }
 
     private void drawHome(Draw d, Platform p, int mx, int my, float dt, int a) {
-        float entrance = shownAt < 0 ? 1f : FadeDraw.progress(shownAt, 270);
-        Draw home = entrance < 1f ? new FadeDraw(d, entrance) : d;
-        int offset = -Math.round((1f - entrance) * 10);
-        home.pushScale(offset, 0, 1f);
-        int mouseX = mx - offset;
         if (header[2] > 0) {
-            drawBrand(home, header[0], header[1], header[2], minecraftVersion(p));
+            drawBrand(d, header[0], header[1], header[2], minecraftVersion(p));
         }
-
-        if (card[2] > 0) drawCard(home, p, mouseX, my, dt, a);
-        int i = 0;
-        for (Button button : buttons) {   // the tiles come in one after another
-            if (button.w <= 0) {
-                i++;
-                continue;
-            }
-            float in = shownAt < 0 ? 1f : FadeDraw.progress(shownAt + 60L * i++, 260);
-            if (in < 1f) {
-                Draw f = new FadeDraw(home, in);
-                f.pushScale(-Math.round((1f - in) * 8), 0, 1f);
-                drawAction(f, button, mouseX + Math.round((1f - in) * 8), my, dt, a);
-                f.popScale();
-            } else {
-                drawAction(home, button, mouseX, my, dt, a);
-            }
+        if (card[2] > 0) drawCard(d, p, mx, my, dt, a);
+        for (Button button : buttons) {
+            if (button.w > 0) drawAction(d, button, mx, my, dt, a);
         }
         boolean measured = false;
         for (Button b : new Button[] {lockerButton, newsButton, small[0], small[1], small[2]}) {
-            int real = home.width(b.label) + 30;
+            int real = d.width(b.label) + 30;
             if (!Integer.valueOf(real).equals(CHIP_W.get(b.label))) {
                 CHIP_W.put(b.label, real);
                 measured = true;
@@ -662,10 +651,9 @@ public final class TitleMenu {
         if (measured) {
             layout(p);
         }
-        if (lockerButton.w > 0) drawAction(home, lockerButton, mouseX, my, dt, a);
-        if (newsButton.w > 0) drawAction(home, newsButton, mouseX, my, dt, a);
-        for (Button button : small) if (button.w > 0) drawAction(home, button, mouseX, my, dt, a);
-        home.popScale();
+        if (lockerButton.w > 0) drawAction(d, lockerButton, mx, my, dt, a);
+        if (newsButton.w > 0) drawAction(d, newsButton, mx, my, dt, a);
+        for (Button button : small) if (button.w > 0) drawAction(d, button, mx, my, dt, a);
 
         if (panel[2] > 0) {
             int x = panel[0], y = panel[1], w = panel[2], h = panel[3];
@@ -708,25 +696,14 @@ public final class TitleMenu {
     /** Keep the label and icon aligned while the face responds to hover and press. */
     private void drawAction(Draw d, Button button, int mx, int my, float dt, int accent) {
         boolean hover = button.contains(mx, my);
-        button.glow = Glass.ease(button.glow, hover, dt);
+        float target = hover ? 1f : 0f;
+        button.glow = pc.animations() ? MenuStyle.follow(button.glow, target, 30, dt) : target;
         float g = button.glow;
         int x = button.x, y = button.y, w = button.w, h = button.h;
         boolean pressed = hover && pc.platform().mouseHeld() == 1;
         MenuStyle.button(d, x, y, w, h, button.primary, g, accent, pressed);
-        y += pressed ? 1 : 0;
-        int fg = button.primary ? Theme.onColor(accent) : Theme.mix(0xFFDDE0E8, 0xFFFFFFFF, g);
-        boolean iconOnly = w < 24;
-        int iy = y + (h - 9) / 2;
-        if (iconOnly) {
-            MenuIcons.draw(d, button.icon, x + (w - 9) / 2, iy, fg);
-            return;
-        }
-        MenuIcons.draw(d, button.icon, x + 7, iy, fg);
-        boolean chevron = h >= 19 && w > 90;
-        d.text(d.trim(button.label, w - (chevron ? 34 : 24)), x + 21, y + (h - d.lineHeight()) / 2 + 1, fg, false);
-        if (chevron) {
-            MenuIcons.draw(d, "chevron", x + w - 13, iy, Theme.withAlpha(fg, Math.round(0x85 + 0x7A * g)));
-        }
+        int fg = button.primary ? Theme.onColor(accent) : Theme.mix(0xFFDDE0E8, Theme.TEXT, g);
+        MenuStyle.navigation(d, button, fg, true);
     }
 
     // ------------------------------------------------------------------ the Locker

@@ -62,7 +62,7 @@ abstract class MenuPanel {
         this.h = h;
         spots.clear();
         scroll = Math.max(0, Math.min(scroll, maxScroll));
-        smooth += (scroll - smooth) * Math.min(1f, dt * 18f);
+        smooth = pc.animations() ? MenuStyle.follow(smooth, scroll, 24, dt) : scroll;
         if (Math.abs(scroll - smooth) < 0.5f) {
             smooth = scroll;
         }
@@ -116,14 +116,14 @@ abstract class MenuPanel {
 
     protected float glow(String id, boolean on, float dt) {
         Float g = glow.get(id);
-        float v = Glass.ease(g == null ? 0f : g, on, dt);
+        float v = pc.animations() ? MenuStyle.follow(g == null ? 0f : g, on ? 1 : 0, 28, dt) : on ? 1 : 0;
         glow.put(id, v);
         return v;
     }
 
     /** Rows fade and rise in one after another when the page opens. */
     protected float appear(int i) {
-        return FadeDraw.progress(shownAt + Math.min(i, 14) * 22L, 200);
+        return pc.animations() ? FadeDraw.progress(shownAt + Math.min(i, 6) * 6L, 140) : 1f;
     }
 
     protected static boolean in(int mx, int my, int x, int y, int w, int h) {

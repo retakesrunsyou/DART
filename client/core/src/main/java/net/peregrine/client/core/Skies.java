@@ -1013,12 +1013,43 @@ public final class Skies {
         {Math.toRadians(-70), Math.toRadians(150), Math.toRadians(10), Math.toRadians(46), 0.0, 1.0},
     };
 
+    private static double curtainLift(double x, double t, double phase) {
+        return 0.12 * Math.sin(x * 4.3 + t * 0.16 + phase) + 0.035 * Math.sin(x * 13 - t * 0.4 + phase);
+    }
+
+    /** Project the two closest curtains onto the small settings viewport. */
+    public static void previewAurora(Draw d, String texture, int x, int y, int w, int h, float t, float brightness) {
+        d.texture(T + "sunglow.png", x, y, w, h, 0, 0, 1, 1, argb(0.24f * brightness, 0x48C986));
+        if (!d.supportsQuads()) {
+            d.texture(texture, x, y, w, h, 0, 0, 1, 1, argb(brightness, 0xFFFFFF));
+            return;
+        }
+        int count = Math.min(28, Math.max(12, w / 6));
+        for (int layer = 0; layer < 2; layer++) {
+            double phase = 1.55 + 3.1 * layer;
+            float top = y + h * (0.07f + 0.16f * layer);
+            float lean = w * (layer == 0 ? 0.13f : -0.09f);
+            float left = (float) curtainLift(0, t, phase) * h;
+            for (int i = 0; i < count; i++) {
+                float a = i / (float) count, b = (i + 1f) / count;
+                float right = (float) curtainLift(b, t, phase) * h;
+                float u = 0.12f + 0.09f * (float) Math.sin(t * 0.19f + phase);
+                float pulse = (float) (0.82 + 0.18 * Math.sin(a * 12 - t * 0.65 + phase));
+                float alpha = pulse * brightness * (layer == 0 ? 0.65f : 0.95f);
+                d.textureQuad(texture, x + (a * 1.3f - 0.15f) * w, top + left,
+                        1.3f * w / count, right - left, lean, h * 0.65f,
+                        u + a * 0.76f, 0, u + b * 0.76f, 1, argb(alpha, 0xFFFFFF));
+                left = right;
+            }
+        }
+    }
+
     private static void curtainSection(double[][] points, double start, double span, double low, double high,
                                        double x, double t, double phase) {
         double fold = x * 11 - t * 0.33 + phase;
         double sway = Math.sin(fold);
         double az = start + span * x + 0.12 * Math.sin(x * 6 + t * 0.22 + phase) + 0.065 * sway;
-        double lift = 0.12 * Math.sin(x * 4.3 + t * 0.16 + phase) + 0.035 * Math.sin(x * 13 - t * 0.4 + phase);
+        double lift = curtainLift(x, t, phase);
         double lean = 0.09 * Math.sin(x * 3.6 - t * 0.19 + phase) + 0.04 * sway;
         double depth = 1 + 0.07 * Math.cos(fold);
         curtainVertex(points[0], az, low + lift, depth);

@@ -10,6 +10,30 @@ public interface Draw {
 
     void text(String s, int x, int y, int argb, boolean shadow);
 
+    /** Medium weight for headings and names. Always measure using the same face. */
+    default void label(String text, int x, int y, int color) {
+        text(text, x, y, color, false);
+    }
+
+    default int labelWidth(String text) {
+        return width(text);
+    }
+
+    default String fitLabel(String text, int room) {
+        if (labelWidth(text) <= room) {
+            return text;
+        }
+        int end = text.length();
+        while (end > 0) {
+            end = text.offsetByCodePoints(end, -1);
+            String shortened = text.substring(0, end) + "…";
+            if (labelWidth(shortened) <= room) {
+                return shortened;
+            }
+        }
+        return "";
+    }
+
     int width(String s);
 
     int lineHeight();

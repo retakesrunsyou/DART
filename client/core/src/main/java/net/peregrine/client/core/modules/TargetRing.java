@@ -62,14 +62,10 @@ public final class TargetRing extends FxModule {
         int c = color.value(0);
         Preview.backdrop(d, bx, by, w, h, c);
         float gy = Preview.floor(by, h), cx = bx + w / 2f, ph = h * 0.6f, u = ph / 1.8f, r = 0.55f * u;
-        Preview.figure(d, p, cx, gy, ph, 160f + 20f * (float) Math.sin(t * 0.5), t);
+
         if (style.index == 0 || style.index == 2) {
             Preview.raisedRing(d, cx, gy, r * 1.25f, 0.055f, c, 0.88f);
             Preview.ring(d, Fx.RING_SEG, cx, gy, r * 1.1f, 0.3f, Fx.rgba(c, 0.65f));
-        }
-        if (style.index == 1 || style.index == 2) {
-            float s = (float) (Math.sin(t * 2.6) + 1) * 0.5f;
-            Preview.raisedRing(d, cx, gy - s * ph, r, 0.1f, c, 1);
         }
         if (style.index == 3) {
             float q = (t * 1.2f) % 1f;
@@ -77,5 +73,10 @@ public final class TargetRing extends FxModule {
             float q2 = (q + 0.5f) % 1f;
             Preview.raisedRing(d, cx, gy, r * (0.6f + q2 * 1.2f), 0.08f, c, 1 - q2);
         }
+        boolean orbit = style.index == 1 || style.index == 2;
+        float orbitY = gy - (float) (Math.sin(t * 2.6) + 1) * 0.5f * ph;
+        if (orbit) Preview.orbit(d, cx, orbitY, r, Fx.rgba(c, 0.72f), false);
+        Preview.figure(d, p, cx, gy, ph, -20f + 14f * (float) Math.sin(t * 0.5), t);
+        if (orbit) Preview.orbit(d, cx, orbitY, r, Fx.rgba(Fx.mix(c, 0xFFFFFF, 0.26f), 1f), true);
     }
 }

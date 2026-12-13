@@ -559,6 +559,16 @@ public final class Fx {
         return (a << 24) | (argb & 0xFFFFFF);
     }
 
+    /** Clamped Hermite ramp. The velocity is zero at both ends. */
+    public static float smooth(float t) {
+        t = Math.max(0f, Math.min(1f, t));
+        return t * t * (3f - 2f * t);
+    }
+
+    public static float particleOpacity(float ageFraction) {
+        return smooth(ageFraction * 12f) * (1f - smooth((ageFraction - 0.2f) / 0.8f));
+    }
+
     /** rgb at alpha k (0..1). */
     public static int rgba(int rgb, float k) {
         return (Math.round(Math.max(0f, Math.min(1f, k)) * 255) << 24) | (rgb & 0xFFFFFF);

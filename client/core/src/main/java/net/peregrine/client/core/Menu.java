@@ -30,20 +30,11 @@ public final class Menu {
     public static final int KEY_ENTER = 257;
     public static final int KEY_BACKSPACE = 259;
 
-    private static final int TITLE_H = 30;
-    private static final int TABBAR_H = 16;
-    private static final int SIDE_W = 124;
-    private static final int TILE_GAP = 4;
-    private static final int SIDE_ROW = 15;
-
-    /** The old tab names, still understood by the self-test ("view:Settings"...). */
-    private static final String[] VIEWS = {"Mods", "Settings", "Keybinds"};
-    private static final int CARD_H = 50;
-    private static final int GAP = 5;
-    private static final int TAB_H = 18;
-    private static final Module.Category[] TABS = {
-        null, Module.Category.HUD, Module.Category.UTILITY, Module.Category.VISUALS, Module.Category.PERFORMANCE
-    };
+    private static final int TITLE_H = 36;
+    private static final int TABBAR_H = 20;
+    private static final int TILE_GAP = 6;
+    private static final int SIDE_ROW = 21;
+    private static final int TABS_H = 22;
 
     private final Peregrine pc;
     private String search = "";
@@ -56,7 +47,9 @@ public final class Menu {
     private String group;         // the tab along the top of the modules list (null: all)
     private int chipScroll, chipMax;
     private final List<Hit> chipHits = new ArrayList<Hit>();
-    private int onlyX, onlyW, filterY;
+    private int onlyX, onlyW, filterY, favoriteX, tabsY, tabLeft, tabRight;
+    private int returnScroll;
+    private boolean favoritesOnly;
     private float lineX, lineW;
     private int selX, selW;
     private int scroll;
@@ -70,7 +63,6 @@ public final class Menu {
     private long lastFrame;
     private final Map<Module, Float> knob = new IdentityHashMap<Module, Float>();
     private final Map<Module, Float> rowGlow = new IdentityHashMap<Module, Float>();
-    private float tabSlide = -1;  // where the category highlight is, sliding to the chosen one
     private Module page;          // the feature whose settings page is open, or null for the list
     private long pageOpenedAt;
     private SliderSetting draggingSlider;
@@ -92,6 +84,8 @@ public final class Menu {
     private final List<Hit> sideHits = new ArrayList<Hit>();
     private float sideSlide = -1;
     private int sideX, sideY, sideW, sideH;
+    private String sideHint;
+    private int sideHintY;
     private int sideScroll, maxSideScroll;
     private boolean onlyOn;       // the ≡ button: show only what's switched on
     private final ColorPicker picker = new ColorPicker();
@@ -114,7 +108,7 @@ public final class Menu {
         public void render(Draw d, Platform p, int x, int y) {
         }
     };
-    private int tabsY, tabX0, tabW, menuBtnX;
+    private int menuBtnX;
 
     /** Something clickable on a settings page, from the last frame (menu pixels). */
     private static final class Hit {
@@ -171,9 +165,10 @@ public final class Menu {
         smoothScroll = 0;
         editingHud = false;
         editor.open();
+        ordered.clear();
         knob.clear();
         rowGlow.clear();
-        tabSlide = -1;
+        lineW = 0;
         page = null;
         listSearch = "";
         searchFocused = false;
@@ -220,10 +215,11 @@ public final class Menu {
 
     /** One line of the sidebar: a group (with children that drop down) or a page. */
     private static final class Node {
-        final String id, label, icon;
+        final String id, label;
+        final Icons icon;
         final Node[] kids;
 
-        Node(String id, String label, String icon, Node... kids) {
+        Node(String id, String label, Icons icon, Node... kids) {
             this.id = id;
             this.label = label;
             this.icon = icon;
@@ -232,17 +228,20 @@ public final class Menu {
     }
 
     private static final Node[] SIDEBAR = {
-        new Node("modules", "Modules", "grid"),
-        new Node("performance", "Performance", "bolt"),
-        new Node("mods", "Mods", "puzzle", new Node("mods:installed", "Installed", null), new Node("mods:browse", "Browse", null)),
-        new Node("shaders", "Shaders", "sun", new Node("shaders:installed", "Installed", null), new Node("shaders:browse", "Browse", null)),
-        new Node("packs", "Resource packs", "layers", new Node("packs:installed", "Installed", null), new Node("packs:browse", "Browse", null)),
-        new Node("schematics", "Schematics", "blueprint"),
-        new Node("locker", "Locker", "shirt"),
-        new Node("friends", "Friends", "people"),
-        new Node("news", "What's new", "layers"),
-        new Node("keybinds", "Keybinds", "keyboard"),
-        new Node("settings", "Settings", "gear"),
+        new Node("modules", "Modules", Icons.GRID),
+        new Node("performance", "Performance", Icons.GAUGE),
+        null,
+        new Node("mods", "Mods", Icons.MODS, new Node("mods:installed", "Installed", null), new Node("mods:browse", "Browse", null)),
+        new Node("shaders", "Shaders", Icons.SUN, new Node("shaders:installed", "Installed", null), new Node("shaders:browse", "Browse", null)),
+        new Node("packs", "Packs", Icons.LAYERS, new Node("packs:installed", "Installed", null), new Node("packs:browse", "Browse", null)),
+        new Node("schematics", "Schematics", Icons.CUBE),
+        null,
+        new Node("locker", "Locker", Icons.SHIRT),
+        new Node("friends", "Friends", Icons.PEOPLE),
+        new Node("news", "What's new", Icons.NEWS),
+        null,
+        new Node("keybinds", "Keybinds", Icons.KEYBOARD),
+        new Node("settings", "Settings", Icons.SLIDERS),
     };
 
     /** The page shown for a sidebar choice (null for modules, settings and keybinds). */
@@ -293,6 +292,7 @@ public final class Menu {
         }
         if (id.startsWith("cat:")) {   // old names for the tabs: cat:all, cat:HUD, cat:PERFORMANCE
             String c = id.substring(4);
+            chipScroll = 0;
             group = c.equals("HUD") ? ModuleGroups.HUD : c.equals("PERFORMANCE") ? ModuleGroups.PERF : null;
             id = "cat:all";
         }
@@ -375,7 +375,7 @@ public final class Menu {
     private java.util.function.IntConsumer sbSet;
     private boolean sbDragging;
     private int sbGrab, guiMx, guiMy;
-    private float sbGlow;
+    private float sbGlow, frameTime;
 
     /** A scrollbar down the right edge; with set, it can be dragged and its track clicked. */
     void scrollbar(Draw d, int top, int viewH, int max, float smooth, int a, java.util.function.IntConsumer set) {
@@ -390,11 +390,11 @@ public final class Menu {
             sbSmooth = smooth;
         }
         boolean hover = set != null && (sbDragging || in(guiMx, guiMy, x - 4, top, 12, viewH));
-        sbGlow += ((hover ? 1f : 0f) - sbGlow) * 0.3f;
-        int w = 3 + Math.round(2 * sbGlow);
+        sbGlow = follow(sbGlow, hover ? 1 : 0, 24, frameTime);
+        int w = 2 + Math.round(2 * sbGlow);
         int bx = x + 2 - w / 2;
-        d.roundRect(bx, top + 2, w, track, 1, Theme.mix(0x14FFFFFF, 0x26FFFFFF, sbGlow));
-        d.roundRect(bx, barY, w, barH, 1, sbDragging ? a : Theme.withAlpha(a, 0xB0 + Math.round(0x4F * sbGlow)));
+        d.roundRect(bx, top + 2, w, track, 1, Theme.withAlpha(a, Math.round(0x18 * sbGlow)));
+        d.roundRect(bx, barY, w, barH, 1, sbDragging ? a : Theme.withAlpha(a, 0x56 + Math.round(0x94 * sbGlow)));
         if (set != null) {
             sbX = x;
             sbTop = top + 2;
@@ -435,11 +435,13 @@ public final class Menu {
     /** Opens a feature's settings page (the gear on its row, or right-click). */
     void openPage(Module m) {
         if (page == null) {
-            listSearch = search;   // the modules search comes back when the page closes
+            listSearch = search;
+            returnScroll = Math.round(smoothScroll);
         }
         search = "";
         picker.close();
         dropdown = null;
+        searchFocused = false;
         page = m;
         pageOpenedAt = System.currentTimeMillis();
         scroll = 0;
@@ -565,33 +567,36 @@ public final class Menu {
         return mx >= x && mx < x + w && my >= y && my < y + h;
     }
 
-    private List<Module> visible() {
-        List<Module> out = new ArrayList<Module>();
-        for (Module m : pc.modules()) {
-            if ((group == null || ModuleGroups.of(m).equals(group)) && m.matches(search) && pc.platform().supports(m.id)
-                    && (!onlyOn || m.enabled() || view != 0)) {
-                out.add(m);
-            }
-        }
-        java.util.Collections.sort(out, new java.util.Comparator<Module>() {  // A to Z, like a shelf
-            public int compare(Module x, Module y) {
-                if (x.favorite != y.favorite) {
-                    return x.favorite ? -1 : 1;  // starred ones first
-                }
-                return x.displayName().compareToIgnoreCase(y.displayName());
-            }
-        });
-        return out;
-    }
+    private static final java.util.Comparator<Module> BY_NAME = (left, right) -> {
+        if (left.favorite != right.favorite) return left.favorite ? -1 : 1;
+        return left.displayName().compareToIgnoreCase(right.displayName());
+    };
 
-    private int count(Module.Category c, boolean onlyOn) {
-        int n = 0;
-        for (Module m : pc.modules()) {
-            if ((c == null || m.category == c) && pc.platform().supports(m.id) && (!onlyOn || m.enabled())) {
-                n++;
+    private final List<Module> ordered = new ArrayList<>();
+    private final List<Module> filtered = new ArrayList<>();
+
+    /** The registry is fixed during play. Re-sort only if a favorite or a rename changes the order. */
+    private List<Module> visible() {
+        List<Module> registry = pc.modules();
+        if (ordered.size() != registry.size()) {
+            ordered.clear();
+            ordered.addAll(registry);
+        }
+        for (int i = 1; i < ordered.size(); i++) {
+            if (BY_NAME.compare(ordered.get(i - 1), ordered.get(i)) > 0) {
+                ordered.sort(BY_NAME);
+                break;
             }
         }
-        return n;
+        filtered.clear();
+        for (Module m : ordered) {
+            if (view == 0) {
+                if (group != null && !group.equals(ModuleGroups.of(m))) continue;
+                if ((onlyOn && !m.enabled()) || (favoritesOnly && !m.favorite)) continue;
+            }
+            if (m.matches(search) && pc.platform().supports(m.id)) filtered.add(m);
+        }
+        return filtered;
     }
 
     private static int clamp(int v, int lo, int hi) {
@@ -603,46 +608,41 @@ public final class Menu {
         int sw = Math.round(p.screenWidth() / k);
         int sh = Math.round(p.screenHeight() / k);
         int fitW = sw - 16, fitH = sh - 16;
-        pw = Math.min(fitW, windowW > 0 ? windowW : clamp(Math.round(sw * 0.78f), 330, 600));
-        ph = Math.min(fitH, windowH > 0 ? windowH : clamp(Math.round(sh * 0.78f), 210, 340));
+        pw = Math.min(fitW, windowW > 0 ? windowW : clamp(Math.round(sw * 0.85f), 390, 650));
+        ph = Math.min(fitH, windowH > 0 ? windowH : clamp(Math.round(sh * 0.85f), 226, 388));
         px = windowX < 0 ? (sw - pw) / 2 : clamp(windowX, 8, sw - pw - 8);
         py = windowY < 0 ? (sh - ph) / 2 : clamp(windowY, 8, sh - ph - 8);
-        closeX = px + pw - 23;
-        closeY = py + 7;
-        searchW = clamp(Math.round(pw * 0.27f), 90, 150);
-        searchX = closeX - 6 - searchW;
-        searchY = py + 7;
-        tabsY = searchY;
-        menuBtnX = searchX - 4;
-        int bodyY = py + TITLE_H + 6;
+        closeX = px + pw - 25;
+        closeY = py + 10;
         boolean list = view == 0 && page == null;
-        editW = SIDE_W;
-        editH = 17;
-        editX = px + 8;
-        editY = py + ph - 8 - editH;
-        sideX = px + 8;
-        sideY = bodyY;
-        sideW = SIDE_W;
-        sideH = editY - 6 - bodyY;
-        listX = px + 8 + SIDE_W + 12;
-        listY = bodyY;
-        listW = px + pw - 12 - listX;
-        listH = py + ph - 8 - bodyY;
+        sideX = px + 7;
+        sideW = pw < 402 ? 31 : clamp(pw / 5, 105, 118);
+        sideY = py + TITLE_H + 1;
+        editX = sideX;
+        editW = sideW;
+        editH = 20;
+        editY = py + ph - 9 - editH;
+        sideH = editY - sideY - 6;
+        listX = sideX + sideW + 18;
+        listY = py + TITLE_H + 6;
+        listW = px + pw - 13 - listX;
+        filterY = searchY = py + 8;
+        onlyW = listW >= 326 ? 65 : 47;
+        onlyX = closeX - 8 - onlyW;
+        favoriteX = onlyX - 25;
+        int searchRight = list ? favoriteX - 5 : closeX - 8;
+        int space = searchRight - listX;
+        searchW = clamp(Math.round(listW * 0.42f), 70, Math.min(176, space - 58));
+        searchX = searchRight - searchW;
+        menuBtnX = searchX - 2;
+        tabsY = py + TITLE_H;
         if (list) {
-            // the modules list has its own search bar and tabs above it, like a store shelf
-            filterY = bodyY;
-            onlyW = 44;
-            onlyX = listX + listW - onlyW;
-            searchX = listX;
-            searchY = bodyY;
-            searchW = listW - onlyW - 4;
-            menuBtnX = closeX - 6 - 70;
-            listY = bodyY + 38;
-            listH = py + ph - 8 - listY;
+            listY = tabsY + TABS_H + 6;
         }
-        cols = Math.max(1, (listW + TILE_GAP) / (140 + TILE_GAP));
+        listH = py + ph - 10 - listY;
+        cols = Math.max(1, (listW + TILE_GAP) / ((pc.compactRows() ? 149 : 176) + TILE_GAP));
         tileW = (listW - TILE_GAP * (cols - 1)) / cols;
-        tileH = pc.compactRows() ? ROW_H_COMPACT : ROW_H;
+        tileH = pc.compactRows() ? 22 : 33;
     }
 
     /** Tile i of the grid: x, y, width (menu pixels, scrolled). */
@@ -651,7 +651,6 @@ public final class Menu {
         return new int[] {listX + col * (tileW + TILE_GAP), listY + row * (tileH + TILE_GAP) - Math.round(smoothScroll), tileW};
     }
 
-    private static final int ROW_H = 27, ROW_H_COMPACT = 20;
 
     /** With animations off, every fade and slide counts as long finished. */
     private long anim(long started) {
@@ -660,31 +659,20 @@ public final class Menu {
 
     /** A row's switch, on the right: x, y, width, height. */
     private int[] toggleAt(int[] c) {
-        return new int[] {c[0] + c[2] - 7 - 24, c[1] + (tileH - 11) / 2, 24, 11};
+        return new int[] {c[0] + c[2] - 29, c[1] + (tileH - 10) / 2, 21, 10};
     }
 
-    private static final int GEAR = 14;
-    private static final int GRID_H = 15 * 7 + 26;   // the crosshair pixel grid's row
+    private static final int GRID_H = 15 * 7 + 26;
 
-    /** A tile's options button: x, y (GEAR square), right of the on/off bar. */
-    private int[] gearAt(int[] c) {
-        return new int[] {c[0] + c[2] - 5 - GEAR, c[1] + tileH - 19};
-    }
-
-    /** A row's star (favourite), left of the switch: x, y (11 square). */
     private int[] starAt(int[] c) {
-        return new int[] {c[0] + c[2] - 7 - 24 - 15, c[1] + (tileH - 9) / 2};
-    }
-
-    private int tabY(int i) {
-        return listY + 14 + i * (TAB_H + 3);
+        return new int[] {c[0] + c[2] - 44, c[1] + (tileH - 10) / 2};
     }
 
     // ------------------------------------------------------------ drawing
 
     /** How far the opening fade has got, 0-1; adapters use it to fade the background shade too. */
     public float fade() {
-        return FadeDraw.progress(anim(openedAt), 180);
+        return FadeDraw.progress(anim(openedAt), 145);
     }
 
     public void render(Draw raw, int screenMx, int screenMy) {
@@ -712,8 +700,9 @@ public final class Menu {
         }
         SelfTest.count(editingHud ? "editor" : "menu");
         long now = System.currentTimeMillis();
-        float dt = lastFrame == 0 ? 0f : Math.min(0.1f, (now - lastFrame) / 1000f);
+        float dt = lastFrame == 0 ? 0f : Math.max(0f, Math.min(0.1f, (now - lastFrame) / 1000f));
         lastFrame = now;
+        frameTime = dt;
         if (editingHud) {
             editor.render(raw, screenMx, screenMy, k);
             return;
@@ -721,15 +710,20 @@ public final class Menu {
         float t = fade();
         Draw d = t < 1f ? new FadeDraw(raw, t) : raw;
         d.pushScale(0, 0, k);
+        sideHint = null;
         renderMenu(d, Math.round(screenMx / k), Math.round(screenMy / k), p, t, dt, now);
+        if (sideHint != null && dropdown == null && !picker.open()) {
+            int x = listX - 7, w = d.width(sideHint) + 14;
+            d.roundRect(x, sideHintY, w, 18, 4, MenuStyle.FIELD);
+            d.roundOutline(x, sideHintY, w, 18, 4, MenuStyle.BORDER);
+            d.text(sideHint, x + 7, sideHintY + 5, Theme.TEXT, false);
+        }
         d.popScale();
     }
 
     private void renderMenu(Draw d, int mx, int my, Platform p, float t, float dt, long now) {
         if (t < 1f) {
-            // Rise into place as it fades in.
-            float e = 1f - (1f - t) * (1f - t);
-            int lift = Math.round((1f - e) * 12);
+            int lift = Math.round((1f - t) * 4);
             py += lift;
             listY += lift;
             searchY += lift;
@@ -741,52 +735,67 @@ public final class Menu {
         }
         int a = pc.accent();
 
-        d.roundRect(px, py, pw, ph, 4, pc.menuBg(MenuStyle.WINDOW));
-        d.roundOutline(px, py, pw, ph, 4, MenuStyle.BORDER);
-        d.rect(px + 1, py + TITLE_H, pw - 2, 1, MenuStyle.BORDER);
-
-        int ty = py + (TITLE_H - 8) / 2;
-        int titleX = px + 12;
-        int titleRight = view == 0 && page == null ? menuBtnX : searchX - 8;
-        String title = d.trim(crumb(), Math.round((titleRight - titleX) / 1.2f));
-        d.textScaled(title, titleX, ty - 1, Theme.TEXT, 1.2f, false);
-        boolean closeHover = in(mx, my, closeX, closeY, 16, 16);
-        float cg = sideGlowOf("close", closeHover, dt);
-        d.roundRect(closeX, closeY, 16, 16, 3, Theme.mix(0x00000000, MenuStyle.ROW_HOVER, cg));
-        int xc = Theme.mix(Theme.MUTED, 0xFFFFFFFF, cg);
-        if (d.hasTextures()) {
-            MenuIcons.draw(d, "close", closeX + 4, closeY + 4, 8, xc);
-        } else {
-            for (int i = 0; i < 6; i++) {  // a small drawn ×, crisp at any GUI scale
-                d.rect(closeX + 5 + i, closeY + 5 + i, 1, 1, xc);
-                d.rect(closeX + 10 - i, closeY + 5 + i, 1, 1, xc);
-            }
-        }
-
-        // Search (it searches whatever page you're on), and ≡ (only what's on) for the modules
         MenuPanel pn = page == null ? panel() : null;
         boolean searchable = canSearch(pn);
-        if (view == 0 && page == null) {
+        boolean library = view == 0 && page == null;
+        if (pc.menuBackground() == 0) {
+            d.shadow(px, py, pw, ph);
+        }
+        d.roundRect(px, py, pw, ph, 7, pc.menuBg(MenuStyle.WINDOW));
+        int divider = sideX + sideW + 7;
+        int rail = pc.menuBg(MenuStyle.SIDE);
+        d.roundRect(px, py, divider - px, ph, 7, rail);
+        d.rect(divider - 7, py, 7, ph, rail);
+        d.rect(divider, py + 1, 1, ph - 2, MenuStyle.DIVIDER);
+        d.roundOutline(px, py, pw, ph, 7, MenuStyle.BORDER);
+        if (!library) {
+            d.rect(divider + 1, py + TITLE_H, px + pw - divider - 2, 1, MenuStyle.DIVIDER);
+        }
+
+        if (sideW < 50 || !d.hasTextures()) {
+            Glass.logo(d, sideX + 5, py + 8, 2.25f, Theme.TEXT);
+        } else {
+            d.texture(Art.wordmark(50), sideX + 9, py + 12, 50, 13, 0, 0, 1, 1, Theme.TEXT);
+        }
+
+        int titleX = listX;
+        if (page != null) {
+            boolean back = in(mx, my, listX, searchY, 18, TABBAR_H);
+            float glow = sideGlowOf("back", back, dt);
+            d.roundRect(listX, searchY, 18, TABBAR_H, 4, Theme.withAlpha(a, Math.round(glow * 32)));
+            Icons.BACK.draw(d, listX + 3, py + 12, 12, Theme.mix(MenuStyle.SECONDARY, Theme.TEXT, glow));
+            titleX += 23;
+        }
+        if (!searchable) {
+            menuBtnX = closeX - 2;
+        }
+        String title = d.fitLabel(crumb(), menuBtnX - titleX - 4);
+        d.label(title, titleX, py + 14, Theme.TEXT);
+        float cg = sideGlowOf("close", in(mx, my, closeX, closeY, 16, 16), dt);
+        d.roundRect(closeX, closeY, 16, 16, 4, Theme.withAlpha(a, Math.round(cg * 24)));
+        Icons.CLOSE.draw(d, closeX + 3, closeY + 3, 10, Theme.mix(MenuStyle.SECONDARY, Theme.TEXT, cg));
+        if (library) {
             drawFilters(d, mx, my, dt, a);
         }
         if (searchable) {
             boolean searching = !search.isEmpty();
-            d.roundRect(searchX, searchY, searchW, TABBAR_H, 3, MenuStyle.FIELD);
-            d.roundOutline(searchX, searchY, searchW, TABBAR_H, 3, searchFocused ? a : MenuStyle.BORDER);
-            boolean caret = searchFocused && (now / 500) % 2 == 0;
-            String shown = searching || searchFocused ? search + (caret ? "|" : "")
-                    : pn != null ? pn.placeholder() : page != null ? "Search settings" : "Search modules";
-            MenuIcons.draw(d, "search", searchX + 5, searchY + 4, searching ? a : Theme.FAINT);
-            if (searchFocused) {
-                while (!shown.isEmpty() && d.width(shown) > searchW - 22) {
-                    shown = shown.substring(shown.offsetByCodePoints(0, 1));
-                }
+            boolean hovering = in(mx, my, searchX, searchY, searchW, TABBAR_H);
+            float focus = sideGlowOf("search", searchFocused || hovering, dt);
+            d.roundRect(searchX, searchY, searchW, TABBAR_H, 5, MenuStyle.FIELD);
+            d.roundOutline(searchX, searchY, searchW, TABBAR_H, 5,
+                    Theme.mix(MenuStyle.BORDER, searchFocused ? a : 0xFF565860, focus));
+            Icons.SEARCH.draw(d, searchX + 6, searchY + 5, 10, searchFocused ? a : MenuStyle.SUBTLE);
+            String hint = pn != null ? pn.placeholder() : page != null ? "Search settings" : view == 2 ? "Search keybinds" : "Search modules";
+            int room = searchW - (searching ? 40 : 26);
+            String shown = searchFocused ? tail(d, search, room) : d.trim(searching ? search : hint, room);
+            d.text(shown, searchX + 20, searchY + 6, searching || searchFocused ? Theme.TEXT : MenuStyle.SUBTLE, false);
+            if (searchFocused && (!pc.animations() || (now / 500) % 2 == 0)) {
+                d.rect(searchX + 21 + d.width(shown), searchY + 5, 1, 10, a);
             }
-            d.text(d.trim(shown, searchW - 22), searchX + 17, searchY + 4, searching || searchFocused ? Theme.TEXT : Theme.MUTED, false);
-        }
-
-        if (in(mx, my, px + 6, py + 4, Math.max(0, menuBtnX - px - 8), TITLE_H - 9)) {
-            d.rect(titleX, py + TITLE_H, Math.round(d.width(title) * 1.2f), 1, Theme.MUTED);
+            if (searching) {
+                boolean clear = in(mx, my, searchX + searchW - 17, searchY, 17, TABBAR_H);
+                Icons.CLOSE.draw(d, searchX + searchW - 13, searchY + 6, 8, clear ? Theme.TEXT : MenuStyle.SUBTLE);
+            }
         }
         int hot = resizingWindow ? resizeEdges : movingWindow ? 0 : resizeEdgesAt(mx, my);
         p.setCursor(hot == 0 ? 0 : cursorFor(hot));
@@ -804,18 +813,17 @@ public final class Menu {
                 d.rect(px, (hot & 4) != 0 ? py : py + ph - 2, pw, 2, c);
             }
         }
-        int grip = hot != 0 ? a : Theme.MUTED;
-        for (int i = 0; i < 3; i++) {
-            d.rect(px + pw - 6 - 3 * i, py + ph - 6, 1, 1, grip);
-            if (i > 0) d.rect(px + pw - 6, py + ph - 6 - 3 * i, 1, 1, grip);
-        }
         drawSidebar(d, mx, my, dt, a);
         boolean editHover = in(mx, my, editX, editY, editW, editH);
         float eg = sideGlowOf("edit", editHover, dt);
         MenuStyle.button(d, editX, editY, editW, editH, false, eg, a, editHover && p.mouseHeld() == 1);
-        MenuIcons.draw(d, "hud", editX + 8, editY + 4, Theme.MUTED);
-        String edit = "Edit HUD";
-        d.text(edit, editX + (editW - d.width(edit)) / 2 + 5, editY + 5, Theme.TEXT, false);
+        Icons.HUD.draw(d, sideW < 50 ? editX + 10 : editX + 9, editY + 5, 11, Theme.TEXT);
+        if (sideW >= 50) {
+            d.text("Edit HUD", editX + 27, editY + 6, Theme.TEXT, false);
+        } else if (editHover) {
+            sideHint = "Edit HUD";
+            sideHintY = editY + 1;
+        }
 
         if (page != null) {
             renderPage(d, mx, my, p, dt, now, a);
@@ -830,12 +838,7 @@ public final class Menu {
             return;
         }
         if (pn != null) {
-            // pages slide in a little from the right when chosen
-            float st = FadeDraw.progress(anim(listShownAt), 220);
-            float se = 1f - (1f - st) * (1f - st);
-            int off = Math.round((1f - se) * 10);
-            Draw pd = st < 1f ? new FadeDraw(d, 0.2f + 0.8f * st) : d;
-            pn.render(pd, mx, my, listX + off, listY, listW, listH, dt, now, a);
+            pn.render(transition(d, listShownAt), mx, my, listX, listY, listW, listH, dt, now, a);
             return;
         }
 
@@ -844,125 +847,130 @@ public final class Menu {
         int rows = (mods.size() + cols - 1) / cols;
         maxScroll = Math.max(0, rows * (tileH + TILE_GAP) - TILE_GAP - listH);
         scroll = clamp(scroll, 0, maxScroll);
-        smoothScroll += (scroll - smoothScroll) * Math.min(1f, dt * 18f);
+        smoothScroll = follow(smoothScroll, scroll, 24, dt);
         if (Math.abs(scroll - smoothScroll) < 0.5f) {
             smoothScroll = scroll;
         }
 
-        // Clipping works in screen pixels on every version, so step out of the scale for it.
-        clipArea(d, listX - 2, listY, listW + 4, listH);
+        clipArea(d, listX, listY, listW, listH);
+        Draw content = transition(d, listShownAt);
         boolean mouseInList = in(mx, my, listX, listY, listW, listH);
-        for (int i = 0; i < mods.size(); i++) {
+        int stride = tileH + TILE_GAP;
+        int first = Math.max(0, Math.round(smoothScroll) / stride * cols);
+        int end = Math.min(mods.size(), first + (listH / stride + 2) * cols);
+        for (int i = first; i < end; i++) {
             Module m = mods.get(i);
             int[] c = card(i);
-            int cx = c[0], cy = c[1], cw = c[2];
-            if (cy + tileH < listY || cy > listY + listH) {
-                continue;
-            }
-            // Cards pop in one after another when the menu (or a new category) opens.
-            float raw = FadeDraw.progress(anim(listShownAt + Math.min(i, 18) * 14L), 240);
-            float appear = Math.max(0f, Math.min(1f, raw * 1.4f));
-            Draw cd = appear < 1f ? new FadeDraw(d, 0.05f + 0.95f * appear) : d;
-            if (raw < 1f) {
-                cy += Math.round((1f - Glass.backOut(raw)) * 8);
-            }
-            boolean hover = mouseInList && in(mx, my, cx, cy, cw, tileH);
-            float g = ease(rowGlow, m, hover ? 1f : 0f, dt * 10f);
-            float on = animate(m, dt);
-            cy -= Math.round(g * 1.5f);
-            c = new int[] {cx, cy, cw};
-            drawTile(cd, m, c, mx, my, hover, g, on, a, p);
+            boolean hover = mouseInList && in(mx, my, c[0], c[1], c[2], tileH);
+            float glow = follow(rowGlow.getOrDefault(m, 0f), hover ? 1 : 0, 30, dt);
+            rowGlow.put(m, glow);
+            drawTile(content, m, c, mx, my, hover, glow, animate(m, dt), a);
         }
+        scrollEdges(d, listX, listY, listW, listH);
         unclipArea(d);
-
         if (mods.isEmpty()) {
-            String none = !search.isEmpty() ? "Nothing matches \"" + d.trim(search, listW - 80) + "\""
-                    : onlyOn ? "Nothing on in " + (group == null ? "here" : group) : "Nothing here";
-            d.text(none, listX + (listW - d.width(none)) / 2, listY + listH / 2 - 8, Theme.MUTED, false);
-            String hint = !search.isEmpty() ? "Backspace clears the search" : onlyOn ? "Click Only on to see everything" : "";
-            d.text(hint, listX + (listW - d.width(hint)) / 2, listY + listH / 2 + 4, Theme.FAINT, false);
+            String none = !search.isEmpty() ? "No modules match “" + d.trim(search, listW - 110) + "”"
+                    : favoritesOnly && onlyOn ? "No active favorites here"
+                    : favoritesOnly ? "No favorites in this selection" : "No active modules in this selection";
+            String hint = !search.isEmpty() ? "Clear the search to see more modules"
+                    : favoritesOnly && onlyOn ? "Turn off Active to see disabled favorites"
+                    : favoritesOnly ? "Star a module to keep it here" : "Turn off Active to see all modules";
+            int center = listX + listW / 2;
+            d.label(none, center - d.labelWidth(none) / 2, listY + listH / 2 - 12, Theme.TEXT);
+            d.text(hint, center - d.width(hint) / 2, listY + listH / 2 + 4, MenuStyle.SUBTLE, false);
         }
         scrollbar(d, listY, listH, in(mx, my, listX, listY, listW + 8, listH), a);
     }
 
-    /**
-     * The bar above the list: how many are on (in the title), the search box, the Only on
-     * button and a tab for each group. Tabs that don't fit scroll sideways with the wheel.
-     */
-    private void drawFilters(Draw d, int mx, int my, float dt, int a) {
-        int on = 0, all = 0;
-        for (Module m : pc.modules()) {
-            if (pc.platform().supports(m.id)) {
-                all++;
-                if (m.enabled()) on++;
+    /** Soften the cut through partial rows, leaving the first and last rows clear at rest. */
+    private void scrollEdges(Draw d, int x, int y, int w, int h) {
+        if (maxScroll == 0 || !d.hasTextures() || pc.menuBackground() != 0) return;
+        int depth = 7;
+        String mask = Draw.GUI + "spot.png";
+        if (smoothScroll > 0) {
+            d.texture(mask, x, y, w, depth, 0.5f, 0.5f, 0.5f, 1f,
+                    Theme.withAlpha(MenuStyle.WINDOW, Math.round(228 * Math.min(1, smoothScroll / depth))));
+        }
+        if (smoothScroll < maxScroll) {
+            d.texture(mask, x, y + h - depth, w, depth, 0.5f, 0f, 0.5f, 0.5f,
+                    Theme.withAlpha(MenuStyle.WINDOW, Math.round(228 * Math.min(1, (maxScroll - smoothScroll) / depth))));
+        }
+    }
+
+    private Draw transition(Draw d, long start) {
+        float progress = FadeDraw.progress(anim(start), 130);
+        return progress >= 1f ? d : new FadeDraw(d, 0.28f + 0.72f * progress);
+    }
+
+    private void drawFilters(Draw d, int mx, int my, float dt, int accent) {
+        int active = 0;
+        if (onlyW >= 60) {
+            for (Module m : pc.modules()) {
+                if (m.enabled() && pc.platform().supports(m.id)) active++;
             }
         }
-        String count = on + " of " + all + " on";
-        d.text(count, closeX - 8 - d.width(count), py + (TITLE_H - 8) / 2 + 1, Theme.FAINT, false);
+        boolean overStar = in(mx, my, favoriteX, filterY, 20, TABBAR_H);
+        boolean overActive = in(mx, my, onlyX, filterY, onlyW, TABBAR_H);
+        MenuStyle.button(d, favoriteX, filterY, 20, TABBAR_H, favoritesOnly, sideGlowOf("stars", overStar, dt), accent);
+        Icons.STAR.draw(d, favoriteX + 4, filterY + 4, 12, favoritesOnly ? Theme.onColor(accent) : Theme.TEXT);
+        MenuStyle.button(d, onlyX, filterY, onlyW, TABBAR_H, onlyOn, sideGlowOf("active", overActive, dt), accent);
+        int ink = onlyOn ? Theme.onColor(accent) : Theme.TEXT;
+        String enabled = onlyW < 60 ? "Active" : "Active  " + active;
+        if (onlyOn && onlyW >= 60) {
+            MenuIcons.draw(d, "check", onlyX + 5, filterY + 6, 8, ink);
+        }
+        d.text(enabled, onlyX + (onlyW - d.width(enabled)) / 2 + (onlyOn && onlyW >= 60 ? 4 : 0), filterY + 6, ink, false);
 
-        boolean oh = in(mx, my, onlyX, filterY, onlyW, TABBAR_H);
-        float og = sideGlowOf("onlyon", oh, dt);
-        d.roundRect(onlyX, filterY, onlyW, TABBAR_H, 3, onlyOn ? Theme.withAlpha(a, 0x50) : Theme.mix(0x18FFFFFF, 0x2CFFFFFF, og));
-        d.roundOutline(onlyX, filterY, onlyW, TABBAR_H, 3, onlyOn ? Theme.withAlpha(a, 0xC0) : 0x1CFFFFFF);
-        String ol = "Only on";
-        d.text(ol, onlyX + (onlyW - d.width(ol)) / 2, filterY + 4, onlyOn ? Theme.TEXT : Theme.mix(Theme.MUTED, Theme.TEXT, og), false);
-
-        int cy = filterY + TABBAR_H + 5, ch = 14;
         chipHits.clear();
-        // Tabs tighten up before they scroll: most windows then fit every tab without hiding any.
-        int pad = 12, gap = 3, total = 0;
-        boolean shortNames = false;
-        for (int tight = 0; tight < 4; tight++) {
-            total = 0;
-            for (int i = 0; i <= ModuleGroups.ALL.length; i++) {
-                String label = i == 0 ? "All" : tabLabel(ModuleGroups.ALL[i - 1], shortNames);
-                total += d.width(label) + pad + (i > 0 ? gap : 0);
-            }
-            if (total <= listW) break;
-            if (tight < 2) {
-                pad = tight == 0 ? 8 : 6;
-                gap = tight == 0 ? 2 : 1;
-            } else {
-                shortNames = true;
+        int tabCount = ModuleGroups.ALL.length + 1;
+        int labels = d.width("All");
+        for (String name : ModuleGroups.ALL) {
+            labels += d.width(name);
+        }
+        boolean shorten = labels + tabCount * 9 > listW;
+        if (shorten) {
+            labels = d.width("All");
+            for (String name : ModuleGroups.ALL) {
+                labels += d.width(tabLabel(name, true));
             }
         }
-        chipMax = Math.max(0, total - listW);
+        boolean overflow = labels + tabCount * 8 > listW;
+        tabLeft = listX + (overflow ? 14 : 0);
+        tabRight = listX + listW - (overflow ? 14 : 0);
+        int padding = clamp((tabRight - tabLeft - labels) / tabCount, 8, 18);
+        chipMax = Math.max(0, labels + tabCount * padding - (tabRight - tabLeft));
         chipScroll = clamp(chipScroll, 0, chipMax);
-        clipArea(d, listX, cy - 1, listW, ch + 2);
-        int x = listX - chipScroll;
-        for (int i = 0; i <= ModuleGroups.ALL.length; i++) {
-            String g = i == 0 ? null : ModuleGroups.ALL[i - 1];
-            String label = g == null ? "All" : tabLabel(g, shortNames);
-            int w = d.width(label) + pad;
-            boolean sel = g == null ? group == null : g.equals(group);
-            boolean hv = in(mx, my, x, cy, w, ch) && in(mx, my, listX, cy, listW, ch);
-            float hg = sideGlowOf("chip:" + label, hv, dt);
-            if (sel) {
-                selX = x + pad / 2 - 2;   // the underline: the label's width and a little
-                selW = w - pad + 4;
-            } else if (hg > 0.01f) {
-                d.roundRect(x, cy, w, ch, 3, Theme.withAlpha(0xFFFFFF, Math.round(0x14 * hg)));
-            }
-            d.text(label, x + pad / 2, cy + 3, sel ? Theme.TEXT : Theme.mix(Theme.MUTED, Theme.TEXT, hg), false);
-            chipHits.add(new Hit(g == null ? "" : g, x, cy, w, ch, null));
-            x += w + gap;
+        if (overflow) {
+            arrowLeft(d, listX + 3, tabsY + 7, chipScroll > 0 ? Theme.TEXT : MenuStyle.BORDER);
+            arrowRight(d, tabRight + 5, tabsY + 7, chipScroll < chipMax ? Theme.TEXT : MenuStyle.BORDER);
         }
-        // the underline glides over to the chosen tab instead of jumping
+        d.rect(listX, tabsY + TABS_H - 1, listW, 1, MenuStyle.DIVIDER);
+        clipArea(d, tabLeft, tabsY, tabRight - tabLeft, TABS_H);
+        int x = tabLeft - chipScroll;
+        for (int i = 0; i < tabCount; i++) {
+            String g = i == 0 ? null : ModuleGroups.ALL[i - 1];
+            String name = g == null ? "All" : tabLabel(g, shorten);
+            int w = d.width(name) + padding;
+            boolean selected = java.util.Objects.equals(group, g);
+            boolean hover = in(mx, my, x, tabsY, w, TABS_H) && mx >= tabLeft && mx < tabRight;
+            float glow = sideGlowOf("tab." + name, hover, dt);
+            if (selected) {
+                selX = x - tabLeft + chipScroll + padding / 2 - 2;
+                selW = w - padding + 4;
+            }
+            int color = selected ? Theme.TEXT : Theme.mix(MenuStyle.SUBTLE, Theme.TEXT, glow);
+            d.text(name, x + padding / 2, tabsY + 6, color, false);
+            chipHits.add(new Hit(g == null ? "" : g, x, tabsY, w, TABS_H, null));
+            x += w;
+        }
         if (lineW <= 0) {
             lineX = selX;
             lineW = selW;
         }
-        float ease = Math.min(1f, dt * 14f);
-        lineX += (selX - lineX) * ease;
-        lineW += (selW - lineW) * ease;
-        d.rect(Math.round(lineX), cy + ch - 1, Math.max(2, Math.round(lineW)), 1, a);
+        lineX = follow(lineX, selX, 30, dt);
+        lineW = follow(lineW, selW, 30, dt);
+        d.rect(tabLeft + Math.round(lineX) - chipScroll, tabsY + TABS_H - 2, Math.round(lineW), 2, accent);
         unclipArea(d);
-        if (chipMax > 0) {   // a fade at the edge says there's more to the side
-            int fx = listX + listW - 10;
-            for (int i = 0; i < 10; i++) {
-                d.rect(fx + i, cy, 1, ch, Theme.withAlpha(MenuStyle.WINDOW, chipScroll >= chipMax ? 0 : i * 22));
-            }
-        }
     }
 
     /** A tab's name; the long ones get a short form when the window is narrow. */
@@ -975,52 +983,101 @@ public final class Menu {
 
     /** True over the row of tabs (the wheel scrolls them sideways there). */
     private boolean overChips(int mx, int my) {
-        return view == 0 && page == null && in(mx, my, listX, filterY + TABBAR_H + 4, listW, 16);
+        return view == 0 && page == null && in(mx, my, listX, tabsY, listW, TABS_H);
     }
 
-    /**
-     * One feature's row: its icon, name and a short line on what it does, with the switch on
-     * the right. Clicking the row opens its options; the star (on hover) keeps it near the top.
-     */
-    private void drawTile(Draw cd, Module m, int[] c, int mx, int my, boolean hover, float g, float on, int a, Platform p) {
-        int cx = c[0], cy = c[1], cw = c[2];
-        cd.roundRect(cx, cy, cw, tileH, 3, Theme.mix(MenuStyle.ROW, MenuStyle.ROW_HOVER, g));
-        int ic = 18;
-        int ix = cx + 5, iy = cy + (tileH - ic) / 2;
-        Object stack = p.icon(Icons.of(m));
-        if (stack != null) {
-            cd.item(stack, ix + 1, iy + 1);
-        } else {
-            categoryIcon(cd, m.category, ix + 4, iy + 4, on > 0.5f ? a : Theme.MUTED);
-        }
-        int tx = ix + ic + 5;
-        int[] tg = toggleAt(c);
-        int[] st = starAt(c);
-        int room = (hover || m.favorite ? st[0] - 3 : tg[0] - 5) - tx;
-        boolean warn = hover && m.warning() != null;
-        String title = cd.trim(m.displayName(), room);
+    private void drawTile(Draw d, Module m, int[] c, int mx, int my, boolean hover, float glow, float on, int accent) {
+        int x = c[0], y = c[1], w = c[2];
         boolean compact = pc.compactRows();
-        int ty = compact ? cy + (tileH - 8) / 2 : cy + 5;
-        cd.text(title, tx, ty, Theme.TEXT, false);
-        if (m.key >= 0) {   // its key, after the name
+        int[] toggle = toggleAt(c);
+        int[] star = starAt(c);
+        int fill = Theme.mix(MenuStyle.ROW, 0xFF292B30, on);
+        d.roundRect(x, y, w, tileH, 5, Theme.mix(fill, 0xFF35373D, glow));
+        int icon = compact ? 11 : 14;
+        int tint = Theme.mix(MenuStyle.SECONDARY, accent, on);
+        Icons.of(m).draw(d, x + 8, y + (tileH - icon) / 2, icon, Theme.mix(tint, Theme.TEXT, glow * 0.6f));
+
+        int tx = x + (compact ? 25 : 29);
+        int room = star[0] - tx - 2;
+        int ty = compact ? y + 7 : y + 6;
+        String title = m.displayName();
+        if ((m.id.equals("place_animation") || m.id.equals("clean_menus")) && title.equals(m.name) && d.labelWidth(title) > room) {
+            if (m.id.equals("place_animation")) title = "Block placement";
+            if (m.id.equals("clean_menus")) title = "Menu textures";
+        }
+        String name = d.fitLabel(title, room);
+        d.label(name, tx, ty, Theme.TEXT);
+        if (m.key >= 0) {
             String key = Keys.name(m.key);
-            int kx = tx + cd.width(title) + 4;
-            if (kx + cd.width(key) + 4 < tx + room) {
-                cd.roundRect(kx, ty - 1, cd.width(key) + 4, 10, 2, 0x40000000);
-                cd.text(key, kx + 2, ty, Theme.FAINT, false);
+            int kx = tx + d.labelWidth(name) + 6;
+            if (kx + d.width(key) + 5 <= tx + room) {
+                d.roundRect(kx, ty - 1, d.width(key) + 5, 11, 2, MenuStyle.FIELD);
+                d.text(key, kx + 3, ty, MenuStyle.SECONDARY, false);
             }
         }
         if (!compact) {
-            String sub = cd.trim(warn ? m.warning() : m.description, room);
-            cd.text(sub, tx, cy + 15, warn ? Theme.OK : Theme.MUTED, false);
+            String warning = hover ? m.warning() : null;
+            String detail = warning == null ? summary(m) : warning;
+            d.text(d.trim(detail, room), tx, y + 19, warning != null ? Theme.OK : MenuStyle.SUBTLE, false);
         }
-        if (m.favorite || hover) {
-            boolean starHover = hover && in(mx, my, st[0] - 2, st[1] - 2, 15, 15);
-            MenuIcons.draw(cd, m.favorite ? "star" : "star_o", st[0], st[1],
-                    m.favorite ? a : starHover ? Theme.TEXT : Theme.withAlpha(Theme.MUTED, 0xA0));
+        if (m.favorite) {
+            MenuIcons.draw(d, "star", star[0], star[1], 10, accent);
+        } else if (glow > 0.01f) {
+            boolean over = in(mx, my, star[0] - 2, star[1] - 2, 14, 14);
+            Icons.STAR.draw(d, star[0], star[1], 10, Theme.withAlpha(Theme.TEXT, Math.round((over ? 255 : 154) * glow)));
         }
-        boolean swHover = hover && in(mx, my, tg[0] - 2, tg[1] - 3, tg[2] + 4, tg[3] + 6);
-        MenuStyle.toggle(cd, tg[0], tg[1], 24, 11, on, a, swHover);
+        boolean overToggle = hover && mx >= toggle[0] - 3;
+        MenuStyle.toggle(d, toggle[0], toggle[1], toggle[2], toggle[3], on, accent, overToggle);
+    }
+
+    /** In the effects library the saved style is more useful than a generic description. */
+    private static String summary(Module m) {
+        switch (m.id) {
+            case "old_animations": return "Classic combat poses";
+            case "menu_3d": return "Tilt menus in 3D";
+            case "action_bar": return "Resize or hide text";
+            case "anti_leak": return "Hide block rotations";
+            case "anti_afk": return "Move while idle";
+            case "area_miner": return "Mine a marked area";
+            case "armor": return "Gear durability";
+            case "arrows": return "Arrows remaining";
+            case "auto_reconnect": return "Rejoin after a kick";
+            case "better_f3": return "Custom debug screen";
+            case "block_count": return "Blocks in your inventory";
+            case "block_outline": return "Line color and width";
+            case "chat": return "Time and spam filters";
+            case "chunk_fade": return "Fade in new chunks";
+            case "clips": return "Save recent gameplay";
+            case "cooldowns": return "Item cooldown timers";
+            case "coords": return "Position and facing";
+            case "clean_menus": return "Use DART menu textures";
+            case "place_animation": return "Ease blocks into place";
+            case "crosshair": return "Draw or pick a reticle";
+            case "entity_culling": return "Skip hidden entities";
+            case "fly_stop": return "Stop flight drift";
+            case "hand_position": return "Offset, size and angle";
+            case "hit_color": return "Flash and crit colors";
+            case "lyrics": return "Song lyrics in 3D";
+            case "main_menu": return "DART home screen";
+            case "nether_coords": return "Portal coordinates";
+            case "nick_hider": return "Mask your name";
+            case "pause_menu": return "DART pause screen";
+            case "players": return "Server population";
+            case "scoreboard": return "Size and position";
+            case "static_sky": return "Freeze sky movement";
+            case "tab_list": return "Names and ping";
+            case "target": return "Target details";
+            case "totems": return "Totems remaining";
+            case "zero_delay": return "Crystal and anchor hits";
+        }
+        if (m.hasPreview() && !(m instanceof HudModule)) {
+            for (Setting setting : m.settings()) {
+                if (setting instanceof ChoiceSetting) {
+                    return ((ChoiceSetting) setting).text();
+                }
+            }
+        }
+        return m.description;
     }
 
     /** Where you are, for the title: "Modules / HUD", "Mods / Browse"... */
@@ -1045,11 +1102,14 @@ public final class Menu {
         return "";
     }
 
+    private float follow(float value, float target, float speed, float dt) {
+        return pc.animations() ? MenuStyle.follow(value, target, speed, dt) : target;
+    }
+
     private float sideGlowOf(String id, boolean on, float dt) {
-        Float g = sideGlow.get(id);
-        float v = Glass.ease(g == null ? 0f : g, on, dt);
-        sideGlow.put(id, v);
-        return v;
+        float value = follow(sideGlow.getOrDefault(id, 0f), on ? 1 : 0, 28, dt);
+        sideGlow.put(id, value);
+        return value;
     }
 
     /** One drawn line of the sidebar, kept until the selection pill is under it. */
@@ -1074,7 +1134,7 @@ public final class Menu {
     private void drawSidebar(Draw d, int mx, int my, float dt, int a) {
         sideHits.clear();
         rows.clear();
-        d.rect(sideX + sideW + 4, sideY, 1, editY + editH - sideY, MenuStyle.BORDER);
+        boolean narrow = sideW < 50;
         int lines = 0, dividers = 0;
         for (Node n : SIDEBAR) {
             if (n == null) {
@@ -1083,12 +1143,12 @@ public final class Menu {
                 lines += 1 + (n.id.equals(expanded) ? n.kids.length : 0);
             }
         }
-        int rowH = Math.max(11, Math.min(SIDE_ROW, (sideH - 8 - dividers * 7) / Math.max(1, lines)));
+        int rowH = clamp((sideH - 8 - dividers * 7) / (SIDEBAR.length - dividers), 16, SIDE_ROW);
         int ty = (rowH - 8) / 2 + 1;
         sideScroll = Math.min(sideScroll, Math.max(0, 8 + lines * rowH + dividers * 7 - sideH));
         clipArea(d, sideX, sideY, sideW, sideH);
         int y = sideY + 4 - sideScroll;
-        float selY = -1;
+        float selY = Float.NaN;
         boolean selKid = false;
         for (Node n : SIDEBAR) {
             if (n == null) {
@@ -1100,13 +1160,13 @@ public final class Menu {
             if (n.kids.length > 0) {
                 Float e = expand.get(n.id);
                 float target = n.id.equals(expanded) ? 1f : 0f;
-                ex = e == null ? target : e + (target - e) * Math.min(1f, dt * 14f);
+                ex = e == null ? target : follow(e, target, 28, dt);
                 if (Math.abs(target - ex) < 0.01f) {
                     ex = target;
                 }
                 expand.put(n.id, ex);
             }
-            if (n.id.equals(section) || (n.id.equals("modules") && section.equals("cat:all"))) {
+            if (isSelected(n) || (ex <= 0.01f && section.startsWith(n.id + ":"))) {
                 selY = y;
             }
             sideHits.add(new Hit(n.id, sideX + 3, y, sideW - 6, rowH, null));
@@ -1120,32 +1180,37 @@ public final class Menu {
                         selKid = true;
                     }
                     if (ex > 0.9f) {
-                        sideHits.add(new Hit(c.id, sideX + 14, y, sideW - 17, rowH - 2, null));
+                        sideHits.add(new Hit(c.id, sideX + 3, y, sideW - 6, rowH - 2, null));
                     }
-                    rows.add(new Row(c, y, Math.max(0f, Math.min(1f, ex * 1.3f - 0.3f)), 0f, true));
+                    rows.add(new Row(c, y, Math.max(0f, (ex - 0.55f) / 0.45f), 0f, true));
                     y += Math.round((rowH - 1) * ex);
                 }
                 // a thin line of the accent joining the group's pages
-                d.rect(sideX + 10, kidsTop, 1, Math.max(0, y - kidsTop - 3), Theme.withAlpha(a, Math.round(0x60 * ex)));
+                d.rect(sideX + (narrow ? 4 : 13), kidsTop, 1, Math.max(0, y - kidsTop - 3), Theme.withAlpha(a, Math.round(0x35 * ex)));
             }
         }
         maxSideScroll = Math.max(0, y + sideScroll + 4 - sideY - sideH);
         // hover washes, under everything else
         for (Row r : rows) {
+            if (narrow && in(mx, my, sideX, sideY, sideW, sideH)
+                    && in(mx, my, sideX + 3, r.y, sideW - 6, r.kid ? rowH - 2 : rowH)) {
+                sideHint = r.n.label;
+                sideHintY = r.y;
+            }
             boolean selected = isSelected(r.n);
-            int rx = r.kid ? sideX + 14 : sideX + 3, rw = r.kid ? sideW - 17 : sideW - 6, rh = r.kid ? rowH - 2 : rowH;
+            int rx = sideX + 1, rw = sideW - 2, rh = r.kid ? rowH - 2 : rowH - 1;
             float g = sideGlowOf("n:" + r.n.id, r.alpha > 0.9f && in(mx, my, rx, r.y, rw, rh), dt);
             if (!selected && g > 0.01f) {
                 d.roundRect(rx, r.y, rw, rh, 4, Theme.withAlpha(0xFFFFFF, Math.round(0x16 * g * r.alpha)));
             }
         }
         // The selection slides between sidebar rows.
-        if (selY >= 0) {
-            sideSlide = sideSlide < 0 ? selY : sideSlide + (selY - sideSlide) * Math.min(1f, dt * 16f);
-            int sx = selKid ? sideX + 14 : sideX + 3, sw = selKid ? sideW - 17 : sideW - 6, sh = selKid ? rowH - 2 : rowH;
-            int sy = Math.round(sideSlide);
-            d.roundRect(sx, sy, sw, sh, 3, Theme.mix(MenuStyle.ROW, a, 0.18f));
-            d.rect(sx, sy + 2, 1, sh - 4, a);
+        if (!Float.isNaN(selY)) {
+            float target = selY - sideY + sideScroll;
+            sideSlide = sideSlide < 0 ? target : follow(sideSlide, target, 32, dt);
+            int sh = selKid ? rowH - 2 : rowH - 1;
+            int sy = sideY - sideScroll + Math.round(sideSlide);
+            d.roundRect(sideX + 1, sy, sideW - 2, sh, 4, Theme.mix(MenuStyle.ROW, a, 0.095f));
         }
         // icons and names on top
         for (Row r : rows) {
@@ -1153,6 +1218,11 @@ public final class Menu {
                 continue;
             }
             Draw rd = r.alpha < 1f ? new FadeDraw(d, r.alpha) : d;
+            if (narrow && in(mx, my, sideX, sideY, sideW, sideH)
+                    && in(mx, my, sideX + 3, r.y, sideW - 6, r.kid ? rowH - 2 : rowH)) {
+                sideHint = r.n.label;
+                sideHintY = r.y;
+            }
             boolean selected = isSelected(r.n);
             boolean inside = false;
             for (Node c : r.n.kids) {
@@ -1160,24 +1230,22 @@ public final class Menu {
             }
             Float gl = sideGlow.get("n:" + r.n.id);
             float g = gl == null ? 0f : gl;
+            int color = selected || inside ? Theme.TEXT : Theme.mix(MenuStyle.SECONDARY, Theme.TEXT, g);
             if (r.kid) {
-                int kc = selected ? Theme.TEXT : Theme.mix(Theme.FAINT, Theme.TEXT, g);
-                if (r.n.icon != null) {
-                    MenuIcons.draw(rd, r.n.icon, sideX + 18, r.y + ty - 2, kc);
+                if (narrow) {
+                    Icons icon = r.n.id.endsWith(":installed") ? Icons.LIST : Icons.SEARCH;
+                    icon.draw(rd, sideX + 10, r.y + ty - 2, 11, color);
                 } else {
-                    rd.roundRect(sideX + 19, r.y + ty + 1, 4, 4, 2, kc);
-                }
-                rd.text(rd.trim(r.n.label, sideW - 50), sideX + 31, r.y + ty - 1, kc, false);
-                if (r.n.id.startsWith("cat:")) {  // how many are on
-                    String cnt = String.valueOf(count(Module.Category.valueOf(r.n.id.substring(4)), true));
-                    rd.text(cnt, sideX + sideW - 8 - rd.width(cnt), r.y + ty - 1, selected ? Theme.TEXT : Theme.FAINT, false);
+                    rd.text(r.n.label, sideX + 26, r.y + ty - 1, color, false);
                 }
             } else {
-                int col = selected ? Theme.TEXT : inside ? Theme.TEXT : Theme.mix(Theme.MUTED, Theme.TEXT, g);
-                MenuIcons.draw(rd, r.n.icon, sideX + 8, r.y + ty - 1, col);
-                rd.text(rd.trim(r.n.label, sideW - 36), sideX + 21, r.y + ty, col, false);
-                if (r.n.kids.length > 0) {
-                    Glass.chevron(rd, sideX + sideW - 12, r.y + ty + 1, r.open, selected ? col : Theme.withAlpha(col, 0xB0));
+                r.n.icon.draw(rd, sideX + (narrow ? 9 : 8), r.y + (rowH - 12) / 2, 12, selected ? a : color);
+                if (!narrow) {
+                    int room = sideW - (r.n.kids.length > 0 ? 41 : 30);
+                    rd.text(rd.trim(r.n.label, room), sideX + 26, r.y + ty - 1, color, false);
+                    if (r.n.kids.length > 0) {
+                        Glass.chevron(rd, sideX + sideW - 13, r.y + ty, r.open, MenuStyle.SUBTLE);
+                    }
                 }
             }
         }
@@ -1200,49 +1268,6 @@ public final class Menu {
         });
     }
 
-    /** Small pixel icons for the filter list (9 x 9). */
-    private static void categoryIcon(Draw d, Module.Category c, int x, int y, int col) {
-        if (c == null) {  // All: three lines
-            for (int i = 0; i < 3; i++) {
-                d.rect(x, y + i * 3, 9, 2, col);
-            }
-        } else if (c == Module.Category.HUD) {  // a screen
-            d.outline(x, y, 9, 7, col);
-            d.rect(x + 2, y + 2, 3, 1, col);
-            d.rect(x + 2, y + 4, 5, 1, col);
-            d.rect(x + 3, y + 8, 3, 1, col);
-        } else if (c == Module.Category.UTILITY) {  // a wrench
-            d.rect(x + 1, y, 3, 1, col);
-            d.rect(x, y + 1, 1, 3, col);
-            d.rect(x + 4, y + 1, 1, 2, col);
-            d.rect(x + 1, y + 4, 2, 1, col);
-            for (int i = 0; i < 5; i++) {
-                d.rect(x + 3 + i, y + 3 + i, 2, 1, col);
-            }
-        } else if (c == Module.Category.VISUALS) {  // an eye
-            d.rect(x + 2, y + 1, 5, 1, col);
-            d.rect(x + 1, y + 2, 1, 1, col);
-            d.rect(x + 7, y + 2, 1, 1, col);
-            d.rect(x, y + 3, 1, 3, col);
-            d.rect(x + 8, y + 3, 1, 3, col);
-            d.rect(x + 1, y + 6, 1, 1, col);
-            d.rect(x + 7, y + 6, 1, 1, col);
-            d.rect(x + 2, y + 7, 5, 1, col);
-            d.rect(x + 3, y + 3, 3, 3, col);
-        } else {  // Performance: a lightning bolt
-            d.rect(x + 4, y, 3, 1, col);
-            d.rect(x + 3, y + 1, 3, 1, col);
-            d.rect(x + 2, y + 2, 3, 1, col);
-            d.rect(x + 1, y + 3, 6, 1, col);
-            d.rect(x + 4, y + 4, 2, 1, col);
-            d.rect(x + 3, y + 5, 2, 1, col);
-            d.rect(x + 2, y + 6, 2, 1, col);
-            d.rect(x + 2, y + 7, 1, 1, col);
-        }
-    }
-
-    // ------------------------------------------------------- Settings and Keybinds views
-
     /** Accent colors to pick from in Settings. */
     static final int[] ACCENTS = {
         Theme.AMBER, 0xFF4FB3FF, 0xFF6BE38B, 0xFFFF6B6B, 0xFFB57BFF, 0xFFFF7AD9, 0xFF5CE1E6, 0xFFFFE066, 0xFFEDEEF2,
@@ -1254,7 +1279,7 @@ public final class Menu {
         hits.clear();
         maxScroll = Math.max(0, settingsH - listH);
         scroll = clamp(scroll, 0, maxScroll);
-        smoothScroll += (scroll - smoothScroll) * Math.min(1f, dt * 18f);
+        smoothScroll = follow(smoothScroll, scroll, 24, dt);
         if (Math.abs(scroll - smoothScroll) < 0.5f) {
             smoothScroll = scroll;
         }
@@ -1265,6 +1290,7 @@ public final class Menu {
         int top = y;
         y = settingsRows(d, mx, my, dt, a, x, y, w);
         settingsH = y - top;
+        scrollEdges(d, x, listY, w, listH);
         d.popScale();
         d.unclip();
         d.pushScale(0, 0, k);
@@ -1276,27 +1302,34 @@ public final class Menu {
         picker.render(d, mx, my, a);
     }
 
-    /** A label on the left and a few pill buttons on the right; the chosen one is filled in. */
-    private int choiceRow(Draw d, int mx, int my, int a, String id, String label, String[] options, int chosen,
+    private static final String[] DENSITY = {"Roomy", "Compact"};
+    private static final String[] ANIMATION = {"On", "Off"};
+
+    /** A single segmented control for short, mutually exclusive choices. */
+    private int choiceRow(Draw d, int mx, int my, int a, String prefix, String label, String[] options, int chosen,
                           int x, int y, int w) {
-        int bx = x + w - 6;
-        for (int i = options.length - 1; i >= 0; i--) {
-            String o = options[i];
-            int ow = d.width(o) + 12;
-            bx -= ow;
-            boolean on = chosen == i;
-            boolean hv = in(mx, my, bx, y + 3, ow, 16);
-            MenuStyle.button(d, bx, y + 3, ow, 16, on, hv ? 1f : 0f, a, hv && pc.platform().mouseHeld() == 1);
-            d.text(o, bx + 6, y + 7, on ? Theme.onColor(a) : hv ? Theme.TEXT : Theme.MUTED, false);
-            hit("choice:" + id + ":" + i, bx, y + 3, ow, 16, null);
-            bx -= 3;
+        int end = x + w - 6;
+        int bx = end - 4;
+        for (String option : options) bx -= d.width(option) + 16;
+        d.text(d.trim(label, bx - x - 10), x + 6, y + 7, MenuStyle.SECONDARY, false);
+        d.roundRect(bx, y + 1, end - bx, 20, 5, MenuStyle.FIELD);
+        bx += 2;
+        for (int i = 0; i < options.length; i++) {
+            String option = options[i];
+            int ow = d.width(option) + 16;
+            boolean on = chosen == i, hover = in(mx, my, bx, y + 3, ow, 16);
+            if (on || hover) {
+                d.roundRect(bx, y + 3, ow, 16, 4, on ? a : MenuStyle.ROW);
+            }
+            d.text(option, bx + 8, y + 7, on ? Theme.onColor(a) : hover ? Theme.TEXT : MenuStyle.SECONDARY, false);
+            hit(prefix + i, bx, y + 3, ow, 16, null);
+            bx += ow;
         }
-        d.text(d.trim(label, bx - x - 9), x + 6, y + 7, Theme.MUTED, false);
         return y + SET_H + 2;
     }
 
     private int settingsRows(Draw d, int mx, int my, float dt, int a, int x, int y, int w) {
-        heading(d, "Look", x, y);
+        heading(d, "Appearance", x, y);
         y += 14;
         d.text("Accent color", x + 6, y + 7, Theme.MUTED, false);
         int drawA = a;
@@ -1333,23 +1366,9 @@ public final class Menu {
         }
         a = drawA;
         y += SET_H + 4;
-        // menu background: solid, see-through or none
-        int bx = x + w - 6;
-        for (int i = Peregrine.MENU_BACKGROUNDS.length - 1; i >= 0; i--) {
-            String o = Peregrine.MENU_BACKGROUNDS[i];
-            int ow = d.width(o) + 12;
-            bx -= ow;
-            boolean on = pc.menuBackground() == i;
-            boolean hv = in(mx, my, bx, y + 3, ow, 16);
-            MenuStyle.button(d, bx, y + 3, ow, 16, on, hv ? 1f : 0f, a, hv && pc.platform().mouseHeld() == 1);
-            d.text(o, bx + 6, y + 7, on ? Theme.onColor(a) : hv ? Theme.TEXT : Theme.MUTED, false);
-            hit("menubg:" + i, bx, y + 3, ow, 16, null);
-            bx -= 3;
-        }
-        d.text(d.trim("Menu opacity", bx - x - 9), x + 6, y + 7, Theme.MUTED, false);
-        y += SET_H + 2;
-        y = choiceRow(d, mx, my, a, "rows", "Module rows", new String[] {"Roomy", "Compact"}, pc.compactRows() ? 1 : 0, x, y, w);
-        y = choiceRow(d, mx, my, a, "anim", "Animations", new String[] {"On", "Off"}, pc.animations() ? 0 : 1, x, y, w);
+        y = choiceRow(d, mx, my, a, "menubg:", "Menu opacity", Peregrine.MENU_BACKGROUNDS, pc.menuBackground(), x, y, w);
+        y = choiceRow(d, mx, my, a, "choice:rows:", "Module rows", DENSITY, pc.compactRows() ? 1 : 0, x, y, w);
+        y = choiceRow(d, mx, my, a, "choice:anim:", "Animations", ANIMATION, pc.animations() ? 0 : 1, x, y, w);
         y = moduleRow(d, mx, my, dt, a, "main_menu", "DART Client main menu", x, y, w);
         y = moduleRow(d, mx, my, dt, a, "pause_menu", "DART Client pause menu", x, y, w);
         y = moduleRow(d, mx, my, dt, a, "clean_menus", "Keep resource packs out of menus", x, y, w);
@@ -1403,8 +1422,9 @@ public final class Menu {
     }
 
     private void heading(Draw d, String text, int x, int y) {
-        d.text(text.toUpperCase(), x + 2, y + 2, Theme.FAINT, false);
-        d.rect(x + 4 + d.width(text.toUpperCase()), y + 6, listW - 8 - d.width(text.toUpperCase()), 1, Theme.HAIRLINE);
+        d.label(text, x + 5, y + 2, Theme.TEXT);
+        int start = x + 12 + d.labelWidth(text);
+        d.rect(start, y + 6, listX + listW - 6 - start, 1, MenuStyle.DIVIDER);
     }
 
     private int moduleRow(Draw d, int mx, int my, float dt, int a, String id, String label, int x, int y, int w) {
@@ -1454,7 +1474,7 @@ public final class Menu {
         int rowH = 18;
         maxScroll = Math.max(0, mods.size() * rowH - listH);
         scroll = clamp(scroll, 0, maxScroll);
-        smoothScroll += (scroll - smoothScroll) * Math.min(1f, dt * 18f);
+        smoothScroll = follow(smoothScroll, scroll, 24, dt);
         if (Math.abs(scroll - smoothScroll) < 0.5f) {
             smoothScroll = scroll;
         }
@@ -1469,10 +1489,7 @@ public final class Menu {
                 if (rh || waiting) {
                     d.roundRect(listX, y, listW, rowH - 1, waiting ? Theme.withAlpha(a, 0x20) : Theme.ROW_HOVER);
                 }
-                Object stack = pc.platform().icon(Icons.of(m));
-                if (stack != null) {
-                    d.item(stack, listX + 3, y + 1);
-                }
+                Icons.of(m).draw(d, listX + 6, y + 3, 11, m.enabled() ? a : MenuStyle.SUBTLE);
                 d.text(d.trim(m.displayName(), listW - 100), listX + 23, y + 5, rh ? Theme.TEXT : Theme.MUTED, false);
                 String val = waiting ? "Press a key…" : Keys.name(m.key);
                 int bw = Math.max(44, d.width(val) + 12);
@@ -1501,45 +1518,99 @@ public final class Menu {
         hits.add(new Hit(id, x, y, w, h, setting));
     }
 
-    /** The height of a feature's preview box, at the top of its page. */
-    private static final int PREVIEW_H = 84;
+    private void drawPreview(Draw d, Platform p, Module m, int x, int y, int w, int h, long now) {
+        clipArea(d, x, y, w, h);
+        try {
+            if (m instanceof HudModule) {
+                d.roundRect(x, y, w, h, 5, MenuStyle.FIELD);
+                d.roundOutline(x, y, w, h, 5, MenuStyle.BORDER);
+            }
+            float time = pc.animations() ? (now - pageOpenedAt) / 1000f : m instanceof net.peregrine.client.core.modules.KillEffects ? 0.64f : 0.15f;
+            m.preview(d, p, x, y, w, h, time);
+        } catch (RuntimeException ex) {
+            d.text("Preview unavailable", x + 7, y + 7, MenuStyle.SECONDARY, false);
+        } finally {
+            unclipArea(d);
+        }
+    }
+
+    private void bindRow(Draw d, int x, int y, int w, int mx, int my, int accent) {
+        boolean waiting = binding == page;
+        String val = waiting ? "Press a key…" : Keys.name(page.key);
+        int clearW = !waiting && page.key >= 0 ? 15 : 0;
+        int width = Math.min(w - 52 - clearW, Math.max(43, d.width(val) + 14));
+        int bx = x + w - width - clearW;
+        boolean hover = in(mx, my, bx, y + 2, width, 17);
+        d.text("Keybind", x, y + 7, MenuStyle.SECONDARY, false);
+        MenuStyle.button(d, bx, y + 2, width, 17, waiting, hover ? 1 : 0, accent);
+        String text = d.trim(val, width - 8);
+        d.text(text, bx + (width - d.width(text)) / 2, y + 7, waiting ? Theme.onColor(accent) : Theme.TEXT, false);
+        hit("bind", bx, y + 2, width, 17, null);
+        if (clearW > 0) {
+            boolean clear = in(mx, my, bx + width, y, clearW, SET_H);
+            Icons.CLOSE.draw(d, x + w - 11, y + 6, 10, clear ? Theme.TEXT : MenuStyle.SUBTLE);
+            hit("unbind", bx + width, y, clearW, SET_H, null);
+        }
+    }
+
+    private void pageSwitch(Draw d, int right, int y, int mx, int my, int a, float dt) {
+        boolean hover = in(mx, my, right - 27, y, 30, SET_H);
+        MenuStyle.toggle(d, right - 22, y + 6, 22, 10, animate(page, dt), a, hover);
+        hit("toggle", right - 27, y, 30, SET_H, null);
+    }
 
     private void renderPage(Draw d, int mx, int my, Platform p, float dt, long now, int a) {
         Module m = page;
         hits.clear();
-        float t = FadeDraw.progress(anim(pageOpenedAt), 160);
-        float e = 1f - (1f - t) * (1f - t);
-        int ox = Math.round((1f - e) * 8);  // slides in from the right a little
-        int x = listX + ox;
-        int w = listW;
-
-        // Header: back, name and description, the feature's own switch
-        boolean bh = in(mx, my, x, listY + 3, 16, 16);
-        d.roundRect(x, listY + 3, 16, 16, bh ? Theme.withAlpha(a, 0x40) : Theme.FIELD);
-        d.roundOutline(x, listY + 3, 16, 16, bh ? Theme.withAlpha(a, 0xC0) : Theme.HAIRLINE);
-        arrowLeft(d, x + 6, listY + 7, bh ? Theme.TEXT : Theme.MUTED);
-        hit("back", x, listY + 3, 16, 16, null);
-        d.text(d.trim(m.displayName(), w - 66), x + 22, listY + 2, Theme.TEXT, false);
-        d.text(d.trim(m.description, w - 66), x + 22, listY + 13, Theme.FAINT, false);
-        if (m != allHud) {
-            boolean th = in(mx, my, x + w - 30, listY + 6, 22, 10);
-            MenuStyle.toggle(d, x + w - 32, listY + 6, 24, 11, animate(m, dt), a, th);
-            hit("toggle", x + w - 32, listY + 3, 26, 16, null);
-        }
-        d.rect(x, listY + 25, w - 4, 1, Theme.HAIRLINE);
-
-        int top = listY + 28;
-        int viewH = listH - 28;
+        hit("back", listX, searchY, 18, TABBAR_H, null);
+        d = transition(d, pageOpenedAt);
+        int x = listX, w = listW;
         boolean global = m == allHud;
+        boolean preview = m.hasPreview() && !global;
+        boolean split = preview && listW >= 356 && listH >= 181;
+        int previewW = split ? Math.min(186, w * 39 / 100) : w - 4;
+        int previewH = split ? Math.min(listH - 90, Math.round(previewW * 0.81f)) : 84;
+        int top = listY, viewH = listH;
+        if (split) {
+            drawPreview(d, p, m, x, top + 4, previewW, previewH, now);
+            int sy = top + previewH + 10;
+            d.text("Enabled", x + 2, sy + 7, MenuStyle.SECONDARY, false);
+            pageSwitch(d, x + previewW - 2, sy, mx, my, a, dt);
+            bindRow(d, x + 2, sy + 24, previewW - 4, mx, my, a);
+            int dy = sy + 54;
+            String rest = m.description;
+            while (!rest.isEmpty() && dy + 9 <= listY + listH) {
+                int end = rest.length();
+                while (end > 0 && d.width(rest.substring(0, end)) > previewW - 4) {
+                    end = rest.lastIndexOf(' ', end - 1);
+                }
+                if (end <= 0 || dy + 20 > listY + listH) {
+                    d.text(d.trim(rest, previewW - 4), x + 2, dy, MenuStyle.SUBTLE, false);
+                    break;
+                }
+                d.text(rest.substring(0, end), x + 2, dy, MenuStyle.SUBTLE, false);
+                rest = rest.substring(end).trim();
+                dy += 11;
+            }
+            d.rect(x + previewW + 9, top + 4, 1, viewH - 8, MenuStyle.DIVIDER);
+            x += previewW + 14;
+            w -= previewW + 14;
+        } else {
+            d.text(d.trim(m.description, w - (global ? 10 : 44)), x + 5, top + 7, MenuStyle.SECONDARY, false);
+            if (!global) pageSwitch(d, x + w - 8, top, mx, my, a, dt);
+            d.rect(x + 5, top + 25, w - 13, 1, MenuStyle.DIVIDER);
+            top += 28;
+            viewH -= 28;
+        }
+        int fixedHits = hits.size();
         List<Setting> list = pageRows(m);
         int nOwn = ownCount(m, list);
-        int contentH = global ? 0 : SET_H + 6;  // the keybind row
+        int contentH = global || split ? 0 : SET_H + 6;
         if (m instanceof HudModule && !global) {
-            contentH += 40;
+            contentH += 26;
         }
-        boolean preview = !global && m.hasPreview();
-        if (preview) {
-            contentH += PREVIEW_H + 8;
+        if (preview && !split) {
+            contentH += previewH + 8;
         }
         contentH += list.size() * (SET_H + 1) + (nOwn < list.size() ? 18 : 0);
         for (Setting st : list) {
@@ -1554,83 +1625,38 @@ public final class Menu {
         }
         maxScroll = Math.max(0, contentH - viewH);
         scroll = clamp(scroll, 0, maxScroll);
-        smoothScroll += (scroll - smoothScroll) * Math.min(1f, dt * 18f);
+        smoothScroll = follow(smoothScroll, scroll, 24, dt);
         if (Math.abs(scroll - smoothScroll) < 0.5f) {
             smoothScroll = scroll;
         }
 
-        d.popScale();
-        d.clip(s(listX), s(top), s(listW), s(viewH));
-        d.pushScale(0, 0, k);
-        boolean inView = in(mx, my, listX, top, listW, viewH) && dropdown == null;   // an open list: nothing behind it lights up
+        clipArea(d, x, top, w, viewH);
+        boolean inView = in(mx, my, x, top, w, viewH) && dropdown == null && !picker.open();
         int y = top + 2 - Math.round(smoothScroll);
-
-        // Keybind: a key that switches this feature while playing.
-        if (!global) {
-            boolean waiting = binding == m;
-            boolean rh = inView && in(mx, my, x, y, w - 4, SET_H);
-            if (rh || waiting) {
-                d.roundRect(x, y, w - 4, SET_H, Theme.withAlpha(waiting ? a : 0xFFFFFF, waiting ? 0x18 : 0x0E));
+        if (preview && !split) {
+            if (y + previewH > top && y < top + viewH) {
+                drawPreview(d, p, m, x, y, previewW, previewH, now);
             }
-            d.text("Keybind", x + 6, y + 7, rh || waiting ? Theme.TEXT : Theme.MUTED, false);
-            String hint = waiting ? "Esc to cancel, Backspace for none" : "Toggle key";
-            d.text(d.trim(hint, w / 2 - 20), x + 6 + d.width("Keybind  "), y + 7, Theme.FAINT, false);
-            String val = waiting ? "Press a key\u2026" : Keys.name(m.key);
-            int bw2 = Math.max(44, d.width(val) + 16);
-            int right = x + w - 8;
-            int clearW = !waiting && m.key >= 0 ? 14 : 0;
-            int bx = right - bw2 - clearW;
-            boolean bhv = inView && in(mx, my, bx, y + 3, bw2, 16);
-            float pulse = waiting ? 0.5f + 0.5f * (float) Math.sin(now / 160.0) : 0f;
-            d.roundRect(bx, y + 3, bw2, 16, waiting ? Theme.withAlpha(a, 0x30 + Math.round(0x30 * pulse))
-                    : bhv ? Theme.ROW_HOVER : Theme.FIELD);
-            d.roundOutline(bx, y + 3, bw2, 16, waiting || bhv ? Theme.withAlpha(a, 0xC0) : Theme.HAIRLINE);
-            d.text(val, bx + (bw2 - d.width(val)) / 2, y + 7, waiting ? a : m.key >= 0 ? Theme.TEXT : Theme.FAINT, false);
-            hit("bind", bx, y + 3, bw2, 16, null);
-            if (clearW > 0) {
-                int cx = right - 9, cy = y + 8;
-                boolean chv = inView && in(mx, my, cx - 3, cy - 3, 12, 12);
-                int xc = chv ? Theme.TEXT : Theme.FAINT;
-                for (int i = 0; i < 5; i++) {
-                    d.rect(cx + i, cy + i, 1, 1, xc);
-                    d.rect(cx + 4 - i, cy + i, 1, 1, xc);
-                }
-                hit("unbind", cx - 3, cy - 3, 12, 12, null);
-            }
-            y += SET_H + 1;
-            d.rect(x + 6, y, w - 16, 1, 0x0CFFFFFF);
-            y += 5;
+            y += previewH + 8;
         }
-
-        if (preview) {
-            // a small live look at what this does, with its settings as they are now
-            if (y + PREVIEW_H > top && y < top + viewH) {
-                try {
-                    float previewTime = pc.animations() ? (now % 1_000_000L) / 1000f : 0f;
-                    m.preview(d, p, x, y, w - 4, PREVIEW_H, previewTime);
-                } catch (RuntimeException ex) {
-                    // Keep settings accessible if their preview can't draw.
-                }
-            }
-            y += PREVIEW_H + 8;
+        if (!global && !split) {
+            bindRow(d, x + 6, y, w - 14, mx, my, a);
+            y += SET_H + 6;
         }
 
         if (m instanceof HudModule && !global) {
-            String label = "Customize look & position";
-            int bw = Math.min(w - 8, d.width(label) + 26);
-            boolean ch = inView && in(mx, my, x, y, bw, 18);
-            d.roundRect(x, y, bw, 18, Theme.withAlpha(a, ch ? 0xFF : 0x2A));
-            d.roundOutline(x, y, bw, 18, Theme.withAlpha(a, ch ? 0xFF : 0xA0));
-            pencil(d, x + 7, y + 5, ch ? 0xFF15171C : Theme.withAlpha(a, 0xFF));
-            d.text(label, x + 19, y + 5, ch ? 0xFF15171C : Theme.withAlpha(a, 0xFF), false);
-            hit("customize", x, y, bw, 18, null);
-            d.text(d.trim("Size, colors and background", w - 8),
-                    x + 1, y + 23, Theme.FAINT, false);
-            y += 40;
+            String label = "Edit in HUD";
+            int bw = d.width(label) + 28;
+            boolean ch = inView && in(mx, my, x + 5, y, bw, 18);
+            MenuStyle.button(d, x + 5, y, bw, 18, false, ch ? 1f : 0f, a);
+            Icons.PENCIL.draw(d, x + 11, y + 4, 10, ch ? a : MenuStyle.SECONDARY);
+            d.text(label, x + 24, y + 5, Theme.TEXT, false);
+            hit("customize", x + 5, y, bw, 18, null);
+            y += 26;
         }
 
         if (list.isEmpty() && !search.isEmpty()) {
-            d.text("No settings match \"" + d.trim(search, w - 80) + "\"", x + 6, y + 6, Theme.MUTED, false);
+            d.text("No settings match “" + d.trim(search, w - 100) + "”", x + 6, y + 6, Theme.MUTED, false);
         }
         for (int i = 0; i < list.size(); i++) {
             Setting st = list.get(i);
@@ -1642,11 +1668,14 @@ public final class Menu {
             if (rh) {
                 d.roundRect(x, y, w - 4, SET_H, Theme.withAlpha(0xFFFFFF, 0x0E));
             }
-            d.text(d.trim(st.label, w / 2), x + 6, y + 7, rh ? Theme.TEXT : Theme.MUTED, false);
+            int labelRoom = st instanceof BoolSetting ? w - 50 : w / 2 - 16;
+            if (!st.isDefault()) labelRoom -= 14;
+            String fieldLabel = d.trim(st.label, labelRoom);
+            d.text(fieldLabel, x + 6, y + 7, rh ? Theme.TEXT : 0xFFD4D5DA, false);
             int right = x + w - 8;
             String id = "set:" + st.id;
-            if (!st.isDefault()) {   // a small arrow back to how it came, like Lunar's
-                int rx = x + 10 + Math.min(d.width(st.label), w / 2);
+            if (!st.isDefault()) {
+                int rx = x + 10 + d.width(fieldLabel);
                 boolean rhv = inView && in(mx, my, rx - 2, y + 4, 13, 13);
                 MenuIcons.draw(d, "reset", rx, y + 6, rhv ? a : Theme.withAlpha(Theme.FAINT, 0xC0));
                 hit("rs:" + i, rx - 2, y + 4, 13, 13, st);
@@ -1656,18 +1685,17 @@ public final class Menu {
                 float target = b.value ? 1f : 0f;
                 Float cur = settingKnob.get(st);
                 float v = cur == null ? target : cur;
-                v = v < target ? Math.min(target, v + dt * 9f) : Math.max(target, v - dt * 9f);
+                v = follow(v, target, 32, dt);
                 settingKnob.put(st, v);
                 MenuStyle.toggle(d, right - 24, y + 5, 24, 11, v, a, rh);
                 hit(id, x, y, w - 4, SET_H, st);
             } else if (st instanceof SliderSetting) {
                 SliderSetting sl = (SliderSetting) st;
                 String val = sl.text();
-                int vw = Math.max(42, Math.max(d.width(val),
-                        Math.max(d.width(sl.textAt(sl.min)), d.width(sl.textAt(sl.max)))) + 8);
-                MenuStyle.panel(d, right - vw, y + 4, vw, 15, MenuStyle.FIELD);
-                d.text(val, right - (vw + d.width(val)) / 2, y + 7, Theme.TEXT, false);
-                int tw = Math.max(40, Math.min(110, w - 16 - w / 2 - vw));
+                int vw = Math.max(32, Math.max(d.width(val),
+                        Math.max(d.width(sl.textAt(sl.min)), d.width(sl.textAt(sl.max)))) + 3);
+                d.text(val, right - d.width(val), y + 7, draggingSlider == sl ? a : Theme.TEXT, false);
+                int tw = clamp(w / 2 - 16 - vw, 24, 130);
                 int tx = right - vw - 8 - tw;
                 boolean active = draggingSlider == sl;
                 MenuStyle.slider(d, tx, y + 11, tw, sl.fraction(), a, active || rh);
@@ -1790,18 +1818,20 @@ public final class Menu {
             } else if (st instanceof ChoiceSetting || st instanceof ActionSetting) {
                 boolean action = st instanceof ActionSetting;
                 String val = action ? ((ActionSetting) st).button() : ((ChoiceSetting) st).text();
-                int pw2 = Math.min(Math.max(52, w / 2 - 6), Math.max(58, d.width(val) + (action ? 14 : 22)));
+                int pw2 = Math.min(w / 2 - 6, Math.max(98, d.width(val) + (action ? 14 : 25)));
                 int bx = right - pw2;
                 boolean ph2 = inView && in(mx, my, bx, y + 3, pw2, 16) && dropdown == null;
                 boolean open = !action && dropdown == st;
-                d.roundRect(bx, y + 3, pw2, 16, action ? Theme.withAlpha(a, ph2 ? 0xFF : 0x2A)
-                        : ph2 || open ? MenuStyle.ROW_HOVER : MenuStyle.FIELD);
-                d.roundOutline(bx, y + 3, pw2, 16, action ? Theme.withAlpha(a, 0xA0)
-                        : ph2 || open ? Theme.withAlpha(a, 0xC0) : Theme.HAIRLINE);
-                int tc = action ? (ph2 ? 0xFF15171C : Theme.withAlpha(a, 0xFF)) : Theme.TEXT;
+                if (open) {
+                    ddAnchorX = bx;
+                    ddAnchorY = y + 3;
+                    ddAnchorW = pw2;
+                }
+                MenuStyle.button(d, bx, y + 3, pw2, 16, action, ph2 || open ? 1f : 0f, a);
+                int tc = action ? Theme.onColor(a) : Theme.TEXT;
                 d.text(d.trim(val, pw2 - (action ? 14 : 22)), bx + 7, y + 7, tc, false);
                 if (!action) {  // a small arrow: opens the list of options
-                    arrowDown(d, bx + pw2 - 11, y + 9, ph2 || open ? a : Theme.FAINT);
+                    Glass.chevron(d, bx + pw2 - 11, y + 8, open ? -1f : 1f, ph2 || open ? a : MenuStyle.SECONDARY);
                 }
                 hit(id, bx, y + 3, pw2, 16, st);
             }
@@ -1821,17 +1851,16 @@ public final class Menu {
             d.text(reset, x + 7, ry + 3, rh ? Theme.TEXT : Theme.MUTED, false);
             hit("reset", x, ry, rw, 14, null);
         }
-        d.popScale();
-        d.unclip();
-        d.pushScale(0, 0, k);
-        // Only what's inside the view can be clicked.
-        for (int i = hits.size() - 1; i >= 0; i--) {
+        scrollEdges(d, x, top, w, viewH);
+        unclipArea(d);
+        // Use the visible portion of each control as its hit target.
+        for (int i = hits.size() - 1; i >= fixedHits; i--) {
             Hit h = hits.get(i);
-            if (h.setting != null || h.id.equals("customize") || h.id.equals("reset")
-                    || h.id.equals("bind") || h.id.equals("unbind")) {
-                if (h.y + h.h / 2 < top || h.y + h.h / 2 > top + viewH) {
-                    hits.remove(i);
-                }
+            int y0 = Math.max(h.y, top), y1 = Math.min(h.y + h.h, top + viewH);
+            if (y1 <= y0) {
+                hits.remove(i);
+            } else if (y0 != h.y || y1 != h.y + h.h) {
+                hits.set(i, new Hit(h.id, h.x, y0, h.w, y1 - y0, h.setting));
             }
         }
         scrollbar(d, top, viewH, inView, a);
@@ -2207,31 +2236,9 @@ public final class Menu {
         searchFocused = false;
         draggingSlider = null;
         hits.clear();
-        scroll = 0;
-        smoothScroll = 0;
-    }
-
-    /** A gear: a ring with eight teeth, drawn pixel by pixel (10x10). */
-    private static void gear(Draw d, int x, int y, int c) {
-        d.rect(x + 3, y + 1, 4, 1, c);
-        d.rect(x + 3, y + 8, 4, 1, c);
-        d.rect(x + 1, y + 3, 1, 4, c);
-        d.rect(x + 8, y + 3, 1, 4, c);
-        d.rect(x + 2, y + 2, 1, 1, c);
-        d.rect(x + 7, y + 2, 1, 1, c);
-        d.rect(x + 2, y + 7, 1, 1, c);
-        d.rect(x + 7, y + 7, 1, 1, c);
-        // teeth
-        d.rect(x + 4, y, 2, 1, c);
-        d.rect(x + 4, y + 9, 2, 1, c);
-        d.rect(x, y + 4, 1, 2, c);
-        d.rect(x + 9, y + 4, 1, 2, c);
-        d.rect(x + 1, y + 1, 1, 1, c);
-        d.rect(x + 8, y + 1, 1, 1, c);
-        d.rect(x + 1, y + 8, 1, 1, c);
-        d.rect(x + 8, y + 8, 1, 1, c);
-        // hub
-        d.rect(x + 4, y + 4, 2, 2, c);
+        scroll = returnScroll;
+        smoothScroll = returnScroll;
+        listShownAt = System.currentTimeMillis();
     }
 
     private static void arrowLeft(Draw d, int x, int y, int c) {
@@ -2252,7 +2259,7 @@ public final class Menu {
     private long ddOpenedAt;
     /** Where the open list was drawn: x, y, w, row height, first shown option, rows shown. */
     private final int[] ddBox = new int[6];
-    private static final int DD_ROW = 16;
+    private static final int DD_ROW = 18;
 
     private void openDropdown(ChoiceSetting cs, Hit h) {
         if (dropdown == cs) {
@@ -2263,10 +2270,11 @@ public final class Menu {
         ddAnchorX = h.x;
         ddAnchorY = h.y;
         ddAnchorW = h.w;
-        ddAnchorH = h.h;
+        ddAnchorH = 16;
         ddHover = cs.index;
         ddMouseX = ddMouseY = Integer.MIN_VALUE;
-        ddScroll = 0;
+        ddBox[5] = 0;
+        ddScroll = -1;
         ddOpenedAt = System.currentTimeMillis();
     }
 
@@ -2283,18 +2291,23 @@ public final class Menu {
             w = Math.max(w, d.width(o) + 30);
         }
         w = Math.min(w, sw - 8);
-        int fit = Math.max(3, (sh - 16) / DD_ROW);
+        if (ddAnchorY + ddAnchorH < listY || ddAnchorY > listY + listH) {
+            dropdown = null;
+            return;
+        }
+        int below = ddAnchorY + ddAnchorH + 3;
+        int spaceBelow = sh - below - 8, spaceAbove = ddAnchorY - 11;
+        int fit = Math.max(1, Math.max(spaceBelow, spaceAbove) / DD_ROW);
         int shown = Math.min(cs.options.length, Math.min(fit, 10));
         int h = shown * DD_ROW + 4;
-        int x = Math.max(4, Math.min(sw - w - 4, ddAnchorX + ddAnchorW - w));
-        int below = ddAnchorY + ddAnchorH + 3, above = ddAnchorY - 3 - h;
-        int y = below + h <= sh - 4 || above < 4 ? Math.min(below, sh - 4 - h) : above;
-        // keep the chosen option in view when the list scrolls
+        int x = clamp(ddAnchorX + ddAnchorW - w, 4, sw - w - 4);
+        int y = spaceBelow >= shown * DD_ROW ? below : ddAnchorY - 3 - h;
+        y = clamp(y, 4, sh - h - 4);
         int maxScroll = cs.options.length - shown;
-        ddScroll = Math.max(0, Math.min(maxScroll, ddScroll));
+        if (ddScroll < 0) ddScroll = cs.index - shown / 2;
+        ddScroll = clamp(ddScroll, 0, maxScroll);
         float t = pc.animations() ? Math.min(1f, (System.currentTimeMillis() - ddOpenedAt) / 110f) : 1f;
-        int drop = Math.round((1f - t) * 4);
-        y += below == y ? -drop : drop;
+        t = t * (2f - t);
         ddBox[0] = x;
         ddBox[1] = y;
         ddBox[2] = w;
@@ -2302,8 +2315,9 @@ public final class Menu {
         ddBox[4] = ddScroll;
         ddBox[5] = shown;
         Draw f = t < 1f ? new FadeDraw(d, t) : d;
-        f.roundRect(x, y, w, h, 3, MenuStyle.WINDOW);
-        f.roundOutline(x, y, w, h, 3, MenuStyle.BORDER);
+        f.roundRect(x - 1, y + 2, w + 2, h + 1, 5, 0x48000000);
+        f.roundRect(x, y, w, h, 5, MenuStyle.ROW);
+        f.roundOutline(x, y, w, h, 5, MenuStyle.BORDER);
         int hoverRow = in(mx, my, x, y + 2, w, shown * DD_ROW) ? (my - y - 2) / DD_ROW + ddScroll : -1;
         if (hoverRow >= 0 && (mx != ddMouseX || my != ddMouseY)) {
             ddHover = hoverRow;
@@ -2322,7 +2336,7 @@ public final class Menu {
             if (chosen) {
                 MenuIcons.draw(f, "check", x + 6, ry + (DD_ROW - 9) / 2, a);
             }
-            f.text(f.trim(cs.options[i], w - 26), x + 20, ry + 4, chosen ? Theme.TEXT : hover ? Theme.TEXT : Theme.MUTED, false);
+            f.text(f.trim(cs.options[i], w - 26), x + 18, ry + 5, chosen || hover ? Theme.TEXT : MenuStyle.SECONDARY, false);
         }
         if (maxScroll > 0) {   // a thin scrollbar
             int track = shown * DD_ROW - 4;
@@ -2377,13 +2391,6 @@ public final class Menu {
         return true;   // nothing else while it's open
     }
 
-    private static void arrowDown(Draw d, int x, int y, int c) {
-        for (int i = 0; i < 3; i++) {
-            d.rect(x + i, y + i, 1, 1, c);
-            d.rect(x + 4 - i, y + i, 1, 1, c);
-        }
-    }
-
     private static void arrowRight(Draw d, int x, int y, int c) {
         for (int i = 0; i < 3; i++) {
             d.rect(x + i, y + i, 1, 1, c);
@@ -2391,58 +2398,18 @@ public final class Menu {
         }
     }
 
-    /** A small pencil, for "customize". */
-    private static void pencil(Draw d, int x, int y, int c) {
-        for (int i = 0; i < 6; i++) {
-            d.rect(x + 1 + i, y + 6 - i, 2, 1, c);
-        }
-        d.rect(x, y + 7, 1, 1, c);
-    }
-
-    /** Eases a per-row value towards a target (for smooth hover highlights). */
-    private static float ease(Map<Module, Float> map, Module m, float target, float step) {
-        Float cur = map.get(m);
-        float v = cur == null ? 0f : cur;
-        v = v < target ? Math.min(target, v + step) : Math.max(target, v - step);
-        map.put(m, v);
-        return v;
-    }
-
-    /** A tiny magnifying glass, drawn pixel by pixel so it stays crisp. */
-    private static void magnifier(Draw d, int x, int y, int c) {
-        d.rect(x + 1, y, 3, 1, c);
-        d.rect(x + 1, y + 4, 3, 1, c);
-        d.rect(x, y + 1, 1, 3, c);
-        d.rect(x + 4, y + 1, 1, 3, c);
-        d.rect(x + 4, y + 4, 1, 1, c);
-        d.rect(x + 5, y + 5, 1, 1, c);
-        d.rect(x + 6, y + 6, 1, 1, c);
-    }
-
-    /** Moves a switch's knob towards on or off; returns 0 (off) to 1 (on). */
     private float animate(Module m, float dt) {
         float target = m.enabled() ? 1f : 0f;
-        Float cur = knob.get(m);
-        float v = cur == null ? target : cur;
-        if (v < target) {
-            v = Math.min(target, v + dt * 9f);
-        } else if (v > target) {
-            v = Math.max(target, v - dt * 9f);
-        }
-        knob.put(m, v);
-        return v;
-    }
-
-    /** A rounded switch; on is filled with the accent and the knob slides right. */
-    private static void toggle(Draw d, int x, int y, float on, int accent, boolean hover) {
-        MenuStyle.toggle(d, x, y, 22, 10, on, accent, hover);
+        float value = follow(knob.getOrDefault(m, target), target, 32, dt);
+        knob.put(m, value);
+        return value;
     }
 
     // -------------------------------------------------------------- input
 
     /** Returns true if the click was used. button: 0 = left, 1 = right. Screen pixels. */
     private boolean canSearch(MenuPanel pn) {
-        return page != null || view == 0 || (pn != null && !pn.placeholder().isEmpty());
+        return page != null || view == 0 || view == 2 || (pn != null && !pn.placeholder().isEmpty());
     }
 
     private boolean onResizeGrip(int mx, int my) {
@@ -2525,6 +2492,17 @@ public final class Menu {
         searchFocused = canSearch(panel()) && in(mx, my, searchX, searchY, searchW, TABBAR_H);
         if (searchFocused) {
             typing = null;
+            if (!search.isEmpty() && mx >= searchX + searchW - 17) {
+                search = "";
+                scroll = 0;
+                smoothScroll = 0;
+                if (page == null && view == 0) listSearch = "";
+                if (page == null && panel() != null) panel().searchChanged("");
+            }
+            return true;
+        }
+        if (page != null && in(mx, my, listX, searchY, 18, TABBAR_H)) {
+            closePage();
             return true;
         }
         resizeEdges = resizeEdgesAt(mx, my);
@@ -2558,16 +2536,25 @@ public final class Menu {
                 return true;
             }
         }
-        if (view == 0 && page == null && in(mx, my, onlyX, filterY, onlyW, TABBAR_H)) {
-            onlyOn = !onlyOn;
+        if (view == 0 && page == null && (in(mx, my, onlyX, filterY, onlyW, TABBAR_H)
+                || in(mx, my, favoriteX, filterY, 20, TABBAR_H))) {
+            if (mx < onlyX) favoritesOnly = !favoritesOnly;
+            else onlyOn = !onlyOn;
             listShownAt = System.currentTimeMillis();
             scroll = 0;
+            smoothScroll = 0;
             return true;
         }
         if (overChips(mx, my)) {
+            if (mx < tabLeft || mx >= tabRight) {
+                chipScroll = clamp(chipScroll + (mx < tabLeft ? -1 : 1) * (tabRight - tabLeft) / 2, 0, chipMax);
+                return true;
+            }
             for (Hit h : chipHits) {
                 if (in(mx, my, h.x, h.y, h.w, h.h)) {
                     group = h.id.isEmpty() ? null : h.id;
+                    chipScroll += Math.min(0, h.x - tabLeft) + Math.max(0, h.x + h.w - tabRight);
+                    chipScroll = clamp(chipScroll, 0, chipMax);
                     listShownAt = System.currentTimeMillis();
                     scroll = 0;
                     smoothScroll = 0;
@@ -2782,7 +2769,7 @@ public final class Menu {
         int mx = Math.round(screenMx / k), my = Math.round(screenMy / k);
         if (dropdown != null) {
             if (in(mx, my, ddBox[0], ddBox[1], ddBox[2], ddBox[5] * ddBox[3] + 4)) {
-                ddScroll -= (int) Math.signum(amount);   // the list itself scrolls
+                ddScroll = Math.max(0, ddScroll - (int) Math.signum(amount));   // the list itself scrolls
             } else {
                 dropdown = null;   // scrolling the page moves the button away: close it
             }
@@ -2808,7 +2795,7 @@ public final class Menu {
             pn.scrolled(amount);
             return true;
         }
-        scroll -= (int) Math.round(amount * (CARD_H + GAP) * 0.6);
+        scroll -= (int) Math.round(amount * (view == 0 && page == null ? tileH + TILE_GAP : 32));
         scroll = clamp(scroll, 0, maxScroll);
         return true;
     }
@@ -2869,6 +2856,8 @@ public final class Menu {
                 return true;
             }
             if (key == KEY_BACKSPACE && !search.isEmpty()) {
+                scroll = 0;
+                smoothScroll = 0;
                 search = search.substring(0, search.offsetByCodePoints(search.length(), -1));
                 return true;
             }
@@ -2959,11 +2948,11 @@ public final class Menu {
             pn.searchChanged(search);
             return true;
         }
-        if (view != 0 || !free) {
+        if ((view != 0 && view != 2) || !free) {
             return false;
         }
         search += c;
-        listSearch = search;
+        if (view == 0) listSearch = search;
         searchFocused = true;
         scroll = 0;
         smoothScroll = 0;  // results start at the top straight away

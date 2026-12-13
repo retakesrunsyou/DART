@@ -254,13 +254,9 @@ public final class CustomSky extends Module {
                         : sky.index == 3 ? "blackhole.png" : "train.png";
                 String id = Skies.T + main;
                 switch (sky.index) {
-                    case 1: {   // aurora curtains swaying
-                        for (int i = 0; i < 3; i++) {
-                            float sway = (float) Math.sin(t * 0.6 + i * 2) * 6;
-                            d.texture(id, Math.round(x + 8 + i * (w - 16) / 3f + sway), y + 4, Math.round((w - 16) / 3f), h - 10, 0, 0, 1, 1, 0xA0FFFFFF);
-                        }
+                    case 1:
+                        Skies.previewAurora(d, id, x, y, w, h, t, brightness.value / 100f);
                         break;
-                    }
                     case 3:
                         Skies.previewBlackHole(d, x, y, w, h, t);
                         break;
@@ -275,8 +271,9 @@ public final class CustomSky extends Module {
                         break;
                     }
                     default:
-                        float o = (t * 0.01f) % 1f;   // the band drifting across
-                        d.texture(id, x + 1, y + 1, w - 2, h - 2, o, 0, o + 0.6f, 1, 0xFFFFFFFF);
+                        float o = 0.2f + 0.2f * (float) Math.sin(t * 0.05f);
+                        d.texture(id, x + 1, y + 1, w - 2, h - 2, o, 0, o + 0.6f, 1,
+                                net.peregrine.client.core.fx.Fx.rgba(0xFFFFFF, brightness.value / 100f));
                         break;
                 }
             }

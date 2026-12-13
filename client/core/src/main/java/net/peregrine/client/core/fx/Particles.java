@@ -70,6 +70,10 @@ final class Particles {
             return;
         }
         float dt = f.dt;
+        // Integrate drag over the whole frame. All particles of a kind share the coefficients.
+        double fallDrag = Math.exp(-1.1 * dt), fallStep = (1 - fallDrag) / 1.1;
+        double floatDrag = Math.exp(-2.5 * dt), floatStep = (1 - floatDrag) / 2.5;
+        double riseDrag = Math.exp(-1.2 * dt);
         double spinCos = Math.cos(4 * dt), spinSin = Math.sin(4 * dt);
         int i = 0;
         while (i < count) {
@@ -79,45 +83,65 @@ final class Particles {
                 continue;
             }
             switch (kind[i]) {
-                case FALL:
-                    vy[i] -= 9.0 * dt;
-                    vx[i] *= 1 - 1.1 * dt;
-                    vz[i] *= 1 - 1.1 * dt;
-                    // on the ground: a low bounce, then skidding along it, losing speed
-                    if (!Double.isNaN(floor[i]) && y[i] + vy[i] * dt < floor[i] + 0.02 && vy[i] < 0) {
-                        y[i] = floor[i] + 0.02;
-                        vy[i] = -vy[i] * 0.32;
-                        vx[i] *= 0.62;
-                        vz[i] *= 0.62;
-                        if (vy[i] < 0.4) {
+                case FALL: {
+                    x[i] += vx[i] * fallStep;
+                    z[i] += vz[i] * fallStep;
+                    vx[i] *= fallDrag;
+                    vz[i] *= fallDrag;
+                    double ground = floor[i] + 0.02;
+                    double bottom = y[i] + (vy[i] - 4.5 * dt) * dt;
+                    if (bottom < ground && vy[i] < 9 * dt) { // NaN ground means no collision
+                        // Only integrate the rebound for the part of this frame after contact.
+                        double impact = Math.sqrt(vy[i] * vy[i] + 18 * Math.max(0, y[i] - ground));
+                        double remaining = Math.max(0, dt - (vy[i] + impact) / 9);
+                        double rebound = impact * 0.32;
+                        if (rebound < Math.max(0.4, 4.5 * remaining)) {
                             vy[i] = 0;
+                            y[i] = ground;
+                        } else {
+                            y[i] = ground + (rebound - 4.5 * remaining) * remaining;
+                            vy[i] = rebound - 9 * remaining;
                         }
+                        if (impact > 0) {
+                            vx[i] *= 0.62;
+                            vz[i] *= 0.62;
+                        }
+                    } else {
+                        y[i] = bottom;
+                        vy[i] -= 9 * dt;
                     }
                     break;
+                }
                 case RISE: {
-                    // rising, swaying a little as it goes, like something carried on warm air
+                    double sway = Math.sin((age[i] - dt * 0.5) * 3.1 + rot[i] * 5) * 0.9 * dt;
+                    double nx = vx[i] * riseDrag + Math.cos(rot[i]) * sway;
+                    double nz = vz[i] * riseDrag + Math.sin(rot[i]) * sway;
+                    x[i] += (vx[i] + nx) * 0.5 * dt;
+                    z[i] += (vz[i] + nz) * 0.5 * dt;
+                    y[i] += (vy[i] + 0.3 * dt) * dt;
                     vy[i] += 0.6 * dt;
-                    double sway = Math.sin(age[i] * 3.1 + rot[i] * 5) * 0.9 * dt;
-                    vx[i] = vx[i] * (1 - 1.2 * dt) + Math.cos(rot[i]) * sway;
-                    vz[i] = vz[i] * (1 - 1.2 * dt) + Math.sin(rot[i]) * sway;
+                    vx[i] = nx;
+                    vz[i] = nz;
                     break;
                 }
                 case SPIN: {
-                    // turn the sideways speed round the vertical
                     double nx = vx[i] * spinCos - vz[i] * spinSin, nz = vx[i] * spinSin + vz[i] * spinCos;
+                    x[i] += (nz - vz[i]) * 0.25;
+                    z[i] += (vx[i] - nx) * 0.25;
+                    y[i] += vy[i] * dt;
                     vx[i] = nx;
                     vz[i] = nz;
                     break;
                 }
                 default:
-                    vx[i] *= 1 - 2.5 * dt;
-                    vy[i] *= 1 - 2.5 * dt;
-                    vz[i] *= 1 - 2.5 * dt;
+                    x[i] += vx[i] * floatStep;
+                    y[i] += vy[i] * floatStep;
+                    z[i] += vz[i] * floatStep;
+                    vx[i] *= floatDrag;
+                    vy[i] *= floatDrag;
+                    vz[i] *= floatDrag;
                     break;
             }
-            x[i] += vx[i] * dt;
-            y[i] += vy[i] * dt;
-            z[i] += vz[i] * dt;
             // Link particles by texture as they are updated. Their additive draws can share a batch.
             Bucket bucket = material[i];
             if (bucket.first < 0) {
@@ -143,8 +167,8 @@ final class Particles {
     private void draw(Fx.Frame f, int i) {
         float t = age[i] / life[i];
         // quick fade in, slow fade out, shrinking a little
-        float a = Math.min(1f, t * 12f) * (1 - t * t);
-        float s = size[i] * (1 - 0.4f * t);
+        float a = Fx.particleOpacity(t);
+        float s = size[i] * (1 - 0.4f * Fx.smooth(t));
         double d2 = f.distSq(x[i], y[i], z[i]);
         if (d2 < 4) {   // right in front of the camera: fade out, never fill the view
             a *= (float) Math.max(0, Math.min(1, (Math.sqrt(d2) - 0.7) / 1.3));
@@ -152,7 +176,14 @@ final class Particles {
         if (a <= 0.004f || d2 >= 256 * 256) {
             return;
         }
-        if (kind[i] == FALL) {
+        if (Fx.HEART.equals(tex[i])) {
+            // Keep the point down, with a small pendulum swing as the heart rises.
+            float angle = (float) Math.sin(age[i] * 6 + rot[i]) * 0.18f;
+            Fx.sprite(tex[i], x[i], y[i], z[i], s, angle, Fx.alpha(argb[i], a));
+        } else if (kind[i] == FALL && (Fx.PIXEL.equals(tex[i]) || Fx.STAR.equals(tex[i]))) {
+            float turn = vx[i] >= 0 ? 2.4f : -2.4f;
+            Fx.sprite(tex[i], x[i], y[i], z[i], s, rot[i] + turn * t, Fx.alpha(argb[i], a));
+        } else if (kind[i] == FALL) {
             // sparks: streaks along their flight, white hot at first, cooling to their color and dimming
             double sp = Math.sqrt(vx[i] * vx[i] + vy[i] * vy[i] + vz[i] * vz[i]);
             int c = Fx.mix(0xFFFFFF, argb[i], Math.min(1f, t * 3.5f));

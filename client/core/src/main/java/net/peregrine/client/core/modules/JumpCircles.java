@@ -54,6 +54,10 @@ public final class JumpCircles extends FxModule {
     }
 
     /** How far through its life (0..1) a ring is: out quickly, settling (a small overshoot), then fading. */
+    private static float opacity(float t) {
+        return Fx.smooth(t / 0.08f) * (1 - Fx.smooth((t - 0.08f) / 0.92f));
+    }
+
     private static float ease(float t) {
         float u = 1 - t;
         return 1 - u * u * u + 0.12f * (float) Math.sin(Math.min(1, t * 1.6f) * Math.PI) * u;
@@ -72,7 +76,7 @@ public final class JumpCircles extends FxModule {
                 continue;
             }
             float r = size.value * scale[i] * (0.25f + 0.75f * ease(t));
-            float a = t < 0.08f ? t / 0.08f : (1 - t) * (1 - t) / 0.846f;
+            float a = opacity(t);
             a = Math.min(1, a);
             int c = color.value(i * 0.13);
             float turn = (float) (f.time * 0.8 + i);
@@ -121,16 +125,21 @@ public final class JumpCircles extends FxModule {
         float cx = bx + w / 2f;
         // a jump every 1.6 seconds: up, down, a ring at each end
         float cyc = 1.6f, k = (t % cyc) / cyc;
-        float air = k < 0.5f ? (float) Math.sin(k / 0.5f * Math.PI) : 0f;
-        float ph = h * 0.55f;
-        float rmax = Math.min(w * 0.42f, h * 0.9f) * size.value / 1.2f;
-        for (int e = 0; e < 2; e++) {
-            float since = (k - (e == 0 ? 0f : 0.5f) + 1) % 1 * cyc / time.value;
+        float air = k < 0.5f ? 8 * k * (1 - 2 * k) : 0;
+        float ph = h * 0.53f;
+        // Ease the camera out for large sizes, leaving room for the full shockwave.
+        float limit = Math.min(w * 0.48f, (by + h - gy - 1) / 0.3f) / (style.index == 3 ? 1.23f : 1);
+        float rmax = limit * size.value * 1.45f / (size.value + 1.35f);
+        // Include the previous cycle when a long fade overlaps the next takeoff.
+        for (int e = 0; e < 4; e++) {
+            boolean jump = e % 2 == 0;
+            if (jump ? !onJump.value : !onLand.value) continue;
+            float since = ((k - (jump ? 0f : 0.5f) + 1) % 1 + e / 2) * cyc / time.value;
             if (since >= 1) {
                 continue;
             }
             float r = rmax * (0.25f + 0.75f * ease(since));
-            float a = since < 0.08f ? since / 0.08f : Math.min(1, (1 - since) * (1 - since) / 0.846f);
+            float a = opacity(since);
             if (style.index == 2) {
                 Preview.ring(d, Fx.RUNE, cx, gy, r, 0.3f, Fx.rgba(c, a));
             } else if (style.index == 3) {
@@ -147,6 +156,6 @@ public final class JumpCircles extends FxModule {
                 Preview.ring(d, Fx.LOGO, cx, gy, r * 0.7f, 0.3f, Fx.rgba(Fx.mix(c, 0xFFFFFF, 0.55f), la));
             }
         }
-        Preview.figure(d, p, cx, gy - air * h * 0.22f, ph, 20f * (float) Math.sin(t * 0.7), t);
+        Preview.figure(d, p, cx, gy - air * h * 0.20f, ph, 20f * (float) Math.sin(t * 0.7), t);
     }
 }

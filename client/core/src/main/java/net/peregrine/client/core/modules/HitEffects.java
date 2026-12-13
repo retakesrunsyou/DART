@@ -83,6 +83,18 @@ public final class HitEffects extends FxModule {
         next = (next + 1) % MAX;
     }
 
+    private static float numberScale(float t) {
+        return 0.6f + 0.52f * Fx.smooth(t / 0.13f) - 0.12f * Fx.smooth((t - 0.13f) / 0.23f);
+    }
+
+    private static float numberRise(float t) {
+        return 0.6f * t * (2 - t);
+    }
+
+    private static float numberOpacity(float t) {
+        return 1 - Fx.smooth((t - 0.57f) / 0.43f);
+    }
+
     @Override
     public void draw(Fx.Frame f) {
         for (int i = 0; i < RINGS; i++) {
@@ -110,12 +122,12 @@ public final class HitEffects extends FxModule {
                 continue;
             }
             // pop in, drift up, fade out
-            float pop = t < 0.12f ? 0.6f + t / 0.12f * 0.55f : 1.15f - Math.min(0.15f, (t - 0.12f) * 0.6f);
-            float a = t < 0.6f ? 1 : 1 - (t - 0.6f) / 0.4f;
+            float pop = numberScale(t);
+            float a = numberOpacity(t);
             double d = Math.sqrt(f.distSq(nx[i], ny[i], nz[i]));
             float s = (float) (0.32 * pop * size.value * Math.max(1, d / 8));   // stay readable from afar
             int c = nCrit[i] ? critColor.value(0) : color.value(0);
-            Fx.number(nText[i], nx[i], ny[i] + t * 0.6, nz[i], s, Fx.rgba(c, a));
+            Fx.number(nText[i], nx[i], ny[i] + numberRise(t), nz[i], s, Fx.rgba(c, a));
         }
     }
 
@@ -129,13 +141,13 @@ public final class HitEffects extends FxModule {
     public void preview(Draw d, Platform p, int bx, int by, int w, int h, float t) {
         int c = color.value(0), cc = critColor.value(0);
         Preview.backdrop(d, bx, by, w, h, c);
-        float gy = Preview.floor(by, h), cx = bx + w / 2f, ph = h * 0.6f;
+        float gy = Preview.floor(by, h), cx = bx + w / 2f, ph = h * 0.53f;
         int hit = (int) Math.floor(t);
         float k = t - hit;
         boolean crit = hit % 3 == 2;
         int base = crit ? cc : c;
-        float jolt = k < 0.15f ? (float) Math.sin(k / 0.15f * Math.PI) * 3 : 0;
-        Preview.figure(d, p, cx + jolt, gy, ph, 200f, t);
+        float jolt = Fx.smooth(k / 0.055f) * (1 - Fx.smooth((k - 0.055f) / 0.18f)) * ph * 0.05f;
+        Preview.figure(d, p, cx + jolt, gy, ph, -20f, t);
         float hx = cx, hy = gy - ph * 0.6f, u = ph / 1.8f;
         // impact ring
         if (style.index == 4 && k < 0.16f) {
@@ -152,22 +164,42 @@ public final class HitEffects extends FxModule {
             n = Math.max(2, n / 3);
         }
         String tex = style.index == 1 ? Fx.STAR : style.index == 2 ? Fx.HEART : style.index == 3 ? Fx.PIXEL : Fx.SPARK;
-        if (k < 0.7f) {
+        if (k < 0.58f) {
+            boolean hearts = style.index == 2;
+            float scale = size.value * (crit ? 1.15f : 1f);
+            float drag = (float) Math.exp(-(hearts ? 1.2f : 1.1f) * k);
+            float travel = (1 - drag) / (hearts ? 1.2f : 1.1f);
             for (int i = 0; i < n; i++) {
-                float ang = Preview.r(hit * 31 + i) * 6.283f, sp = (0.6f + Preview.r(hit * 17 + i)) * u * 1.6f * size.value;
-                float px = hx + (float) Math.cos(ang) * sp * k, py = hy - (float) Math.sin(ang) * sp * k + 9.8f * k * k * u * 0.5f;
-                float a = (1 - k / 0.7f);
-                float s = (style.index == 2 ? 0.3f : 0.22f) * u * size.value;
-                float rot = style.index == 0 ? (float) Math.atan2(-Math.sin(ang) + 9.8f * k, Math.cos(ang)) : 0;
-                Preview.sprite(d, tex, px, py, style.index == 0 ? s * 2.2f : s, s, rot, Fx.rgba(Fx.mix(base, 0xFFFFFF, Preview.r(i) * 0.35f), a));
+                int seed = hit * 131 + i * 7;
+                float age = k / (0.28f + 0.30f * Preview.r(seed));
+                if (age >= 1) continue;
+                float angle = Preview.r(seed + 1) * 6.283f;
+                float speed = (hearts ? 1f : 2.4f) * (0.5f + Preview.r(seed + 2)) * scale;
+                float vx = (float) Math.cos(angle) * speed;
+                float vy = (0.2f + Preview.r(seed + 3) * 0.9f) * speed * (hearts ? 0.8f : 1f);
+                float gravity = hearts ? -0.6f : 9f;
+                float px = hx + vx * travel * u;
+                float py = Math.min(gy, hy - k * (vy - 0.5f * gravity * k) * u);
+                float diameter = hearts ? 0.27f : style.index == 3 ? 0.14f : 0.21f;
+                float s = diameter * scale * u * (0.7f + 0.6f * Preview.r(seed + 4)) * (1 - 0.4f * Fx.smooth(age));
+                float rot = hearts ? 0.18f * (float) Math.sin(k * 6 + angle) : angle + Math.copySign(2.4f * age, vx);
+                float length = s;
+                int tint = Fx.mix(base, 0xFFFFFF, Preview.r(seed + 5) * 0.35f);
+                if (tex.equals(Fx.SPARK)) {
+                    rot = (float) Math.atan2(gravity * k - vy, vx * drag);
+                    length *= 1 + Math.min(2f, 0.6f * speed * drag);
+                    tint = Fx.mix(0xFFFFFF, tint, Math.min(1, age * 3.5f));
+                }
+                Preview.sprite(d, tex, px, py, length, s, rot, Fx.rgba(tint, Fx.particleOpacity(age)));
             }
         }
         // the number
         if (numbers.value && k < 0.9f) {
             String s = crit ? "3.5!" : "2.5";
-            float a = k < 0.6f ? 1 : 1 - (k - 0.6f) / 0.3f;
-            float sz = u * 0.45f * (k < 0.12f ? 0.6f + k / 0.12f * 0.55f : 1.1f);
-            float y = gy - ph - u * 0.35f - k * u * 0.6f;
+            float age = k / 0.9f;
+            float a = numberOpacity(age);
+            float sz = u * Math.min(0.58f, 0.42f * size.value) * numberScale(age);
+            float y = Math.max(by + sz * 0.55f, gy - ph - u * (0.22f + numberRise(age) * 0.75f));
             float step = sz * 0.56f, total = 0;
             for (int i = 0; i < s.length(); i++) {
                 total += s.charAt(i) == '.' || s.charAt(i) == '!' ? step * 0.5f : step;

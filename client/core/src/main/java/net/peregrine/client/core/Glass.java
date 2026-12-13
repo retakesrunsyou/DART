@@ -171,7 +171,7 @@ public final class Glass {
             float cx = x + 2.5f, cy = y + 2.5f, s = 8f;
             String right = Art.icon("chevron", 8);
             if (d.supportsQuads()) {  // it turns smoothly as the group opens
-                double t = Math.toRadians(90 * Math.max(0f, Math.min(1f, open)));
+                double t = Math.toRadians(90 * Math.max(-1f, Math.min(1f, open)));
                 float ax = (float) Math.cos(t) * s, ay = (float) Math.sin(t) * s;
                 float bx = -ay, by = ax;
                 d.textureQuad(right, cx - (ax + bx) / 2f, cy - (ay + by) / 2f, ax, ay, bx, by, 0f, 0f, 1f, 1f, argb);
@@ -179,6 +179,10 @@ public final class Glass {
             }
             int a = (argb >>> 24) & 0xFF;
             int ix = Math.round(cx - s / 2f), iy = Math.round(cy - s / 2f), is = Math.round(s);
+            if (open < 0f) {
+                d.texture(Art.icon("chevron_down", 8), ix, iy, is, is, 0f, 1f, 1f, 0f, argb);
+                return;
+            }
             if (open < 0.999f) {
                 d.texture(right, ix, iy, is, is, 0f, 0f, 1f, 1f, Theme.withAlpha(argb, Math.round(a * (1f - open))));
             }
@@ -187,7 +191,12 @@ public final class Glass {
             }
             return;
         }
-        if (open < 0.5f) {
+        if (open < 0f) {
+            for (int i = 0; i < 3; i++) {
+                d.rect(x + i, y + 3 - i, 1, 1, argb);
+                d.rect(x + 4 - i, y + 3 - i, 1, 1, argb);
+            }
+        } else if (open < 0.5f) {
             for (int i = 0; i < 3; i++) {
                 d.rect(x + 1 + i, y + i, 1, 1, argb);
                 d.rect(x + 1 + i, y + 4 - i, 1, 1, argb);

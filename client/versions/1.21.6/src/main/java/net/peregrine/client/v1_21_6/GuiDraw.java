@@ -27,6 +27,16 @@ public final class GuiDraw implements Draw {
     }
 
     @Override
+    public void label(String text, int x, int y, int color) {
+        g.drawString(font, WorldTextDraw.seq(text, 1), x, y - 1, color, false);
+    }
+
+    @Override
+    public int labelWidth(String text) {
+        return font.width(WorldTextDraw.seq(text, 1));
+    }
+
+    @Override
     public int width(String s) {
         return font.width(s);
     }

@@ -28,8 +28,6 @@ public final class PauseMenu {
     private int coverVer = -1;
     private final java.util.Map<String, String> serverTex = new java.util.HashMap<String, String>();
     private long shownAt = -1, lastFrame;
-    private int musicOffset;
-    private final int[] buttonOffsets = new int[IDS.length];
 
     PauseMenu(Peregrine pc) {
         this.pc = pc;
@@ -210,7 +208,7 @@ public final class PauseMenu {
 
     public void render(Draw raw, int mx, int my) {
         SelfTest.count("pause");
-        float t = shownAt < 0 ? 1f : FadeDraw.progress(shownAt, 260);
+        float t = !pc.animations() || shownAt < 0 ? 1f : FadeDraw.progress(shownAt, 150);
         Draw d = t < 1f ? new FadeDraw(raw, t) : raw;
         Platform p = pc.platform();
         layout(p);
@@ -230,17 +228,13 @@ public final class PauseMenu {
             holidayScene.render(d, holiday, 0, 0, sw, sh, dt);
         }
 
-        // the whole column slides in from the left, like the main menu
-        int rise = 0;
-        int slide = -Math.round((1f - Glass.backOut(t)) * 10);
-
-        TitleMenu.drawBrand(d, left + slide, logoY, sw - left - 12, TitleMenu.minecraftVersion(p));
+        TitleMenu.drawBrand(d, left, logoY, sw - left - 12, TitleMenu.minecraftVersion(p));
 
         // you, and where you are
         if (who[2] > 0) {
-            int x = who[0] + slide, y = who[1], w = who[2], h = who[3];
+            int x = who[0], y = who[1], w = who[2], h = who[3];
             d.shadow(x, y, w, h);
-            d.roundRect(x, y, w, h, 3, 0xD81C1C1C);
+            d.roundRect(x, y, w, h, 3, 0xE5191A1D);
             d.rect(x + 1, y + 6, 2, h - 12, Theme.withAlpha(a, 0xC0));
             int[] face = SkinFaces.get(p.playerUuid());
             int hx = x + 9;
@@ -285,63 +279,40 @@ public final class PauseMenu {
             d.text(d.trim(where, right - hx), hx, y + 16, Theme.MUTED, false);
         }
 
-        int i = 0;
         for (TitleMenu.Button b : buttons()) {
-            float ti = FadeDraw.progress(shownAt + 60 + i * 40L, 260);
-            Draw bd = ti < 1f ? new FadeDraw(d, Math.max(0.02f, Math.min(1f, ti * 1.4f))) : d;
-            int sx = -Math.round((1f - Glass.backOut(ti)) * 8);
-            buttonOffsets[i++] = 0;
             int bx0 = b.x, by0 = b.y;
-            b.x += sx;
             if (dragging && b == grabbed) {   // the button you're moving follows the mouse
                 b.x += dragX - grabX;
                 b.y += dragY - grabY;
             }
-            boolean hover = b.contains(mx - sx, my) || (dragging && b == grabbed);
-            b.glow = Glass.ease(b.glow, hover, dt);
+            boolean hover = b.contains(mx, my) || (dragging && b == grabbed);
+            float target = hover ? 1f : 0f;
+            b.glow = pc.animations() ? MenuStyle.follow(b.glow, target, 30, dt) : target;
             boolean pressed = b == grabbed && hover && !dragging;
-            drawRow(bd, b, a, pressed);
+            drawRow(d, b, a, pressed);
             b.x = bx0;
             b.y = by0;
         }
         if (np[2] > 0) {
-            float ti = shownAt < 0 ? 1f : FadeDraw.progress(shownAt + 300, 300);
-            Draw nd = ti < 1f ? new FadeDraw(d, Math.max(0.02f, ti)) : d;
-            musicOffset = rise + Math.round((1f - Glass.backOut(ti)) * 8);
-            drawMusic(nd, p, mx, my - musicOffset, musicOffset, dt, a);
+            drawMusic(d, p, mx, my, dt, a);
         }
         if (holiday != Holidays.NONE) {
             Holidays.greetingChip(d, holiday, sw / 2, Math.max(2, logoY - 20));
         }
     }
 
-    /** A stacked button, drawn like the main menu's: lifts on hover, accent bar, chevron. */
     private void drawRow(Draw d, TitleMenu.Button b, int accent, boolean pressed) {
         float g = b.glow;
         boolean danger = b == leave;
         boolean primary = b == resume;
-        int x = b.x, y = b.y - (pressed ? 0 : Math.round(g)), w = b.w, h = b.h;
+        int x = b.x, y = b.y, w = b.w, h = b.h;
         if (danger) {
             MenuStyle.block(d, x, y, w, h, 0xFF4A2A2E, g, pressed);
         } else {
             MenuStyle.button(d, x, y, w, h, primary, g, accent, pressed);
         }
-        y += pressed ? 1 : 0;
-        if (g > 0.01f && !primary && !danger) {   // the accent bar grows in from the middle
-            int bh = Math.round((h - 8) * g);
-            d.rect(x + 1, y + (h - bh) / 2, 2, bh, Theme.withAlpha(accent, Math.round(0xFF * g)));
-        }
-        int fg = primary ? Theme.onColor(accent) : Theme.mix(0xFFDDDDDD, 0xFFFFFFFF, g);
-        int iy = y + (h - 9) / 2;
-        MenuIcons.draw(d, b.icon, x + 7, iy, fg);
-        String label = b == more ? "Advancements, stats & more" : b.label;
-        boolean chevron = !danger && h >= 19 && w > 90;
-        d.text(d.trim(label, w - (chevron ? 34 : 24)), x + 21 + Math.round(g * 2), y + (h - d.lineHeight()) / 2 + 1, fg,
-                Theme.lightText(fg));
-        if (chevron) {
-            MenuIcons.draw(d, "chevron", x + w - 13 + Math.round(g * 2), iy,
-                    Theme.withAlpha(primary ? 0xFFFFFFFF : accent, Math.round(0x60 + 0x9F * g)));
-        }
+        int fg = primary ? Theme.onColor(accent) : Theme.mix(0xFFDDE0E8, Theme.TEXT, g);
+        MenuStyle.navigation(d, b, fg, !danger && !primary);
     }
 
     private static final String[] PREV = {"a....a", "a...aa", "a..aaa", "a.aaaa", "a..aaa", "a...aa", "a....a"};
@@ -350,14 +321,14 @@ public final class PauseMenu {
     private static final String[] PAUSE = {"aa.aa", "aa.aa", "aa.aa", "aa.aa", "aa.aa", "aa.aa", "aa.aa"};
 
     /** The song playing: cover art, title and artist, how far through it is, and the three buttons. */
-    private void drawMusic(Draw d, Platform p, int mx, int my, int lift, float dt, int a) {
+    private void drawMusic(Draw d, Platform p, int mx, int my, float dt, int a) {
         NowPlaying.Track t = NowPlaying.get();
         if (t == null) {
             return;
         }
-        int x = np[0], y = np[1] + lift, w = np[2], h = np[3];
+        int x = np[0], y = np[1], w = np[2], h = np[3];
         d.shadow(x, y, w, h);
-        d.roundRect(x, y, w, h, 3, 0xD81C1C1C);
+        d.roundRect(x, y, w, h, 3, 0xE5191A1D);
         // the cover: sharp if we have it, the small colour grid otherwise
         int cs = 42, cx = x + 8, cy = y + 8;
         String cover = d.hasTextures() ? coverTexture(p) : null;
@@ -398,9 +369,9 @@ public final class PauseMenu {
         // back, play / pause, skip
         for (int i = 0; i < 3; i++) {
             int[] c = ctl[i];
-            int ccy = c[1] + lift;
+            int ccy = c[1];
             boolean hover = mx >= c[0] && mx < c[0] + c[2] && my >= c[1] && my < c[1] + c[3];
-            ctlGlow[i] = Glass.ease(ctlGlow[i], hover, dt);
+            ctlGlow[i] = pc.animations() ? Glass.ease(ctlGlow[i], hover, dt) : hover ? 1f : 0f;
             float g = ctlGlow[i];
             if (i == 1) {
                 if (g > 0.01f) {
@@ -426,15 +397,14 @@ public final class PauseMenu {
         grabbed = null;
         dragging = false;
         if (np[2] > 0) {
-            int musicY = my - musicOffset;
             for (int i = 0; i < 3; i++) {
                 int[] c = ctl[i];
-                if (mx >= c[0] && mx < c[0] + c[2] && musicY >= c[1] && musicY < c[1] + c[3]) {
+                if (mx >= c[0] && mx < c[0] + c[2] && my >= c[1] && my < c[1] + c[3]) {
                     NowPlaying.control(CTL[i]);
                     return true;
                 }
             }
-            if (mx >= np[0] && mx < np[0] + np[2] && musicY >= np[1] && musicY < np[1] + np[3]) {
+            if (mx >= np[0] && mx < np[0] + np[2] && my >= np[1] && my < np[1] + np[3]) {
                 return true;   // a click on the card itself does nothing
             }
         }
@@ -488,7 +458,7 @@ public final class PauseMenu {
     private TitleMenu.Button buttonAt(int x, int y) {
         TitleMenu.Button[] buttons = buttons();
         for (int i = buttons.length - 1; i >= 0; i--) {
-            if (buttons[i].contains(x, y - buttonOffsets[i])) {
+            if (buttons[i].contains(x, y)) {
                 return buttons[i];
             }
         }

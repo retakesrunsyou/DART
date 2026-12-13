@@ -13,9 +13,6 @@ final class FadeDraw implements Draw {
 
     private int fade(int argb) {
         int a = (argb >>> 24) & 0xFF;
-        if (a == 0) {
-            a = 0xFF;  // Minecraft treats alpha 0 text as solid
-        }
         return ((Math.round(a * alpha) & 0xFF) << 24) | (argb & 0x00FFFFFF);
     }
 
@@ -34,6 +31,18 @@ final class FadeDraw implements Draw {
         if (visible()) {
             d.text(s, x, y, fade(argb), shadow && alpha > 0.6f);
         }
+    }
+
+    @Override
+    public void label(String text, int x, int y, int color) {
+        if (visible()) {
+            d.label(text, x, y, fade(color));
+        }
+    }
+
+    @Override
+    public int labelWidth(String text) {
+        return d.labelWidth(text);
     }
 
     @Override

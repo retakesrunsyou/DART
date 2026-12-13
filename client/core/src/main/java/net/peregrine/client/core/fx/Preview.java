@@ -16,18 +16,19 @@ public final class Preview {
 
     /** The floor line of the box: the figure stands on it. */
     public static int floor(int y, int h) {
-        return y + h - 14;
+        return y + h - Math.max(14, Math.round(h * 0.17f));
     }
 
-    /** Neutral preview surface with a floor line and a small pool of light. */
+    /** A soft horizon and a pool of reflected light on the floor. */
     public static void backdrop(Draw d, int x, int y, int w, int h, int tint) {
-        d.roundRect(x, y, w, h, 4, 0xFF121212);
-        int gy = floor(y, h);
-        // the glow behind the figure
-        int lightW = Math.min(w - 4, h * 2);
-        d.texture(Fx.GLOW, x + (w - lightW) / 2, y + 2, lightW, h - 4, 0, 0, 1, 1, Fx.rgba(tint, 0.08f));
-        d.rect(x + 10, gy, w - 20, 1, 0x22FFFFFF);
-        d.roundOutline(x, y, w, h, 4, 0xFF343434);
+        d.roundRect(x, y, w, h, 5, 0xFF101115);
+        int gy = floor(y, h), cx = x + w / 2;
+        int width = Math.min(w - 4, h * 2);
+        int horizon = gy - h / 9;
+        d.texture(Fx.GLOW, cx - width / 2, y + 2, width, h - 4, 0, 0, 1, 1, Fx.rgba(tint, 0.14f));
+        d.rect(x + 1, horizon, w - 2, h + y - horizon - 4, 0x08FFFFFF);
+        d.texture(Fx.GLOW, cx - width / 2, gy - h / 7, width, h * 2 / 7, 0, 0, 1, 1, Fx.rgba(tint, 0.28f));
+        d.roundOutline(x, y, w, h, 5, 0xFF32343A);
     }
 
     /** You, standing with your feet at (cx, feetY), height in pixels, turned by yaw degrees. */
@@ -56,6 +57,18 @@ public final class Preview {
         }
     }
 
+    /** Draw the far half before the model, then the near half in front of it. */
+    public static void orbit(Draw d, float x, float y, float radius, int tint, boolean front) {
+        float h = radius * 0.32f;
+        float v = front ? 0.5f : 0f, top = front ? y : y - h;
+        if (d.supportsQuads()) {
+            d.textureQuad(Fx.RING, x - radius, top, radius * 2, 0, 0, h, 0, v, 1, v + 0.5f, tint);
+        } else {
+            d.texture(Fx.RING, Math.round(x - radius), Math.round(top), Math.round(radius * 2),
+                    Math.round(h), 0, v, 1, v + 0.5f, tint);
+        }
+    }
+
     /** Project the foot and crest of a raised ring onto the preview floor. */
     public static void raisedRing(Draw d, float cx, float cy, float radius, float height, int color, float alpha) {
         ring(d, Fx.RING, cx, cy, radius, 0.3f, Fx.rgba(color, alpha * 0.35f));
@@ -68,7 +81,7 @@ public final class Preview {
         if ((argb >>> 24) == 0 || w < 0.5f) {
             return;
         }
-        if (d.supportsQuads() && rot != 0) {
+        if (d.supportsQuads()) {
             float c = (float) Math.cos(rot), s = (float) Math.sin(rot);
             float ax = c * w, ay = s * w, bx = -s * h, by = c * h;
             d.textureQuad(tex, cx - ax / 2 - bx / 2, cy - ay / 2 - by / 2, ax, ay, bx, by, 0, 0, 1, 1, argb);
