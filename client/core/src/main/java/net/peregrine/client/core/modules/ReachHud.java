@@ -20,15 +20,22 @@ public final class ReachHud extends LineHud {
 
     /** Called by the core on each attack. */
     public void hit(double distance) {
+        if (!Double.isFinite(distance) || distance < 0) return;
         last = distance;
-        lastAt = System.currentTimeMillis();
+        lastAt = System.nanoTime();
+    }
+
+    @Override
+    protected void onDisable() {
+        super.onDisable();
+        last = -1;
     }
 
     @Override
     String value(Platform p) {
-        if (last < 0 || System.currentTimeMillis() - lastAt > hold.value * 1000) {
+        if (last < 0 || System.nanoTime() - lastAt > (long) (hold.value * 1_000_000_000L)) {
             return "-";
         }
-        return String.format(decimals.index == 0 ? "%.1f" : "%.2f", last) + (unit.value ? " blocks" : "");
+        return HudText.fixed(last, decimals.index + 1) + (unit.value ? " blocks" : "");
     }
 }

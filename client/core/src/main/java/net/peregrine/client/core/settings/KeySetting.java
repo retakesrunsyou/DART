@@ -31,7 +31,8 @@ public final class KeySetting extends Setting {
     @Override
     public void load(String v) {
         try {
-            key = Integer.parseInt(v);
+            int parsed = Integer.parseInt(v);
+            if (Keys.valid(parsed)) key = parsed;
         } catch (NumberFormatException e) {
             // keep it unset
         }

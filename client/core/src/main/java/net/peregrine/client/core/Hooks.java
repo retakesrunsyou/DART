@@ -385,9 +385,6 @@ public final class Hooks {
     public static Object handStack;
     public static boolean handIsMain;
 
-    // ---- Fullbright: also light up places with no light at all (like night vision)
-    public static volatile boolean nightVision;
-
     // ---- counters, so the self-test can see the hooks run (plain ints: racy, but
     // cheap on hot paths; hooks stop counting at 1000)
     public static int seedHits;
@@ -402,7 +399,7 @@ public final class Hooks {
     public static int scoreboardHits;
     public static int inventoryTweakHits;
     public static int animationHits;
-    public static int nightVisionHits;
+    public static int fullbrightHits;
     public static int hitboxHits;
     public static int fireHits;
 

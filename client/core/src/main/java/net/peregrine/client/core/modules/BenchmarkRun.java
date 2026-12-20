@@ -8,7 +8,7 @@ import net.peregrine.client.core.settings.ActionSetting;
 import net.peregrine.client.core.settings.ChoiceSetting;
 
 /** Compare a repeatable camera path or measure the player's own movement. */
-public final class BenchmarkRun extends Module {
+public final class BenchmarkRun extends Module implements Module.WorldOverlay {
     private final ChoiceSetting mode = add(new ChoiceSetting("mode", "Test", 0, "Camera flight", "Play normally"));
 
     public BenchmarkRun() {

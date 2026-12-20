@@ -29,6 +29,12 @@ public final class EntityCulling extends Module {
     @Override
     protected void onDisable() {
         Occlusion.on = false;
+        Occlusion.reset();
+    }
+
+    @Override
+    public void onDisconnect() {
+        onDisable();
     }
 
     private void apply(Platform p) {

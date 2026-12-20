@@ -36,6 +36,18 @@ public final class HitEffects extends FxModule {
     }
 
     @Override
+    public void onDisconnect() {
+        onDisable();
+    }
+
+    @Override
+    protected void onDisable() {
+        java.util.Arrays.fill(rBorn, 0);
+        java.util.Arrays.fill(nText, null);
+        ring = next = 0;
+    }
+
+    @Override
     public void hit(Fx.Frame f, double x, double y, double z, boolean crit) {
         int n = Math.round(amount.value * (crit ? 1.4f : 1f));
         float k = size.value * (crit ? 1.15f : 1f);

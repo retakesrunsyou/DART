@@ -5,21 +5,49 @@ import java.util.List;
 import java.util.Map;
 
 import net.peregrine.client.core.Draw;
-import net.peregrine.client.core.HudModule;
 import net.peregrine.client.core.Peregrine;
 import net.peregrine.client.core.Platform;
 import net.peregrine.client.core.Theme;
 import net.peregrine.client.core.settings.BoolSetting;
 
 /** Items on cooldown (ender pearls, chorus fruit, wind charges, shields...), with time left. */
-public final class CooldownsHud extends HudModule {
+public final class CooldownsHud extends SampledHud<List<Object[]>> {
 
     private static final int ROW = 20;
 
     private final BoolSetting seconds = add(new BoolSetting("seconds", "Show seconds left", true));
 
-    /** When each cooldown was first seen, and at what fraction: to work out the time left. */
-    private final Map<String, long[]> seen = new HashMap<String, long[]>();
+    private static final class Timer {
+        final long start;
+        final float initial;
+        float previous;
+        long frame;
+
+        Timer(float fraction, long now) {
+            start = now;
+            initial = previous = fraction;
+        }
+    }
+
+    private final Map<String, Timer> seen = new HashMap<>();
+    private long frame;
+
+    @Override
+    protected List<Object[]> sample(Platform p) {
+        List<Object[]> list = p.cooldowns();
+        if (list.isEmpty() || !seconds.value) seen.clear();
+        return list;
+    }
+
+    @Override
+    protected void onDisable() {
+        seen.clear();
+    }
+
+    @Override
+    public void onDisconnect() {
+        seen.clear();
+    }
 
     public CooldownsHud() {
         super("cooldowns", "Cooldowns", "Pearl, chorus and wind charge cooldowns",
@@ -28,7 +56,7 @@ public final class CooldownsHud extends HudModule {
 
     @Override
     public boolean hasContent(Platform p) {
-        return !p.cooldowns().isEmpty();
+        return !current(p).isEmpty();
     }
 
     @Override
@@ -38,52 +66,48 @@ public final class CooldownsHud extends HudModule {
 
     @Override
     public int height(Draw d, Platform p) {
-        int n = Math.max(1, p.cooldowns().size());
+        int n = Math.max(1, current(p).size());
         return n * ROW + 4;
     }
 
-    /** Seconds left, from how fast the bar has been going down (or a guess at first). */
-    private String left(String key, float frac) {
-        long now = System.currentTimeMillis();
-        long[] s = seen.get(key);
-        if (s == null || frac > Float.intBitsToFloat((int) s[1]) + 0.01f) {
-            seen.put(key, new long[] {now, Float.floatToIntBits(frac)});
-            return "";
+    /** Restart when the bar refills, even if its new level is below the original sample. */
+    String left(String key, float fraction, long now) {
+        Timer timer = seen.get(key);
+        if (timer == null || fraction > timer.previous + 0.001f) {
+            timer = new Timer(fraction, now);
+            seen.put(key, timer);
         }
-        float start = Float.intBitsToFloat((int) s[1]);
-        float gone = start - frac;
-        long ms = now - s[0];
-        if (gone < 0.02f || ms < 80) {
-            return "";
-        }
-        float leftMs = ms * frac / gone;
-        return String.format("%.1fs", leftMs / 1000f);
+        timer.previous = fraction;
+        timer.frame = frame;
+        float gone = timer.initial - fraction;
+        long elapsed = now - timer.start;
+        if (gone < 0.02f || elapsed < 80_000_000L) return "";
+        return HudText.fixed(elapsed * 1e-9 * fraction / gone, 1) + "s";
     }
 
     @Override
     public void render(Draw d, Platform p, int x, int y) {
-        List<Object[]> list = p.cooldowns();
+        List<Object[]> list = current(p);
         int w = width(d, p);
         panel(d, x, y, w, height(d, p));
         int a = Peregrine.get().accent();
         int ry = y + 2;
-        java.util.Set<String> live = new java.util.HashSet<String>();
+        long now = System.nanoTime();
+        frame++;
         for (Object[] c : list) {
-            float frac = (Float) c[1];
-            String key = String.valueOf(c[2]);
-            live.add(key);
+            float frac = Math.max(0f, Math.min(1f, (Float) c[1]));
             d.item(c[0], x + 3, ry + 2);
             int bx = x + 24, bw = w - 30;
             d.roundRect(bx, ry + 12, bw, 3, 0x40FFFFFF);
             d.roundRect(bx, ry + 12, Math.max(2, Math.round(bw * frac)), 3, a);
             if (seconds.value) {
-                String t = left(key, frac);
+                String t = left(String.valueOf(c[2]), frac, now);
                 if (!t.isEmpty()) {
                     d.text(t, bx, ry + 2, Theme.TEXT, true);
                 }
             }
             ry += ROW;
         }
-        seen.keySet().retainAll(live);
+        if (seen.size() > list.size()) seen.values().removeIf(timer -> timer.frame != frame);
     }
 }

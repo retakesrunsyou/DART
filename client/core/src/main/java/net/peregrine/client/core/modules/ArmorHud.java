@@ -3,7 +3,6 @@ package net.peregrine.client.core.modules;
 import java.util.List;
 
 import net.peregrine.client.core.Draw;
-import net.peregrine.client.core.HudModule;
 import net.peregrine.client.core.Platform;
 import net.peregrine.client.core.Platform.ItemInfo;
 import net.peregrine.client.core.Theme;
@@ -13,7 +12,7 @@ import net.peregrine.client.core.settings.ChoiceSetting;
  * Your armor and held item. Stacked top to bottom or side by side, with durability
  * shown as a number, a percentage, a bar, a bar and number, or not at all.
  */
-public final class ArmorHud extends HudModule {
+public final class ArmorHud extends SampledHud<List<ItemInfo>> {
 
     public static final int VERTICAL = 0, HORIZONTAL = 1;
     public static final int NUMBER = 0, PERCENT = 1, BAR = 2, BAR_AND_NUMBER = 3, NONE = 4;
@@ -87,7 +86,12 @@ public final class ArmorHud extends HudModule {
     }
 
     private int count(Platform p) {
-        return Math.max(1, p.armor().size());
+        return Math.max(1, current(p).size());
+    }
+
+    @Override
+    protected List<ItemInfo> sample(Platform p) {
+        return p.armor();
     }
 
     @Override
@@ -123,7 +127,7 @@ public final class ArmorHud extends HudModule {
 
     @Override
     public void render(Draw d, Platform p, int x, int y) {
-        List<ItemInfo> items = p.armor();
+        List<ItemInfo> items = current(p);
         if (items.isEmpty()) {
             return;
         }
@@ -171,6 +175,6 @@ public final class ArmorHud extends HudModule {
 
     @Override
     public boolean hasContent(Platform p) {
-        return !p.armor().isEmpty();
+        return !current(p).isEmpty();
     }
 }

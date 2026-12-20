@@ -29,12 +29,16 @@ public final class Config {
 
     @SuppressWarnings("deprecation")
     static void load(Peregrine p) {
-        loadFrom(p, p.configPath());
+        loadFrom(p, p.configPath(), false);
     }
 
     /** Loads settings from another file (a saved profile). */
-    @SuppressWarnings("deprecation")
     static void loadFrom(Peregrine p, Path file) {
+        loadFrom(p, file, true);
+    }
+
+    @SuppressWarnings("deprecation")
+    private static void loadFrom(Peregrine p, Path file, boolean live) {
         if (!Files.isRegularFile(file)) {
             return;
         }
@@ -72,7 +76,7 @@ public final class Config {
                     continue;
                 }
                 try {
-                    loadModule(m, e.getValue().getAsJsonObject(), current);
+                    loadModule(p, m, e.getValue().getAsJsonObject(), current, live);
                 } catch (Exception bad) {
                     // One odd value only resets that one feature, never everything else.
                     System.err.println("[DART Client] Couldn't read the settings of " + e.getKey() + ": " + bad);
@@ -135,16 +139,14 @@ public final class Config {
         }
     }
 
-    private static void loadModule(Module m, JsonObject o, boolean current) {
+    private static void loadModule(Peregrine p, Module m, JsonObject o, boolean current, boolean live) {
         m.favorite = o.has("favorite") && o.get("favorite").getAsBoolean();
-        if (o.has("x") && m instanceof HudModule) {
-            ((HudModule) m).fx = o.get("x").getAsFloat();
-            ((HudModule) m).fy = o.get("y").getAsFloat();
-        }
-        if (m instanceof HudModule) {
-            HudModule h = (HudModule) m;
+        if (m instanceof HudModule h) {
+            if (o.has("x")) h.fx = fraction(o.get("x"), h.fx);
+            if (o.has("y")) h.fy = fraction(o.get("y"), h.fy);
             if (o.has("scale")) {
-                h.setScaleKeepingCorner(o.get("scale").getAsFloat());
+                float scale = o.get("scale").getAsFloat();
+                if (Float.isFinite(scale)) h.setScaleKeepingCorner(scale);
             }
             if (o.has("text")) {
                 h.textColor = (int) Long.parseLong(o.get("text").getAsString(), 16);
@@ -165,8 +167,10 @@ public final class Config {
                 h.chroma = o.get("chroma").getAsBoolean();
             }
             if (o.has("chromaSpeed")) {
-                h.chromaSpeed = Math.max(HudModule.MIN_CHROMA_SPEED,
-                        Math.min(HudModule.MAX_CHROMA_SPEED, o.get("chromaSpeed").getAsFloat()));
+                float speed = o.get("chromaSpeed").getAsFloat();
+                if (Float.isFinite(speed)) {
+                    h.chromaSpeed = Math.max(HudModule.MIN_CHROMA_SPEED, Math.min(HudModule.MAX_CHROMA_SPEED, speed));
+                }
             }
             if (o.has("outline")) {
                 h.outline = o.get("outline").getAsBoolean();
@@ -197,10 +201,10 @@ public final class Config {
             }
         }
         if (o.has("key")) {
-            m.key = o.get("key").getAsInt();
-        }
-        if (o.has("enabled") && (current || m instanceof MainMenu)) {
-            m.setEnabledQuietly(o.get("enabled").getAsBoolean());
+            int key = o.get("key").getAsInt();
+            m.key = Keys.valid(key) ? key : Keys.NONE;
+        } else if (live) {
+            m.key = Keys.NONE;
         }
         if (o.has("settings") && o.get("settings").isJsonObject()) {
             JsonObject so = o.getAsJsonObject("settings");
@@ -210,6 +214,17 @@ public final class Config {
                 }
             }
         }
+        // Profile switches happen in a running game. Release old hooks and apply the newly loaded values.
+        if (o.has("enabled") && (current || m instanceof MainMenu)) {
+            boolean enabled = o.get("enabled").getAsBoolean();
+            if (live && p.platform().supports(m.id)) m.setEnabled(enabled);
+            else m.setEnabledQuietly(enabled);
+        }
+    }
+
+    private static float fraction(JsonElement saved, float fallback) {
+        float value = saved.getAsFloat();
+        return Float.isFinite(value) ? Math.max(0f, Math.min(1f, value)) : fallback;
     }
 
     static void save(Peregrine p) {

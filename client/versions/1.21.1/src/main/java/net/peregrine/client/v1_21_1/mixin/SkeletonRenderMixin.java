@@ -1,8 +1,6 @@
 package net.peregrine.client.v1_21_1.mixin;
 
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
-import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalBooleanRef;
@@ -28,21 +26,21 @@ public abstract class SkeletonRenderMixin {
     private static final String RENDER = "render(Lnet/minecraft/world/entity/LivingEntity;FF"
             + "Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V";
 
-    @WrapOperation(method = RENDER, at = @At(value = "INVOKE",
+    @WrapWithCondition(method = RENDER, at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/model/EntityModel;renderToBuffer(Lcom/mojang/blaze3d/vertex/PoseStack;"
                     + "Lcom/mojang/blaze3d/vertex/VertexConsumer;III)V"))
-    private void peregrine$drawSkeleton(EntityModel<?> model, PoseStack pose, VertexConsumer vertices,
-                                         int light, int overlay, int tint, Operation<Void> original,
+    private boolean peregrine$drawSkeleton(EntityModel<?> model, PoseStack pose, VertexConsumer vertices,
+                                         int light, int overlay, int tint,
                                          @Local(argsOnly = true) LivingEntity entity,
                                          @Local(argsOnly = true) MultiBufferSource buffers,
                                          @Share("skeletonDrawn") LocalBooleanRef drawn) {
-        if (SkeletonLook.on() && model instanceof PlayerModel<?> playerModel
+        if (model instanceof PlayerModel<?> playerModel && SkeletonLook.on()
                 && entity instanceof AbstractClientPlayer player
                 && SkeletonDraw.player(playerModel, player, pose, buffers, light, overlay, tint)) {
             drawn.set(true);
-            return;
+            return false;
         }
-        original.call(model, pose, vertices, light, overlay, tint);
+        return true;
     }
 
     @WrapWithCondition(method = RENDER, at = @At(value = "INVOKE",

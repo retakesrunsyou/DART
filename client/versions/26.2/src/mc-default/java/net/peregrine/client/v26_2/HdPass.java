@@ -124,7 +124,7 @@ public final class HdPass {
                 return;
             }
             net.peregrine.client.core.fx.HandGlow.run(((GlTexture) t.getColorTexture()).glId(), ((GlTexture) t.getDepthTexture()).glId(),
-                    t.width, t.height);
+                    t.width, t.height, true);
         } catch (Throwable e) {
             System.err.println("[DART Client] hand glow: " + e);
         }

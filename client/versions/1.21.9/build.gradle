@@ -19,6 +19,7 @@ sourceSets {
 		}
 		java {
 			srcDir file('../../core/src/main/java')
+			if (project.minecraft_version == '1.21.11') srcDir file('../../core/src/poses/java')
 			if (project.minecraft_version == '1.21.11') srcDir file('../../core/src/gl/java')
 			srcDir file('../../core/src/minecraft/java')
 			srcDir file('../../core/src/benchmark/java')
@@ -59,18 +60,22 @@ if (project.minecraft_version == '1.21.11') {
 	sourceSets {
 		rendererTest {
 			java.srcDirs = ['../../core/src/test/java', 'src/mc-1.21.11/test/java']
-			compileClasspath = sourceSets.main.output
-			runtimeClasspath = output + compileClasspath + sourceSets.main.compileClasspath.filter {
+			compileClasspath = sourceSets.main.output + sourceSets.main.compileClasspath
+			runtimeClasspath = output + sourceSets.main.output + sourceSets.main.compileClasspath.filter {
 				it.name.startsWith('gson-')
 			}
 		}
 	}
 	['core.InstanceLayoutTest', 'core.TitleMenuTest', 'core.modules.GpuComparisonTest', 'core.modules.CoordsHudTest',
-	 'core.modules.PerformanceTest', 'v1_21_9.BatchCountsTest'].each { testClass ->
+	 'core.ModuleLifecycleTest', 'core.modules.ModuleBehaviorTest', 'core.fx.OcclusionTest', 'core.fx.CameraProjectionTest',
+	 'core.modules.PerformanceTest', 'v1_21_9.BatchCountsTest', 'v1_21_9.GuiTextTest', 'v1_21_9.ModelPosesTest'].each { testClass ->
 		def rendererCheck = tasks.register("run${testClass.tokenize('.').last()}", JavaExec) {
 			group = 'verification'
 			mainClass = "net.peregrine.client.${testClass}"
 			classpath = sourceSets.rendererTest.runtimeClasspath
+			if (testClass in ['v1_21_9.GuiTextTest', 'v1_21_9.ModelPosesTest']) classpath += sourceSets.main.compileClasspath
+			// Minecraft's logger creates logs/latest.log during the GUI checks.
+			workingDir = layout.buildDirectory.get().asFile
 			enableAssertions = true
 		}
 		tasks.named('check') { dependsOn(rendererCheck) }

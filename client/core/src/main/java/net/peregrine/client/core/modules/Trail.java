@@ -30,6 +30,11 @@ public final class Trail extends FxModule {
     }
 
     @Override
+    public void onDisconnect() {
+        onDisable();
+    }
+
+    @Override
     public void draw(Fx.Frame f) {
         if (!f.alive) {
             mine.clear();
@@ -75,14 +80,15 @@ public final class Trail extends FxModule {
             seen = f.time;
             double lift = heightIndex == 0 ? 0.08 : heightIndex == 1 ? h * 0.5 : h * 0.72;
             double x = fx, y = fy + lift, z = fz;
-            boolean move = moving != null ? moving : (x - lastX) * (x - lastX) + (z - lastZ) * (z - lastZ) > 0.0004 || Math.abs(y - lastY) > 0.02;
+            boolean move = moving != null ? moving : size > 0 && ((x - lastX) * (x - lastX) + (z - lastZ) * (z - lastZ) > 0.0004 || Math.abs(y - lastY) > 0.02);
             lastX = x;
             lastY = y;
             lastZ = z;
             int last = (head - 1 + MAX) % MAX;
             double moved = size == 0 ? 0 : sq(x - px[last]) + sq(y - py[last]) + sq(z - pz[last]);
-            if (moved > 64 || f.time < at[last]) {
+            if (size > 0 && (moved > 64 || f.time < at[last] || f.time - at[last] > keep)) {
                 clear();
+                move = false;
             }
             // Sample movement at a fixed rate. The live tip still follows the player each frame.
             if (size == 0 || moved > 0.0025 && f.time - at[last] >= 1.0 / 30.0) {

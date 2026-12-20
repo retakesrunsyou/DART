@@ -18,6 +18,7 @@ sourceSets {
 		}
 		java {
 			srcDir file('../../core/src/main/java')
+			srcDir file('../../core/src/poses/java')
 			srcDir file('../../core/src/gl/java')
 			srcDir file('../../core/src/minecraft/java')
 			srcDir file('../../core/src/benchmark/java')

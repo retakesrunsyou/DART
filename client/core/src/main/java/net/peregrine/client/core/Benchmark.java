@@ -79,6 +79,9 @@ public final class Benchmark {
 
     /** Every frame (from the game loop). */
     public void frame(long now) {
+        // The real game loop runs once per drawn frame, even with the HUD hidden.
+        Peregrine client = Peregrine.get();
+        if (client != null) client.recordFrame(now, running);
         if (!running) {
             return;
         }

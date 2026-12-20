@@ -15,6 +15,11 @@ public final class ToggleSprint extends Module {
     }
 
     @Override
+    public void onDisconnect() {
+        if (enabled()) onDisable();
+    }
+
+    @Override
     protected void onDisable() {
         platform().setSprintHeld(false);
     }

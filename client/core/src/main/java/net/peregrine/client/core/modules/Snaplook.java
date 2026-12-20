@@ -29,10 +29,20 @@ public final class Snaplook extends Module {
     }
 
     @Override
+    public void onDisconnect() {
+        if (holding) onDisable();
+    }
+
+    @Override
     protected void onDisable() {
+        shutdown(platform());
+    }
+
+    @Override
+    public void shutdown(Platform p) {
         if (holding) {
             holding = false;
-            platform().setCameraMode(saved);
+            p.setCameraMode(saved);
         }
     }
 }

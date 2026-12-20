@@ -101,11 +101,17 @@ public final class AntiAfk extends Module {
     }
 
     @Override
+    public void onDisconnect() {
+        onDisable();
+    }
+
+    @Override
     protected void onDisable() {
         if (jumpHold > 0) {
             platform().afkJump(false);
             jumpHold = 0;
         }
-        idleTicks = 0;
+        idleTicks = nextAction = 0;
+        lastYaw = Float.NaN;
     }
 }

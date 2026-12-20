@@ -45,12 +45,12 @@ import net.minecraft.world.item.ItemDisplayContext;
 
 import net.peregrine.client.core.InstanceLayout;
 import net.peregrine.client.core.modules.GpuMobs;
+import net.peregrine.client.render.ModelPoses;
 import net.peregrine.client.render.gl.mixin.GpuModelParts;
 import net.peregrine.client.render.gl.mixin.GpuRenderSetup;
 import net.peregrine.client.render.gl.mixin.GpuRenderState;
 import net.peregrine.client.render.gl.mixin.GpuSpritePixels;
 
-import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
 import org.joml.Vector3f;
@@ -80,10 +80,18 @@ public final class GpuEntities {
      * The table, in 16-byte rows: per mob one row (light, hurt flash, tint), one row with where its
      * texture is in a texture atlas (chests, signs, beds, shulker boxes: 0 0 1 1 for mobs), then per body part six
      * rows (3 for where it is, 3 for which way its faces point). It goes to the graphics card as a
-     * uniform buffer, the fastest kind for it to read, in chunks of at most BLOCK_ROWS rows (16 KB,
-     * the size every graphics card supports).
+     * uniform buffer. Bind larger ranges only when this OpenGL device supports them.
      */
-    static final int PART_WORDS = 24, HEAD_WORDS = 8, BLOCK_ROWS = 1024, BLOCK_BYTES = BLOCK_ROWS * 16;
+    static final int PART_WORDS = ModelPoses.WORDS, HEAD_WORDS = 8;
+    private static final int MIN_BLOCK = 16 * 1024;
+    private static int blockBytes;
+
+    private static int uniformBlockBytes() {
+        if (!"OpenGL".equals(RenderSystem.getDevice().getBackendName())) return MIN_BLOCK;
+        int limit = org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL31.GL_MAX_UNIFORM_BLOCK_SIZE);
+        // Keep the index arithmetic and buffer growth bounded even on drivers with larger limits.
+        return limit >= 65536 ? 65536 : limit >= 32768 ? 32768 : MIN_BLOCK;
+    }
 
     // ------------------------------------------------------------------ baked shapes
 
@@ -91,10 +99,8 @@ public final class GpuEntities {
         final Model<?> model;
         boolean[] outerLayers, savedVisibility;
         final List<ModelPart> parts = new ArrayList<ModelPart>();   // every part, in drawing order
-        final List<int[]> kids = new ArrayList<int[]>();            // children of each part (indexes)
+        ModelPoses.Node root;
         final List<Integer> slot = new ArrayList<Integer>();         // matrix slot of each part, -1 if it draws nothing
-        final List<Integer> firstSlot = new ArrayList<>();
-        final List<Integer> endSlot = new ArrayList<>();
         int slots;
         int quads;
         GpuBuffer vertices;
@@ -118,12 +124,10 @@ public final class GpuEntities {
         return ((GpuModelParts) (Object) part).dart$children();
     }
 
-    private static int collect(Baked b, ModelPart part) throws Exception {
+    private static ModelPoses.Node collect(Baked b, ModelPart part) throws Exception {
         int index = b.parts.size();
         b.parts.add(part);
-        b.firstSlot.add(b.slots);
-        b.endSlot.add(0);
-        b.kids.add(null);
+        int first = b.slots;
         List<ModelPart.Cube> cs = cubes(part);
         int s = -1;
         if (!cs.isEmpty()) {
@@ -134,14 +138,15 @@ public final class GpuEntities {
         }
         b.slot.add(s);
         Map<String, ModelPart> ch = children(part);
-        int[] k = new int[ch.size()];
+        ModelPoses.Node[] k = new ModelPoses.Node[ch.size()];
         int i = 0;
         for (ModelPart child : ch.values()) {
-            k[i++] = collect(b, child);
+            ModelPoses.Node node = collect(b, child);
+            if (node != null) k[i++] = node;
         }
-        b.kids.set(index, k);
-        b.endSlot.set(index, b.slots);
-        return index;
+        if (b.slots == first) return null;
+        if (i < k.length) k = java.util.Arrays.copyOf(k, i);
+        return new ModelPoses.Node(part, index, first, b.slots, s >= 0, k);
     }
 
     private static Baked bake(Model<?> model) throws Exception {
@@ -161,8 +166,8 @@ public final class GpuEntities {
     /** The model's parts and slots (no graphics card needed). */
     static Baked shape(Model<?> model) throws Exception {
         Baked b = new Baked(model);
-        collect(b, model.root());
-        if (b.quads == 0 || b.slots == 0 || HEAD_WORDS / 4 + 6 * b.slots > BLOCK_ROWS) {
+        b.root = collect(b, model.root());
+        if (b.quads == 0 || b.slots == 0 || b.stride() > MIN_BLOCK / Integer.BYTES) {
             return null;
         }
         return b;
@@ -264,8 +269,9 @@ public final class GpuEntities {
     private static final Map<RenderType, Batch> BATCHES = new IdentityHashMap<>();
     private static final List<Batch> ACTIVE = new ArrayList<>(), FOIL = new ArrayList<>();
     private static final List<Group> LIVE = new ArrayList<>();
-    private static final PoseStack POSES = new PoseStack();
+    private static final ModelPoses POSES = new ModelPoses();
     private static int groupCount, frameCopies, passedBack;
+    private static Group lastModelGroup;
 
     private static Group group(RenderType type, Baked baked) {
         Batch batch = BATCHES.get(type);
@@ -336,7 +342,8 @@ public final class GpuEntities {
                     }
                 }
                 b.withUniform("PartBlock", UniformType.UNIFORM_BUFFER);
-                b.withShaderDefine("LC_ROWS", BLOCK_ROWS);
+                if (blockBytes == 0) blockBytes = uniformBlockBytes();
+                b.withShaderDefine("LC_ROWS", blockBytes / 16);
                 if (item) b.withShaderDefine("DART_ITEM");
                 b.withPolygonMode(v.getPolygonMode());
                 b.withCull(v.isCull());
@@ -444,39 +451,34 @@ public final class GpuEntities {
         try {
             type = unwrapType(type);
             Model<?> model = submit.model();
+            boolean skinnedPlayer = model instanceof net.minecraft.client.model.player.PlayerModel && skinLayers();
             boolean foil = type.pipeline() == RenderTypes.armorEntityGlint().pipeline();
             if ((submit.sprite() != null && !(GpuMobs.blockEntities && atlasModel(model, submit.sprite()))) || submit.outlineColor() != 0 || submit.crumblingOverlay() != null
                     || (foil ? !GpuMobs.glint : GlAdapter.blended(type) || type.sortOnUpload())
                     || type.isOutline()
-                    || (model instanceof net.minecraft.client.model.player.PlayerModel && skinLayers() && (buffer == null || meshLookupFailed))
-                    || model instanceof net.minecraft.client.model.player.PlayerCapeModel
-                    || UNSUPPORTED.containsKey(model)) {
+                    || (skinnedPlayer && (buffer == null || meshLookupFailed))
+                    || model instanceof net.minecraft.client.model.player.PlayerCapeModel) {
                 passedBack++;
                 return false;
             }
-            if (ours(type.pipeline()) == null) {
-                passedBack++;
-                return false;
-            }
-            Baked b = BAKED.get(model);
-            if (b == null) {
-                if (BAKED.size() >= 256 || UNSUPPORTED.size() >= 256) return false;
-                b = bake(model);
-                if (b == null) {
-                    UNSUPPORTED.put(model, Boolean.TRUE);
+            // Minecraft sends opaque models in runs. Reuse only the geometry and
+            // destination, with eligibility, animation and materials checked for every copy.
+            Group g = lastModelGroup;
+            if (g == null || g.batch.type != type || g.baked.model != model) {
+                g = modelGroup(type, model);
+                if (g == null) {
                     passedBack++;
                     return false;
                 }
-                BAKED.put(model, b);
+                lastModelGroup = g;
             }
+            Baked b = g.baked;
             @SuppressWarnings({"unchecked", "rawtypes"})
             Model<Object> m = (Model) model;
             m.setupAnim(submit.state());
             // with 3D Skin Layers, its 3D skin parts are drawn the usual way and the rest here
-            boolean[] layered = model instanceof net.minecraft.client.model.player.PlayerModel && skinLayers() ? layered(b) : null;
-            if (model instanceof net.minecraft.client.model.player.PlayerModel && skinLayers() && meshLookupFailed) return false;
-            Group g = group(type, b);
-            if (g == null) return false;
+            boolean[] layered = skinnedPlayer ? layered(b) : null;
+            if (skinnedPlayer && meshLookupFailed) return false;
             int stride = b.stride();
             g.ensure(stride);
             int base = g.len;
@@ -489,13 +491,7 @@ public final class GpuEntities {
             g.words[base + 5] = Float.floatToRawIntBits(sprite == null ? 0f : sprite.getV0());
             g.words[base + 6] = Float.floatToRawIntBits(sprite == null ? 1f : sprite.getU1());
             g.words[base + 7] = Float.floatToRawIntBits(sprite == null ? 1f : sprite.getV1());
-            POSES.last().set(submit.pose());
-            skip = layered;
-            try {
-                pose(b, 0, g.words, base + HEAD_WORDS);
-            } finally {
-                skip = null;
-            }
+            POSES.write(submit.pose(), b.root, g.words, base + HEAD_WORDS, layered);
             if (layered != null) {
                 drawLayers(model, b, layered, submit, buffer);
             }
@@ -509,6 +505,21 @@ public final class GpuEntities {
             fail("a mob couldn't be posed", t);
             return false;
         }
+    }
+
+    private static Group modelGroup(RenderType type, Model<?> model) throws Exception {
+        if (ours(type.pipeline()) == null) return null;
+        Baked baked = BAKED.get(model);
+        if (baked == null) {
+            if (BAKED.size() >= 256 || UNSUPPORTED.size() >= 256 || UNSUPPORTED.containsKey(model)) return null;
+            baked = bake(model);
+            if (baked == null) {
+                UNSUPPORTED.put(model, Boolean.TRUE);
+                return null;
+            }
+            BAKED.put(model, baked);
+        }
+        return group(type, baked);
     }
 
     static boolean atlasModel(Model<?> model, TextureAtlasSprite sprite) {
@@ -564,46 +575,7 @@ public final class GpuEntities {
 
     /** One part and its children, exactly as ModelPart.render walks them. */
     static void poseFrom(PoseStack.Pose start, Baked b, int[] out, int at) {
-        POSES.last().set(start);
-        pose(b, 0, out, at);
-    }
-
-    /** Parts left to the usual path for this pose (3D Skin Layers' parts), or null. */
-    private static boolean[] skip;
-
-    private static void pose(Baked b, int index, int[] out, int at) {
-        ModelPart part = b.parts.get(index);
-        int[] kids = b.kids.get(index);
-        int s = b.slot.get(index);
-        if (!part.visible) {
-            // Children are stored contiguously, so stale poses need clearing only for hidden subtrees.
-            java.util.Arrays.fill(out, at + b.firstSlot.get(index) * PART_WORDS,
-                    at + b.endSlot.get(index) * PART_WORDS, 0);
-            return;
-        }
-        if (s < 0 && kids.length == 0) return;
-        POSES.pushPose();
-        part.translateAndRotate(POSES);
-        if (s >= 0 && !part.skipDraw && (skip == null || !skip[index])) {
-            putPose(POSES.last(), out, at + s * PART_WORDS);
-        } else if (s >= 0) {
-            java.util.Arrays.fill(out, at + s * PART_WORDS, at + (s + 1) * PART_WORDS, 0);
-        }
-        for (int k : kids) {
-            pose(b, k, out, at);
-        }
-        POSES.popPose();
-    }
-
-    private static void putPose(PoseStack.Pose pose, int[] out, int o) {
-        Matrix4f m = pose.pose();
-        Matrix3f n = pose.normal();
-        put(out, o, m.m00(), m.m10(), m.m20(), m.m30());
-        put(out, o + 4, m.m01(), m.m11(), m.m21(), m.m31());
-        put(out, o + 8, m.m02(), m.m12(), m.m22(), m.m32());
-        put(out, o + 12, n.m00(), n.m10(), n.m20(), 0f);
-        put(out, o + 16, n.m01(), n.m11(), n.m21(), 0f);
-        put(out, o + 20, n.m02(), n.m12(), n.m22(), 0f);
+        POSES.write(start, b.root, out, at, null);
     }
 
     private static void put(int[] out, int o, float a, float b, float c, float d) {
@@ -728,7 +700,7 @@ public final class GpuEntities {
                 base.words[offset + 4 + i] = layer;
             }
         }
-        putPose(item.pose(), base.words, offset + HEAD_WORDS);
+        ModelPoses.put(item.pose(), base.words, offset + HEAD_WORDS);
         if (shimmer != null) {
             shimmer.ensure(stride);
             System.arraycopy(base.words, offset, shimmer.words, shimmer.len, stride);
@@ -783,15 +755,18 @@ public final class GpuEntities {
 
     private static final GpuBuffer[] TABLES = new GpuBuffer[3];
     private static ByteBuffer staging;
+    private static java.nio.IntBuffer stagingWords;
 
     /** One reused native buffer for the table (grown when needed, never cleared: gaps are never read). */
     private static ByteBuffer staging(int bytes) {
         if (staging == null || staging.capacity() < bytes) {
-            if (staging != null) {
-                MemoryUtil.memFree(staging);
-            }
-            staging = MemoryUtil.memAlloc(Math.max(1 << 18, Integer.highestOneBit(bytes) << 1)).order(ByteOrder.LITTLE_ENDIAN);
+            int capacity = Math.max(1 << 18, Integer.highestOneBit(bytes) << 1);
+            ByteBuffer next = MemoryUtil.memAlloc(capacity).order(ByteOrder.LITTLE_ENDIAN);
+            if (staging != null) MemoryUtil.memFree(staging);
+            staging = next;
+            stagingWords = next.asIntBuffer();
         }
+        stagingWords.clear();
         staging.clear();
         return staging;
     }
@@ -807,9 +782,9 @@ public final class GpuEntities {
             int align = Math.max(16, RenderSystem.getDevice().getUniformOffsetAlignment());
             int at = 0;
             for (Group g : LIVE) {
-                at = g.layout.place(at, align, BLOCK_BYTES, g.baked.stride() * 4, g.count);
+                at = g.layout.place(at, align, blockBytes, g.baked.stride() * 4, g.count);
             }
-            long bytes = (long) at + BLOCK_BYTES;   // so the last block can be bound whole
+            long bytes = (long) at + blockBytes;   // so the last block can be bound whole
             int slot = tableAt = (tableAt + 1) % TABLES.length;
             GpuBuffer table = TABLES[slot];
             if (table == null || table.isClosed() || table.size() < bytes) {
@@ -822,7 +797,7 @@ public final class GpuEntities {
                 TABLES[slot] = table;
             }
             ByteBuffer data = staging(at);
-            java.nio.IntBuffer upload = data.asIntBuffer();
+            java.nio.IntBuffer upload = stagingWords;
             for (Group g : LIVE) {
                 int stride = g.baked.stride();
                 InstanceLayout layout = g.layout;
@@ -841,6 +816,7 @@ public final class GpuEntities {
         } catch (Throwable t) {
             fail("drawing went wrong", t);
         } finally {
+            lastModelGroup = null;
             for (Group g : LIVE) {
                 g.len = 0;
                 g.count = 0;
@@ -863,6 +839,7 @@ public final class GpuEntities {
         ITEMS.clear();
         ITEM_COUNTS.clear();
         CUTOUT.clear();
+        lastModelGroup = null;
         groupCount = 0;
         UNSUPPORTED.clear();
         BATCHES.clear();
@@ -870,6 +847,7 @@ public final class GpuEntities {
         LIVE.clear();
         ACTIVE.clear();
         OURS.clear();
+        blockBytes = 0;
         REFUSED.clear();
         for (int i = 0; i < TABLES.length; i++) {
             if (TABLES[i] != null) TABLES[i].close();
@@ -878,6 +856,7 @@ public final class GpuEntities {
         if (staging != null) {
             MemoryUtil.memFree(staging);
             staging = null;
+            stagingWords = null;
         }
         frameCopies = passedBack = 0;
         renderPasses = flushes = peakCopies = peakDraws = foilDraws = playerCopies = atlasCopies = itemCopies = heldCopies = armorFoilCopies = 0;
@@ -954,7 +933,7 @@ public final class GpuEntities {
                     for (Group g : batch.live) {
                         pass.setVertexBuffer(0, g.baked.vertices);
                         for (int block = 0; block < g.layout.blocks(); block++) {
-                            pass.setUniform("PartBlock", table.slice(g.layout.offset(block), BLOCK_BYTES));
+                            pass.setUniform("PartBlock", table.slice(g.layout.offset(block), blockBytes));
                             pass.drawIndexed(0, 0, g.baked.quads * 6, g.layout.size(block));
                             if (batch.foil) foilDraws++;
                             drawn++;
@@ -990,7 +969,7 @@ public final class GpuEntities {
             lastLog = now;
             System.out.println("[DART Client] GPU mobs: up to " + peakCopies + " instances in " + peakDraws
                     + (peakDraws == 1 ? " draw; " : " draws; ")
-                    + BAKED.size() + " models, " + ITEMS.size() + " item shapes. Interval totals: "
+                    + (blockBytes / 1024) + " KiB blocks, " + BAKED.size() + " models, " + ITEMS.size() + " item shapes. Interval totals: "
                     + playerCopies + " players, " + atlasCopies + " block models, "
                     + itemCopies + " items (" + heldCopies + " held), " + foilDraws + " glint draws ("
                     + armorFoilCopies + " armor layers), "

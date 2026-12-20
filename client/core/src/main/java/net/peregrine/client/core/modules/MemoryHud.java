@@ -14,17 +14,31 @@ public final class MemoryHud extends HudModule {
         super("memory", "Memory", "Memory usage", false, 0f, 0.525f);
     }
 
+    private long sampledAt;
+    private int format = -1, percent;
+    private String text;
+
     private String value() {
-        Runtime rt = Runtime.getRuntime();
-        long used = (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024);
-        long max = rt.maxMemory() / (1024 * 1024);
-        long pct = used * 100 / Math.max(1, max);
-        return mode.index == 1 ? pct + "%" : mode.index == 2 ? used + " MB" : used + " / " + max + " MB (" + pct + "%)";
+        long now = System.nanoTime();
+        if (format != mode.index || now - sampledAt >= 250_000_000L) {
+            Runtime rt = Runtime.getRuntime();
+            long used = rt.totalMemory() - rt.freeMemory();
+            long max = rt.maxMemory();
+            percent = (int) (used * 100 / Math.max(1, max));
+            format = mode.index;
+            sampledAt = now;
+            text = switch (format) {
+                case 1 -> percent + "%";
+                case 2 -> (used >> 20) + " MB";
+                default -> (used >> 20) + " / " + (max >> 20) + " MB (" + percent + "%)";
+            };
+        }
+        return text;
     }
 
     @Override
     public int width(Draw d, Platform p) {
-        return d.width("Memory 9999 / 99999 MB (100%)") + 8;
+        return d.width("Memory ") + d.width(value()) + 8;
     }
 
     @Override
@@ -37,11 +51,6 @@ public final class MemoryHud extends HudModule {
         return true;
     }
 
-    private static int percent() {
-        Runtime rt = Runtime.getRuntime();
-        return (int) ((rt.totalMemory() - rt.freeMemory()) * 100 / Math.max(1, rt.maxMemory()));
-    }
-
     @Override
     public void render(Draw d, Platform p, int x, int y) {
         panel(d, x, y, width(d, p), height(d, p));
@@ -49,7 +58,7 @@ public final class MemoryHud extends HudModule {
             labelled(d, x + 4, y + 4, "Memory", value());
             return;
         }
-        int pc = percent();
+        int pc = percent;
         int c = pc < 60 ? net.peregrine.client.core.Theme.GOOD : pc < 85 ? net.peregrine.client.core.Theme.OK
                 : net.peregrine.client.core.Theme.BAD;
         d.text("Memory", x + 4, y + 4, net.peregrine.client.core.Peregrine.get().accent(), true);

@@ -1,9 +1,12 @@
 package net.peregrine.client.v1_21_9;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.resources.Identifier;
+import net.peregrine.client.render.GuiCache;
 
 /** What differs between the Minecraft versions this adapter covers (this copy: 1.21.11). */
 public final class Compat {
+    private static final GuiCache<Identifier> TEXTURES = new GuiCache<>(Identifier::parse);
 
     private Compat() {
     }
@@ -45,7 +48,7 @@ public final class Compat {
     /** Draws part of a texture in the menus (u, v and sizes in units of a texSize x texSize texture). */
     public static void blit(net.minecraft.client.gui.GuiGraphics g, String id, int x, int y, int w, int h, float u, float v,
                             int uw, int vh, int texSize, int argb) {
-        g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, net.minecraft.resources.Identifier.parse(id), x, y, u, v, w, h, uw, vh,
+        g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, TEXTURES.get(id), x, y, u, v, w, h, uw, vh,
                 texSize, texSize, argb);
     }
 

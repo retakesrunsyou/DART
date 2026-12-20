@@ -20,6 +20,7 @@ abstract sealed class DartModelRenderer implements AutoCloseable {
     private final GpuBuffer[] buffers = new GpuBuffer[3];
     private int cursor;
     private ByteBuffer scratch;
+    private IntBuffer scratchWords;
 
     static DartModelRenderer create() {
         var info = RenderSystem.getDevice().getDeviceInfo();
@@ -35,7 +36,14 @@ abstract sealed class DartModelRenderer implements AutoCloseable {
     abstract int place(int words, int stride);
     abstract int transformIndex(int batch);
     abstract boolean baseInstance();
-    abstract int usage();
+    GpuBuffer allocate(long size) {
+        return createTable(size, 0);
+    }
+
+    private static GpuBuffer createTable(long size, int extraUsage) {
+        return RenderSystem.getDevice().createBuffer(() -> "DART model transforms",
+                GpuBuffer.USAGE_UNIFORM_TEXEL_BUFFER | GpuBuffer.USAGE_COPY_DST | extraUsage, size);
+    }
 
     final GpuBuffer upload(int words, Consumer<IntBuffer> write) {
         int bytes = Math.multiplyExact(words, Integer.BYTES);
@@ -44,8 +52,7 @@ abstract sealed class DartModelRenderer implements AutoCloseable {
         if (table == null || table.isClosed() || table.size() < bytes) {
             if (table != null && !table.isClosed()) table.close();
             long size = Math.max(65536, Long.highestOneBit(bytes - 1L) << 1);
-            table = RenderSystem.getDevice().createBuffer(() -> "DART model transforms",
-                    GpuBuffer.USAGE_UNIFORM_TEXEL_BUFFER | GpuBuffer.USAGE_COPY_DST | usage(), size);
+            table = allocate(size);
             buffers[cursor] = table;
         }
         stream(table, bytes, write);
@@ -56,10 +63,11 @@ abstract sealed class DartModelRenderer implements AutoCloseable {
         if (scratch == null || scratch.capacity() < bytes) {
             ByteBuffer old = scratch;
             scratch = MemoryUtil.memAlloc(Math.toIntExact(table.size())).order(ByteOrder.nativeOrder());
+            scratchWords = scratch.asIntBuffer();
             if (old != null) MemoryUtil.memFree(old);
         }
         scratch.clear().limit(bytes);
-        write.accept(scratch.asIntBuffer());
+        write.accept(scratchWords.clear().limit(bytes / Integer.BYTES));
         RenderSystem.getDevice().createCommandEncoder().writeToBuffer(table.slice(0, bytes), scratch);
     }
 
@@ -69,13 +77,25 @@ abstract sealed class DartModelRenderer implements AutoCloseable {
         for (GpuBuffer table : buffers) if (table != null && !table.isClosed()) table.close();
         if (scratch != null) MemoryUtil.memFree(scratch);
         scratch = null;
+        scratchWords = null;
     }
 
     // A mapped write avoids copying through a second host buffer on integrated graphics.
     // Use explicit per-draw offsets, since gl_InstanceID starts at zero on OpenGL.
     static final class OpenGL extends DartModelRenderer {
         private boolean mapped = true;
-        @Override int usage() { return mapped ? GpuBuffer.USAGE_MAP_WRITE : 0; }
+        @Override GpuBuffer allocate(long size) {
+            if (mapped) {
+                try {
+                    return createTable(size, GpuBuffer.USAGE_MAP_WRITE);
+                } catch (IllegalArgumentException | UnsupportedOperationException unavailable) {
+                    // Some devices reject the usage flags before map() can try them.
+                    mapped = false;
+                }
+            }
+            return super.allocate(size);
+        }
+
         @Override int place(int words, int stride) { return words; }
         @Override boolean baseInstance() { return false; }
         @Override int transformIndex(int batch) { return batch; }
@@ -100,7 +120,6 @@ abstract sealed class DartModelRenderer implements AutoCloseable {
     // Vulkan includes firstInstance in gl_InstanceIndex. Align the first record
     // to its own stride so all model types in a material share a transform set.
     static final class Vulkan extends DartModelRenderer {
-        @Override int usage() { return 0; }
         @Override int place(int words, int stride) {
             return InstanceLayout.align(words, stride);
         }

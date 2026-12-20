@@ -31,13 +31,13 @@ public final class CoordsHud extends HudModule {
     }
 
     private static String dimensionName(String d) {
-        if (d.endsWith("the_nether")) {
+        if (HudText.nether(d)) {
             return "Nether";
         }
-        if (d.endsWith("the_end")) {
+        if (d.equals("minecraft:the_end") || d.equals("the_end")) {
             return "The End";
         }
-        if (d.endsWith("overworld") || d.isEmpty()) {
+        if (d.equals("minecraft:overworld") || d.equals("overworld") || d.isEmpty()) {
             return "Overworld";
         }
         String id = d.contains(":") ? d.substring(d.indexOf(':') + 1) : d;  // a modded dimension
@@ -82,22 +82,22 @@ public final class CoordsHud extends HudModule {
         world = dim;
         area = region;
 
-        String f = precision == 0 ? "%.0f" : precision == 1 ? "%.1f" : "%.2f";
+        String sx = HudText.coordinate(x, precision);
+        String sy = HudText.coordinate(y, precision);
+        String sz = HudText.coordinate(z, precision);
         if (axes) {
-            rows.add(new Part("X", String.format(f, x)));
-            rows.add(new Part("Y", String.format(f, y)));
-            rows.add(new Part("Z", String.format(f, z)));
+            rows.add(new Part("X", sx));
+            rows.add(new Part("Y", sy));
+            rows.add(new Part("Z", sz));
         } else {
-            rows.add(new Part("XYZ", String.format(f + "  " + f + "  " + f, x, y, z)));
+            rows.add(new Part("XYZ", sx + "  " + sy + "  " + sz));
         }
         if (face != null) rows.add(new Part("Facing", face));
         if (showDimension) rows.add(new Part("In", dimensionName(dim)));
         if (region != null) rows.add(new Part("Biome", BiomeHud.pretty(region)));
-        if (translated && !dim.endsWith("the_end")) {
-            boolean nether = dim.endsWith("the_nether");
-            double k = nether ? 8 : 1 / 8.0;
-            rows.add(new Part(nether ? "Overworld" : "Nether",
-                    String.format("%.0f  %.0f", Math.floor(x * k), Math.floor(z * k))));
+        if (translated && HudText.portalDimension(dim)) {
+            boolean nether = HudText.nether(dim);
+            rows.add(new Part(nether ? "Overworld" : "Nether", HudText.portal(x, z, nether)));
         }
         return rows;
     }

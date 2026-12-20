@@ -8,7 +8,7 @@ import net.peregrine.client.core.WorldLabels;
 import net.peregrine.client.core.settings.SliderSetting;
 
 /** Lit TNT shows how long until it goes off. */
-public final class TntTimer extends Module {
+public final class TntTimer extends Module implements Module.WorldOverlay {
 
     private final SliderSetting range = add(new SliderSetting("range", "Show within", 8f, 64f, 4f, 32f, "%.0f blocks"));
 

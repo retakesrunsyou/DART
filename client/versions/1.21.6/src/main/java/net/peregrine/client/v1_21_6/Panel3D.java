@@ -191,14 +191,14 @@ public final class Panel3D {
             anchorYaw = camYaw;
             anchorPitch = camPitch;
         }
-        float fov = mc.options.fov().get().floatValue();
+        float fov = Proj.fov;
         float t = (float) Math.tan(Math.toRadians(fov / 2));
         tanX = t * aspect;
         tanY = t;
         // the panel's axes in the world, then in the camera's view
         float[] pa = FrameGen.cameraToWorld(anchorYaw, anchorPitch);
         float[] cam2w = FrameGen.cameraToWorld(camYaw, camPitch);
-        float hv = (float) (m.distance.value * Math.tan(Math.toRadians(fov / 2))) * m.size.value / 100f;
+        float hv = m.distance.value * t * m.size.value / 100f;
         halfV = hv;
         halfU = hv * aspect;
         float[] centerW = {(float) (ax - e.x), (float) (ay - e.y), (float) (az - e.z)};

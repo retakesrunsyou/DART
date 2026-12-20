@@ -2,11 +2,17 @@ package net.peregrine.client.core;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Collections;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import net.peregrine.client.core.settings.KeySetting;
+import net.peregrine.client.core.settings.Setting;
 
 import net.peregrine.client.core.modules.ArmorHud;
+import net.peregrine.client.core.modules.CustomFov;
 import net.peregrine.client.core.modules.FlyStop;
 import net.peregrine.client.core.modules.SmoothJoin;
 import net.peregrine.client.core.modules.ParticleControl;
@@ -74,8 +80,16 @@ public final class Peregrine {
     private static Peregrine instance;
 
     private final Platform platform;
+    public final CustomFov customFov = new CustomFov();
     private final net.peregrine.client.core.modules.GpuMobs gpuMobs;
     private final List<Module> modules = new ArrayList<Module>();
+    private final List<Module> publicModules = Collections.unmodifiableList(modules);
+    private final Map<String, Module> byId = new HashMap<>();
+    private final List<Module> overlays = new ArrayList<>();
+    private final List<HudModule> widgets = new ArrayList<>();
+    private record Binding(Module owner, KeySetting setting) {}
+    private final List<Binding> bindings = new ArrayList<>();
+    private boolean wasInWorld;
     private final Menu menu;
     private final TitleMenu titleMenu;
     private final Deque<Long> leftClicks = new ArrayDeque<Long>();
@@ -125,6 +139,7 @@ public final class Peregrine {
         modules.add(new OptionModule("toggle_sneak", "Toggle sneak",
                 "Press sneak once to stay crouched, again to stand. Stays crouched in menus and when you tab out",
                 Module.Category.UTILITY, Platform.Option.TOGGLE_SNEAK));
+        modules.add(customFov);
         modules.add(new OptionModule("static_fov", "Static FOV",
                 "Sprinting and speed effects don't stretch your view", Module.Category.VISUALS, Platform.Option.STATIC_FOV));
         modules.add(new OptionModule("steady_camera", "Steady camera",
@@ -254,12 +269,23 @@ public final class Peregrine {
         modules.add(new net.peregrine.client.core.modules.Clips());
         modules.add(new Flag("borderless", "Borderless fullscreen", "F11 fills the screen without switching modes: alt-tab is instant",
                 Module.Category.UTILITY));
-        for (Module module : modules) module.addPersonalization();
+        for (Module module : modules) {
+            module.addPersonalization();
+            if (byId.putIfAbsent(module.id, module) != null) {
+                throw new IllegalStateException("Duplicate module " + module.id);
+            }
+            if (module instanceof Module.WorldOverlay) overlays.add(module);
+            if (module instanceof HudModule hud) widgets.add(hud);
+            for (Setting setting : module.settings()) {
+                if (setting instanceof KeySetting key) bindings.add(new Binding(module, key));
+            }
+        }
         this.menu = new Menu(this);
         this.titleMenu = new TitleMenu(this);
     }
 
     public static Peregrine init(Platform platform) {
+        if (instance != null) instance.stats.close(instance.platform);
         instance = new Peregrine(platform);
         Config.load(instance);
         ((net.peregrine.client.core.modules.CleanMenus) instance.module("clean_menus")).applyQuietly();
@@ -275,16 +301,11 @@ public final class Peregrine {
     }
 
     public List<Module> modules() {
-        return Collections.unmodifiableList(modules);
+        return publicModules;
     }
 
     public Module module(String id) {
-        for (Module m : modules) {
-            if (m.id.equals(id)) {
-                return m;
-            }
-        }
-        return null;
+        return byId.get(id);
     }
 
     /**
@@ -458,8 +479,8 @@ public final class Peregrine {
 
     // ---- keybinds: a key set on a feature's page switches it on and off while playing
 
-    private final java.util.Set<Module> keysHeld = java.util.Collections.newSetFromMap(
-            new java.util.IdentityHashMap<Module, Boolean>());
+    private final BitSet keysHeld = new BitSet(349);
+    private final BitSet polled = new BitSet(349);
     private String toast;
     private boolean toastOn;
     private long toastAt;
@@ -471,23 +492,21 @@ public final class Peregrine {
      * game's own keyboard handler, so even a very quick tap at low FPS counts.
      */
     public void onKey(int key) {
+        if (!platform.inWorld() || key < 0) return;
         keyEvents = true;
-        if (!platform.inWorld() || key < 0) {
-            return;
-        }
+        dispatchKey(key);
+    }
+
+    private void dispatchKey(int key) {
         for (Module m : modules) {
             if (m.key == key) {
-                keysHeld.add(m);
                 toggleByKey(m);
             }
-            if (m.enabled()) {
+            if (m.enabled() && platform.supports(m.id)) {
                 m.keyPressed(key, platform);
             }
         }
     }
-
-    private final java.util.Set<net.peregrine.client.core.settings.KeySetting> settingKeysHeld =
-            java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<net.peregrine.client.core.settings.KeySetting, Boolean>());
 
     private void toggleByKey(Module m) {
         if (!platform.supports(m.id)) {
@@ -500,7 +519,7 @@ public final class Peregrine {
             toastOn = m.enabled();
             toastAt = System.currentTimeMillis();
         }
-        SelfTest.count("keybind:" + m.id);
+        if (SelfTest.ACTIVE) SelfTest.count("keybind:" + m.id);
     }
 
     /** Called every tick and every frame; acts once per key press (when the adapter has no key events). */
@@ -512,36 +531,21 @@ public final class Peregrine {
             keysHeld.clear();
             return;
         }
-        for (Module m : modules) {  // keys a feature listens for itself (quick commands...)
-            if (!m.enabled()) {
-                continue;
-            }
-            for (net.peregrine.client.core.settings.Setting st : m.settings()) {
-                if (st instanceof net.peregrine.client.core.settings.KeySetting) {
-                    net.peregrine.client.core.settings.KeySetting ks = (net.peregrine.client.core.settings.KeySetting) st;
-                    if (ks.key < 0) {
-                        continue;
-                    }
-                    boolean down = platform.keyDown(ks.key);
-                    if (down && settingKeysHeld.add(ks)) {
-                        m.keyPressed(ks.key, platform);
-                    } else if (!down) {
-                        settingKeysHeld.remove(ks);
-                    }
-                }
-            }
+        polled.clear();
+        for (Binding binding : bindings) {
+            if (binding.owner.enabled()) pollKey(binding.setting.key);
         }
-        for (Module m : modules) {
-            if (m.key < 0) {
-                continue;
-            }
-            boolean down = platform.keyDown(m.key);
-            if (down && keysHeld.add(m)) {
-                toggleByKey(m);
-            } else if (!down) {
-                keysHeld.remove(m);
-            }
-        }
+        for (Module module : modules) pollKey(module.key);
+        keysHeld.and(polled);
+    }
+
+    private void pollKey(int key) {
+        // GLFW keyboard codes end at MENU. Skip unset, corrupt and duplicate bindings.
+        if (key == Keys.NONE || !Keys.valid(key) || polled.get(key)) return;
+        polled.set(key);
+        boolean down = platform.keyDown(key);
+        if (down && !keysHeld.get(key)) dispatchKey(key);
+        keysHeld.set(key, down);
     }
 
     /** A small note under the top of the screen for a moment: "Low fire  On". */
@@ -573,6 +577,10 @@ public final class Peregrine {
 
     private boolean optionsRepaired;
 
+    void recordFrame(long now, boolean benchmarking) {
+        stats.frame(platform, now, benchmarking || net.peregrine.client.core.modules.GpuMobs.timing);
+    }
+
     public void tick() {
         if (!optionsRepaired) {  // undo game settings a turned-off module left switched on
             optionsRepaired = true;
@@ -585,25 +593,30 @@ public final class Peregrine {
         if (SelfTest.ACTIVE) {
             SelfTest.tick(this);
         }
-        try {
-            stats.tick(platform);
-        } catch (RuntimeException e) {
-            // never stop the game over this
-        }
         pollKeys();
         announce();
-        if (platform.inWorld()) {
+        boolean inWorld = platform.inWorld();
+        if (!inWorld && wasInWorld) {
+            keysHeld.clear();
+            leftClicks.clear();
+            rightClicks.clear();
+            toast = null;
+            for (Module module : modules) module.onDisconnect();
+            net.peregrine.client.core.fx.Fx.disconnect();
+        }
+        wasInWorld = inWorld;
+        if (inWorld) {
             Schematics.restore(platform);
         }
         Schematics.Placement placed = Schematics.current();
-        Hooks.schematicOn = placed != null && placed.visible && platform.inWorld();
+        Hooks.schematicOn = placed != null && placed.visible && inWorld;
         Module sm = module("schematic");
         if (sm instanceof net.peregrine.client.core.modules.SchematicHud) {  // its ghost settings apply even with the HUD off
             net.peregrine.client.core.modules.SchematicHud sh = (net.peregrine.client.core.modules.SchematicHud) sm;
             Hooks.schematicGhosts = Hooks.schematicOn && sh.ghosts.value;
             Hooks.schematicGhostAlpha = Math.round(sh.ghostOpacity.value * 2.55f);
         }
-        if (platform.inWorld()) {
+        if (inWorld) {
             stableFps.recover(platform);
             presets.recover(platform);
             rememberServer();
@@ -632,14 +645,15 @@ public final class Peregrine {
         }
         SelfTest.count("hud");
         pollKeys();
-        for (Module m : modules) {  // world markers first, so HUD items sit on top of them
-            if ((m.enabled() || (m == gpuMobs && gpuMobs.testing())) && (!(m instanceof HudModule) || ((HudModule) m).supportsWorldRender()) && platform.supports(m.id)) {
-                m.renderWorld(d, platform);
+        for (Module m : overlays) {
+            if ((m.enabled() || (m == gpuMobs && gpuMobs.testing())) && platform.supports(m.id)) {
+                ((Module.WorldOverlay) m).renderWorld(d, platform);
             }
         }
-        for (Module m : modules) {
-            if (m.enabled() && m instanceof HudModule && platform.supports(m.id)) {
-                ((HudModule) m).renderAt(d, platform);
+        boolean editing = menu.isEditingHud();
+        for (HudModule widget : widgets) {
+            if (widget.enabled() && platform.supports(widget.id)) {
+                widget.renderAt(d, platform, editing);
             }
         }
         renderToast(d);
@@ -661,25 +675,30 @@ public final class Peregrine {
     /** button: 0 = left, 1 = right. */
     public void onMouseButton(int button) {
         SelfTest.count("mouse");
-        Deque<Long> q = button == 0 ? leftClicks : button == 1 ? rightClicks : null;
-        if (q != null) {
-            q.addLast(System.currentTimeMillis());
-        }
-        if (button == 0 && platform.inWorld() && platform.showing(Platform.Screen.NONE)) {
-            double reach = platform.targetDistance();
-            if (reach >= 0) {  // an attack on something: feed the reach display and combo counter
-                ((ReachHud) module("reach")).hit(reach);
-                ((ComboHud) module("combo")).hit();
+        if ((button != 0 && button != 1) || !platform.inWorld() || !platform.showing(Platform.Screen.NONE)) return;
+        Deque<Long> q = button == 0 ? leftClicks : rightClicks;
+        long now = System.nanoTime();
+        expireClicks(q, now);
+        q.addLast(now);
+        if (button == 0) {
+            ReachHud reach = (ReachHud) module("reach");
+            ComboHud combo = (ComboHud) module("combo");
+            if (!reach.enabled() && !combo.enabled()) return;
+            double distance = platform.targetDistance();
+            if (distance >= 0 && Double.isFinite(distance)) {
+                if (reach.enabled()) reach.hit(distance);
+                if (combo.enabled()) combo.hit();
             }
         }
     }
 
+    private static void expireClicks(Deque<Long> clicks, long now) {
+        while (!clicks.isEmpty() && now - clicks.peekFirst() >= 1_000_000_000L) clicks.removeFirst();
+    }
+
     public int cps(int button) {
         Deque<Long> q = button == 0 ? leftClicks : rightClicks;
-        long cutoff = System.currentTimeMillis() - 1000;
-        while (!q.isEmpty() && q.peekFirst() < cutoff) {
-            q.removeFirst();
-        }
+        expireClicks(q, System.nanoTime());
         return q.size();
     }
 
@@ -699,13 +718,13 @@ public final class Peregrine {
 
     /** For version adapters' hooks: is this module switched on? */
     public boolean on(String id) {
-        SelfTest.count("on:" + id);
+        if (SelfTest.ACTIVE) SelfTest.count("on:" + id);
         Module m = module(id);
         return m != null && m.enabled();
     }
 
     public void shutdown() {
-        stats.write(platform);
+        stats.close(platform);
         for (Module m : modules) {
             m.shutdown(platform);
         }

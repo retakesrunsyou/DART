@@ -29,7 +29,7 @@ import net.peregrine.client.core.settings.TextSetting;
  * the side. Add one where you stand from the menu or with a key; a death point
  * is added for you.
  */
-public final class Waypoints extends Module {
+public final class Waypoints extends Module implements Module.WorldOverlay {
 
     static final String[] COLOR_NAMES = {"Cyan", "Green", "Yellow", "Orange", "Red", "Pink", "Purple", "White"};
     static final int[] COLORS = {0xFF4FE3E8, 0xFF3BE070, 0xFFFFD23C, 0xFFFF8A2E, 0xFFFF4B4B, 0xFFFF4FB4, 0xFFA25BFF, 0xFFF2F2F2};

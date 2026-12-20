@@ -12,13 +12,23 @@ public final class HealthHud extends HudModule {
         super("health", "Health", "Exact health", false, 1f, 0.30f);
     }
 
+    private float hp, max;
+    private String value;
+
     private String value(Platform p) {
-        return String.format("%.1f / %.0f", Math.max(0, p.health()) / 2f, p.maxHealth() / 2f);
+        float current = p.health(), limit = p.maxHealth();
+        if (value == null || hp != current || max != limit) {
+            hp = current;
+            max = limit;
+            String hearts = max % 2 == 0 ? Integer.toString((int) (max / 2)) : HudText.fixed(max / 2, 1);
+            value = HudText.fixed(Math.max(0, hp) / 2f, 1) + " / " + hearts;
+        }
+        return value;
     }
 
     @Override
     public int width(Draw d, Platform p) {
-        return d.width("Health " + value(p)) + 8;
+        return d.width("Health ") + d.width(value(p)) + 8;
     }
 
     @Override
@@ -37,9 +47,9 @@ public final class HealthHud extends HudModule {
             return;
         }
         panel(d, x, y, width(d, p), height(d, p));
-        float f = p.health() / Math.max(1f, p.maxHealth());
+        float f = hp / Math.max(1f, max);
         int color = f > 0.6f ? Theme.GOOD : f > 0.3f ? Theme.OK : Theme.BAD;
         d.text("Health", x + 4, y + 4, color, true);
-        d.text(value(p), x + 4 + d.width("Health "), y + 4, Theme.TEXT, true);
+        d.text(value, x + 4 + d.width("Health "), y + 4, Theme.TEXT, true);
     }
 }

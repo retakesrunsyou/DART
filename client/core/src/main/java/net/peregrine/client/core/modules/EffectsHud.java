@@ -3,13 +3,12 @@ package net.peregrine.client.core.modules;
 import java.util.List;
 
 import net.peregrine.client.core.Draw;
-import net.peregrine.client.core.HudModule;
 import net.peregrine.client.core.Peregrine;
 import net.peregrine.client.core.Platform;
 import net.peregrine.client.core.Platform.EffectInfo;
 import net.peregrine.client.core.Theme;
 
-public final class EffectsHud extends HudModule {
+public final class EffectsHud extends SampledHud<List<EffectInfo>> {
 
     private static final String[] ROMAN = {"", " II", " III", " IV", " V", " VI", " VII", " VIII", " IX", " X"};
 
@@ -18,7 +17,7 @@ public final class EffectsHud extends HudModule {
     }
 
     private static String name(EffectInfo e) {
-        String level = e.amplifier < ROMAN.length ? ROMAN[e.amplifier] : " " + (e.amplifier + 1);
+        String level = e.amplifier < 0 ? "" : e.amplifier < ROMAN.length ? ROMAN[e.amplifier] : " " + (e.amplifier + 1);
         return e.name + level;
     }
 
@@ -26,14 +25,19 @@ public final class EffectsHud extends HudModule {
         if (e.infinite) {
             return "∞";
         }
-        int s = e.durationTicks / 20;
-        return String.format("%d:%02d", s / 60, s % 60);
+        int s = Math.max(0, e.durationTicks) / 20;
+        return s / 60 + ":" + HudText.two(s % 60);
+    }
+
+    @Override
+    protected List<EffectInfo> sample(Platform p) {
+        return p.effects();
     }
 
     @Override
     public int width(Draw d, Platform p) {
         int w = 60;
-        for (EffectInfo e : p.effects()) {
+        for (EffectInfo e : current(p)) {
             w = Math.max(w, d.width(name(e) + "  " + time(e)));
         }
         return w + 8;
@@ -41,12 +45,12 @@ public final class EffectsHud extends HudModule {
 
     @Override
     public int height(Draw d, Platform p) {
-        return Math.max(1, p.effects().size()) * (d.lineHeight() + 2) + 6;
+        return Math.max(1, current(p).size()) * (d.lineHeight() + 2) + 6;
     }
 
     @Override
     public void render(Draw d, Platform p, int x, int y) {
-        List<EffectInfo> effects = p.effects();
+        List<EffectInfo> effects = current(p);
         if (effects.isEmpty()) {
             return;
         }
@@ -64,6 +68,6 @@ public final class EffectsHud extends HudModule {
 
     @Override
     public boolean hasContent(Platform p) {
-        return !p.effects().isEmpty();
+        return !current(p).isEmpty();
     }
 }

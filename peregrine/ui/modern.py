@@ -6,7 +6,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (QBoxLayout,
-    QAbstractButton, QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QToolButton, QVBoxLayout, QWidget,
+    QAbstractButton, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QToolButton, QVBoxLayout, QWidget,
 )
 
 from .theme import Theme, icon_pixmap, on_color
@@ -578,6 +578,39 @@ def fade_in(widget: QWidget, ms: int = 260, rise: int = 14, delay: int = 0):
         except RuntimeError:
             pass
     QTimer.singleShot(delay, go)
+
+
+class CardGrid(QWidget):
+    """Reflow fixed-size previews without reloading their images or losing focus."""
+
+    def __init__(self, cards, spacing):
+        super().__init__()
+        self._cards = cards
+        self._columns = 0
+        self._card_width = max((card.width() for card in cards), default=1)
+        # Let a scroll area's viewport shrink below the previous row width.
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+        self.setMinimumWidth(self._card_width)
+        grid = QGridLayout(self)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setSpacing(spacing)
+        grid.setAlignment(Qt.AlignLeft | Qt.AlignTop)
+        self._reflow()
+
+    def _reflow(self):
+        grid = self.layout()
+        gap = grid.spacing()
+        cols = min(len(self._cards), max(1, (self.width() + gap) // (self._card_width + gap)))
+        if cols == self._columns:
+            return
+        self._columns = cols
+        for i, card in enumerate(self._cards):
+            grid.removeWidget(card)
+            grid.addWidget(card, i // cols, i % cols)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._reflow()
 
 
 class ResponsiveRow(QBoxLayout):

@@ -14,7 +14,7 @@ import net.peregrine.client.core.settings.ChoiceSetting;
  * Area miner (singleplayer): mark two corners, stand on a top corner, turn it on, and it clears
  * the box between them. Turn it off (or press its key) to stop at any time.
  */
-public final class Miner extends Module {
+public final class Miner extends Module implements Module.WorldOverlay {
 
     private int[] cornerA, cornerB;
     private AreaMiner miner;

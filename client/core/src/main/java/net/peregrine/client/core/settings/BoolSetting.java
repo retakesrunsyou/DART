@@ -18,7 +18,7 @@ public final class BoolSetting extends Setting {
 
     @Override
     public void load(String v) {
-        value = Boolean.parseBoolean(v);
+        if ("true".equalsIgnoreCase(v) || "false".equalsIgnoreCase(v)) value = Boolean.parseBoolean(v);
     }
 
     @Override

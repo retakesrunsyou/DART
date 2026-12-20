@@ -835,7 +835,7 @@ class SettingsPage(QWidget):
                                     else self.save("max_memory_mb", v * 512))
         mem.addWidget(slider)
         mem.addWidget(mem_label)
-        gamesec.row("Memory", mem, "5 GB suits almost everything. Past 5.5 GB Minecraft gets slower, not faster, so that's the most it gets.")
+        gamesec.row("Memory", mem, "Maximum Java memory. Leave room for the graphics driver and other apps. You can set a different limit per instance.")
 
         gamesec.row("Window size", self._window_sizes(cfg),
                     "Fit my screen fills your monitor but leaves the taskbar and other apps usable.")
@@ -853,18 +853,18 @@ class SettingsPage(QWidget):
         self._pages["Game"].addWidget(gamesec)
 
         # ---- performance
-        perf = Section("Performance", "These make the game itself run faster. Defaults suit most PCs.")
+        perf = Section("Performance", "These defaults apply the next time you launch a game.")
         perf.row("Performance mode", self._check(cfg, "performance_first"),
                  "Every instance gets Sodium and other speed-up mods picked for its exact "
                  "Minecraft version, kept up to date, plus fast game settings the first time. "
                  "Turn it off for one instance in its settings.")
-        gc = Segmented([("auto", "Balanced"), ("zgc", "Low pause")], cfg["gc"])
+        gc = Segmented([("auto", "Auto"), ("g1", "G1"), ("zgc", "ZGC")], cfg["gc"])
         gc.changed.connect(lambda k: self.save("gc", k))
         perf.row("Memory cleanup", gc,
-                 "Low pause uses ZGC on Minecraft 1.20.5 and newer. It can reduce hitches while "
-                 "exploring, but needs more memory. Instance settings take priority.")
+                 "Auto checks available memory and CPU capacity at launch. G1 suits smaller heaps. "
+                 "ZGC can shorten pauses on Java 21 or later and needs more free memory.")
         perf.row("Graphics driver boost", self._check(cfg, "driver_boost"),
-                 "Runs the graphics driver on its own CPU thread. Often a big FPS gain on AMD and Intel.")
+                 "Requests threaded rendering and shader caching on supported drivers. If frames become uneven, try switching this off.")
         if not game.WINDOWS:  # Windows picks the GPU in its own graphics settings
             perf.row("Use the dedicated GPU", self._check(cfg, "dedicated_gpu"),
                      "For laptops with two graphics chips." +
@@ -873,8 +873,7 @@ class SettingsPage(QWidget):
                  "Java remembers what it loaded last time so later launches start quicker. "
                  "Minecraft 1.20.5 and newer.")
         perf.row("Smaller Java objects", self._check(cfg, "compact_objects"),
-                 "On Java 25 (Minecraft 26.1 and newer) every object takes less memory: "
-                 "more fits in the CPU's cache and memory cleanup pauses less.")
+                 "Uses compact object headers on Java 25 to reduce memory use.")
         if game.WINDOWS:
             perf.row("Give the game priority", self._check(cfg, "game_priority"),
                      "Windows gives Minecraft the CPU before background apps, for steadier FPS.")

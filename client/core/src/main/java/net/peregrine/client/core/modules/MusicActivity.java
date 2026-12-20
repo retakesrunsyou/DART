@@ -1,7 +1,6 @@
 package net.peregrine.client.core.modules;
 
 import net.peregrine.client.core.Draw;
-import net.peregrine.client.core.HudModule;
 import net.peregrine.client.core.NowPlaying;
 import net.peregrine.client.core.Peregrine;
 import net.peregrine.client.core.Platform;
@@ -13,7 +12,7 @@ import net.peregrine.client.core.settings.ChoiceSetting;
  * Music activity: what you're listening to (Spotify, YouTube, any music app), with
  * the cover, the song, the artist and how long is left.
  */
-public final class MusicActivity extends HudModule {
+public final class MusicActivity extends SampledHud<NowPlaying.Track> {
 
     static final int W = 172, H = 38, ART = 30;
 
@@ -26,14 +25,15 @@ public final class MusicActivity extends HudModule {
         super("music", "Music activity", "Current song from any music app", false, 0.25f, 0.74f);
     }
 
-    private NowPlaying.Track track() {
+    @Override
+    protected NowPlaying.Track sample(Platform p) {
         NowPlaying.Track t = NowPlaying.get();
         return t == null || (!t.playing && !paused.value) ? null : t;
     }
 
     @Override
     public boolean hasContent(Platform p) {
-        return track() != null;
+        return current(p) != null;
     }
 
     @Override
@@ -48,7 +48,7 @@ public final class MusicActivity extends HudModule {
 
     @Override
     public void render(Draw d, Platform p, int x, int y) {
-        NowPlaying.Track t = track();
+        NowPlaying.Track t = current(p);
         if (t == null) {
             return;
         }

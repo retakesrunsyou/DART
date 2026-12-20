@@ -43,6 +43,13 @@ public final class HandAura extends FxModule {
     @Override
     protected void onDisable() {
         net.peregrine.client.core.fx.HandGlow.look = null;
+        spawnDue = 0;
+        java.util.Arrays.fill(life, 0);
+    }
+
+    @Override
+    public void onDisconnect() {
+        onDisable();
     }
 
     @Override
@@ -70,9 +77,11 @@ public final class HandAura extends FxModule {
         double ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;   // up = right x forward
         // where the hand shows on screen (as a spot on the screen, -1..1 each way), at a set depth
         float depth = 0.9f;
+        // Keep the camera-relative effect attached to the hand even at very wide angles.
         double tanWorld = Math.tan(Math.toRadians(f.fov / 2));
         double side = f.leftHanded ? -1 : 1;
-        double ax = 0.74 * side * f.aspect * depth * tanWorld, ay = -0.62 * depth * tanWorld;
+        double ax = 0.74 * side * f.aspect * depth * tanWorld / net.peregrine.client.core.Hooks.stretch;
+        double ay = -0.62 * depth * tanWorld;
         double cx = f.camX + fx * depth + rx * ax + ux * ay;
         double cy = f.camY + fy * depth + uy * ay;
         double cz = f.camZ + fz * depth + rz * ax + uz * ay;
@@ -107,6 +116,7 @@ public final class HandAura extends FxModule {
                 continue;
             }
             age[i] += f.dt;
+            if (age[i] >= life[i]) continue;
             float p = age[i] / life[i];
             wy[i] += vy[i] * f.dt;
             if (st == 0 || st == 3) {   // flames and spirits drift in toward the middle as they rise

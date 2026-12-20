@@ -142,6 +142,11 @@ final class Particles {
                     vz[i] *= floatDrag;
                     break;
             }
+            // The longest streak is four times its base width. Keep integrating unseen particles.
+            if (!f.visible(f.rx(x[i]), f.ry(y[i]), f.rz(z[i]), size[i] * (kind[i] == FALL ? 2.85f : 0.71f))) {
+                i++;
+                continue;
+            }
             // Link particles by texture as they are updated. Their additive draws can share a batch.
             Bucket bucket = material[i];
             if (bucket.first < 0) {
@@ -185,15 +190,15 @@ final class Particles {
             Fx.sprite(tex[i], x[i], y[i], z[i], s, rot[i] + turn * t, Fx.alpha(argb[i], a));
         } else if (kind[i] == FALL) {
             // sparks: streaks along their flight, white hot at first, cooling to their color and dimming
-            double sp = Math.sqrt(vx[i] * vx[i] + vy[i] * vy[i] + vz[i] * vz[i]);
+            double speedSq = vx[i] * vx[i] + vy[i] * vy[i] + vz[i] * vz[i];
             int c = Fx.mix(0xFFFFFF, argb[i], Math.min(1f, t * 3.5f));
             float cool = 1f - 0.45f * t;
             c = Math.round(((c >> 16) & 255) * cool) << 16 | Math.round(((c >> 8) & 255) * cool) << 8 | Math.round((c & 255) * cool);
             int col = (Math.round((argb[i] >>> 24) * a) << 24) | c;
-            if (sp < 0.25) {   // come to rest: a fading point
+            if (speedSq < 0.0625) {   // come to rest: a fading point
                 Fx.sprite(tex[i], x[i], y[i], z[i], s * 0.8f, rot[i], col);
             } else {
-                Fx.streak(tex[i], x[i], y[i], z[i], vx[i], vy[i], vz[i], s, (float) Math.min(3, sp * 0.6), col);
+                Fx.streak(tex[i], x[i], y[i], z[i], vx[i], vy[i], vz[i], s, (float) Math.min(3, Math.sqrt(speedSq) * 0.6), col);
             }
         } else if (kind[i] == FLOAT) {
             // floating motes twinkle softly

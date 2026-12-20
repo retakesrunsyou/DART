@@ -36,7 +36,7 @@ public final class FpsHud extends LineHud {
 
     @Override
     int rate(Platform p) {
-        int f = p.fps();
+        int f = lastDrawn;
         return f >= 60 ? 0 : f >= 30 ? 1 : 2;
     }
 }

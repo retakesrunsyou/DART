@@ -27,9 +27,23 @@ public final class ClockHud extends HudModule {
         super("clock", "Clock", "Real time", false, 1f, 0f);
     }
 
+    private SimpleDateFormat lastFormat;
+    private boolean showDate;
+    private long interval;
+    private String cached;
+
     private String value() {
         SimpleDateFormat format = seconds.value ? (h24.value ? seconds24 : seconds12) : (h24.value ? format24 : format12);
-        return (date.value ? dateFormat.format(new Date()) : "") + format.format(new Date());
+        long now = System.currentTimeMillis();
+        long slot = now / (seconds.value ? 1_000 : 60_000);
+        if (format != lastFormat || showDate != date.value || interval != slot) {
+            Date instant = new Date(now);
+            lastFormat = format;
+            showDate = date.value;
+            interval = slot;
+            cached = (showDate ? dateFormat.format(instant) : "") + format.format(instant);
+        }
+        return cached;
     }
 
     @Override

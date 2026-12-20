@@ -15,12 +15,29 @@ from functools import lru_cache
 from pathlib import Path
 
 
+def cpu_threads() -> int:
+    """Use processors available to the game when the launcher has a restricted CPU mask."""
+    total = os.cpu_count()
+    try:
+        if hasattr(os, "process_cpu_count"):
+            allowed = os.process_cpu_count()
+        elif hasattr(os, "sched_getaffinity"):
+            allowed = len(os.sched_getaffinity(0))
+        else:
+            allowed = None
+    except (OSError, NotImplementedError):
+        allowed = None
+    if allowed:
+        return min(total, allowed) if total else allowed
+    return total or 4
+
+
 def detect_system(include_gpus=True) -> dict:
     """Sample free memory on each launch. Only the slower GPU inventory is stable."""
     total, available = _memory()
     return {
         "os": sys.platform,
-        "cpu_threads": os.cpu_count() or 4,
+        "cpu_threads": cpu_threads(),
         "ram_total_mb": total,
         "ram_available_mb": available,
         "gpus": _gpus() if include_gpus else [],

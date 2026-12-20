@@ -9,6 +9,9 @@ public final class RotationHud extends LineHud {
         super("rotation", "Rotation", "Yaw and pitch", "Yaw/Pitch", 0f, 0.92f);
     }
 
+    private float lastYaw, lastPitch;
+    private String text;
+
     @Override
     String value(Platform p) {
         float yaw = p.yaw() % 360f;
@@ -17,6 +20,12 @@ public final class RotationHud extends LineHud {
         } else if (yaw < -180f) {
             yaw += 360f;
         }
-        return String.format("%.1f / %.1f", yaw, p.pitch());
+        float pitch = p.pitch();
+        if (text == null || yaw != lastYaw || pitch != lastPitch) {
+            lastYaw = yaw;
+            lastPitch = pitch;
+            text = HudText.fixed(yaw, 1) + " / " + HudText.fixed(pitch, 1);
+        }
+        return text;
     }
 }

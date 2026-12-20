@@ -7,7 +7,9 @@ public final class SessionHud extends LineHud {
 
     private final net.peregrine.client.core.settings.BoolSetting seconds = add(new net.peregrine.client.core.settings.BoolSetting("seconds", "Show seconds", true));
     private long started;
-    private long lastTick;
+    private long shown = -1;
+    private boolean precise;
+    private String text;
 
     public SessionHud() {
         super("session", "Session time", "Time played this session", "Session", 1f, 0.36f);
@@ -15,20 +17,26 @@ public final class SessionHud extends LineHud {
 
     @Override
     public void tick(Platform p) {
-        long now = System.currentTimeMillis();
-        if (now - lastTick > 5000) {
-            started = now;  // a fresh join (ticks stop while you're out of a world)
-        }
-        lastTick = now;
+        if (started == 0) started = System.nanoTime();
+    }
+
+    @Override
+    protected void onDisable() {
+        super.onDisable();
+        started = 0;
+        shown = -1;
     }
 
     @Override
     String value(Platform p) {
-        long s = Math.max(0, (System.currentTimeMillis() - (started == 0 ? System.currentTimeMillis() : started)) / 1000);
-        if (!seconds.value) {
-            return s >= 3600 ? String.format("%dh %02dm", s / 3600, s / 60 % 60) : (s / 60) + " min";
+        long s = started == 0 ? 0 : (System.nanoTime() - started) / 1_000_000_000L;
+        long slot = seconds.value ? s : s / 60;
+        if (slot != shown || precise != seconds.value) {
+            shown = slot;
+            precise = seconds.value;
+            text = precise ? HudText.duration(s) : s >= 3600
+                    ? s / 3600 + "h " + HudText.two(s / 60 % 60) + "m" : s / 60 + " min";
         }
-        return s >= 3600 ? String.format("%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
-                : String.format("%d:%02d", s / 60, s % 60);
+        return text;
     }
 }

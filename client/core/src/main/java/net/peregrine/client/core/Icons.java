@@ -53,7 +53,7 @@ enum Icons {
         MOON.assign("custom_sky", "static_sky");
         PRISM.assign("effect_presets", "viewmodel_fx");
         POTION.assign("effects", "potion_count");
-        EYE.assign("entity_culling", "freelook", "snaplook", "zoom", "static_fov");
+        EYE.assign("entity_culling", "freelook", "snaplook", "zoom", "custom_fov", "static_fov");
         FOG.assign("fog", "clean_edges");
         HEART.assign("health", "food");
         SUN.assign("fullbright", "light", "light_engine");

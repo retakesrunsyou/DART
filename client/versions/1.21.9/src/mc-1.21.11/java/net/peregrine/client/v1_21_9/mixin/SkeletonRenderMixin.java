@@ -1,8 +1,6 @@
 package net.peregrine.client.v1_21_9.mixin;
 
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
-import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.model.player.PlayerModel;
@@ -30,35 +28,29 @@ public abstract class SkeletonRenderMixin {
             + "Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;"
             + "Lnet/minecraft/client/renderer/state/CameraRenderState;)V";
 
-    @WrapOperation(method = SUBMIT, require = 0, at = @At(value = "INVOKE",
+    @WrapWithCondition(method = SUBMIT, require = 0, at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/SubmitNodeCollector;submitModel(Lnet/minecraft/client/model/Model;Ljava/lang/Object;"
                     + "Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/rendertype/RenderType;IIILnet/minecraft/client/renderer/texture/TextureAtlasSprite;"
                     + "ILnet/minecraft/client/renderer/feature/ModelFeatureRenderer$CrumblingOverlay;)V"))
-    private void peregrine$bones(SubmitNodeCollector collector, Model<?> model, Object state, PoseStack pose, RenderType type,
+    private boolean peregrine$bones(SubmitNodeCollector collector, Model<?> model, Object state, PoseStack pose, RenderType type,
                                  int light, int overlay, int tint, TextureAtlasSprite sprite, int outline,
-                                 ModelFeatureRenderer.CrumblingOverlay crumbling, Operation<Void> original) {
-        if ((Object) this instanceof AvatarRenderer && SkeletonLook.on() && model instanceof PlayerModel
+                                 ModelFeatureRenderer.CrumblingOverlay crumbling) {
+        return !((Object) this instanceof AvatarRenderer && SkeletonLook.on() && model instanceof PlayerModel
                 && state instanceof AvatarRenderState
-                && SkeletonDraw.player((PlayerModel) model, (AvatarRenderState) state, pose, collector, light, overlay, tint)) {
-            return;
-        }
-        original.call(collector, model, state, pose, type, light, overlay, tint, sprite, outline, crumbling);
+                && SkeletonDraw.player((PlayerModel) model, (AvatarRenderState) state, pose, collector, light, overlay, tint));
     }
 
     // the same, when the model goes through the ordered collector
-    @WrapOperation(method = SUBMIT, require = 0, at = @At(value = "INVOKE",
+    @WrapWithCondition(method = SUBMIT, require = 0, at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/OrderedSubmitNodeCollector;submitModel(Lnet/minecraft/client/model/Model;Ljava/lang/Object;"
                     + "Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/rendertype/RenderType;IIILnet/minecraft/client/renderer/texture/TextureAtlasSprite;"
                     + "ILnet/minecraft/client/renderer/feature/ModelFeatureRenderer$CrumblingOverlay;)V"))
-    private void peregrine$bonesOrdered(net.minecraft.client.renderer.OrderedSubmitNodeCollector collector, Model<?> model, Object state, PoseStack pose, RenderType type,
+    private boolean peregrine$bonesOrdered(net.minecraft.client.renderer.OrderedSubmitNodeCollector collector, Model<?> model, Object state, PoseStack pose, RenderType type,
                                  int light, int overlay, int tint, TextureAtlasSprite sprite, int outline,
-                                 ModelFeatureRenderer.CrumblingOverlay crumbling, Operation<Void> original) {
-        if ((Object) this instanceof AvatarRenderer && SkeletonLook.on() && model instanceof PlayerModel
+                                 ModelFeatureRenderer.CrumblingOverlay crumbling) {
+        return !((Object) this instanceof AvatarRenderer && SkeletonLook.on() && model instanceof PlayerModel
                 && state instanceof AvatarRenderState && collector instanceof SubmitNodeCollector
-                && SkeletonDraw.player((PlayerModel) model, (AvatarRenderState) state, pose, (SubmitNodeCollector) collector, light, overlay, tint)) {
-            return;
-        }
-        original.call(collector, model, state, pose, type, light, overlay, tint, sprite, outline, crumbling);
+                && SkeletonDraw.player((PlayerModel) model, (AvatarRenderState) state, pose, (SubmitNodeCollector) collector, light, overlay, tint));
     }
 
     @WrapWithCondition(method = SUBMIT, require = 0, at = @At(value = "INVOKE",

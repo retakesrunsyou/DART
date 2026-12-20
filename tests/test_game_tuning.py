@@ -13,6 +13,35 @@ class GameTuningTest(unittest.TestCase):
         with patch.object(game.hardware, "detect_system", return_value=info):
             return game.jvm_tuning(settings, java)
 
+    def test_restricted_cpu_budget(self):
+        with patch.object(game.hardware.os, "cpu_count", return_value=24), \
+                patch.object(game.hardware.os, "process_cpu_count", return_value=2, create=True):
+            self.assertEqual(game.hardware.cpu_threads(), 2)
+        info = dict(ram_total_mb=32768, ram_available_mb=12000, cpu_threads=24)
+        with patch.object(game.hardware, "detect_system", return_value=info):
+            cfg = dict(max_memory_mb=5120, extra_jvm_args="-XX:ActiveProcessorCount=2")
+            flags = game.jvm_tuning(cfg, 21)
+            self.assertIn("-XX:CICompilerCount=2", flags)
+            self.assertIn("-XX:+UseG1GC", flags)
+            self.assertIn("-XX:MaxGCPauseMillis=12", flags)
+            cfg["extra_jvm_args"] = "-XX:CICompilerCount=4"
+            self.assertFalse(any(f.startswith("-XX:CICompilerCount=") for f in game.jvm_tuning(cfg, 21)))
+        self.assertEqual([game._compiler_threads(n) for n in (1, 2, 3, 4, 8, 12, 64)], [2, 2, 2, 3, 4, 6, 12])
+
+    def test_custom_heap_and_collector_are_not_overruled(self):
+        info = dict(ram_total_mb=32768, ram_available_mb=16000, cpu_threads=12)
+        with patch.object(game.hardware, "detect_system", return_value=info):
+            for cap in ("-Xmx2G", "-XX:MaxHeapSize=2048M"):
+                flags = game.jvm_tuning(dict(max_memory_mb=5120, extra_jvm_args=cap), 21)
+                self.assertFalse(any(f.startswith(("-Xms", "-Xmx")) for f in flags))
+                self.assertNotIn("-XX:+AlwaysPreTouch", flags)
+                self.assertNotIn("-XX:+UseZGC", flags)
+                self.assertFalse(any(f.startswith("-XX:G1HeapRegionSize=") for f in flags))
+            flags = game.jvm_tuning(dict(max_memory_mb=4096, extra_jvm_args="-Xms512M -XX:+UseSerialGC"), 21)
+            self.assertIn("-Xmx4096M", flags)
+            self.assertFalse(any(f.startswith("-Xms") or f.endswith("GC") for f in flags if "DisableExplicit" not in f))
+            self.assertNotIn("-XX:+AlwaysPreTouch", flags)
+
     def test_small_heaps_can_adapt_to_frame_budget(self):
         for memory in (2048, 2560, 3072):
             with self.subTest(memory=memory):

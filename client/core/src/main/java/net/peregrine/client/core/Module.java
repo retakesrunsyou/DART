@@ -114,14 +114,19 @@ public abstract class Module {
     }
 
     /** Draws over the world while playing (markers, labels); for features that aren't HUD items. */
-    public void renderWorld(Draw d, Platform p) {
+    public interface WorldOverlay {
+        void renderWorld(Draw d, Platform p);
     }
 
     /** Called 20 times a second while enabled and in a world. */
     public void tick(Platform p) {
     }
 
-    /** Called when the game closes, so modules can undo changes (like gamma). */
+    /** Called once after leaving a world, even for disabled modules. No player is available. */
+    public void onDisconnect() {
+    }
+
+    /** Called when the game closes, so modules can undo changes. */
     public void shutdown(Platform p) {
     }
 
@@ -129,8 +134,10 @@ public abstract class Module {
         if (query.isEmpty()) {
             return true;
         }
-        String q = query.toLowerCase();
-        return name.toLowerCase().contains(q) || displayName().toLowerCase().contains(q) || description.toLowerCase().contains(q)
-                || category.label.toLowerCase().contains(q);
+        String q = query.toLowerCase(java.util.Locale.ROOT);
+        return name.toLowerCase(java.util.Locale.ROOT).contains(q)
+                || alias.value.toLowerCase(java.util.Locale.ROOT).contains(q)
+                || description.toLowerCase(java.util.Locale.ROOT).contains(q)
+                || category.label.toLowerCase(java.util.Locale.ROOT).contains(q);
     }
 }

@@ -620,21 +620,12 @@ public final class Cosmetics extends Module {
                     }
                     JsonObject found = JsonParser.parseString(json).getAsJsonObject().getAsJsonObject("players");
                     for (String k : batch) {
-                        String cape = null;
+                        String cape = null, fx = null;
                         if (found != null && found.has(k) && found.get(k).isJsonObject()) {
                             JsonObject o = found.getAsJsonObject(k);
                             String c2 = o.has("cape") && o.get("cape").isJsonPrimitive() ? capeFile(o.get("cape").getAsString()) : null;
                             cape = c2 == null ? "" : c2;
-                            if (o.has("fx") && o.get("fx").isJsonPrimitive()) {
-                                String fx = o.get("fx").getAsString();
-                                if (fx.matches("[a-z0-9;]{0,40}") && !fx.isEmpty()) {
-                                    net.peregrine.client.core.fx.SharedFx.REMOTE.put(k, fx);
-                                } else {
-                                    net.peregrine.client.core.fx.SharedFx.REMOTE.remove(k);
-                                }
-                            } else {
-                                net.peregrine.client.core.fx.SharedFx.REMOTE.remove(k);
-                            }
+                            if (o.has("fx") && o.get("fx").isJsonPrimitive()) fx = o.get("fx").getAsString();
                             if (o.has("own") && o.get("own").isJsonObject()) {
                                 String hash = readOwn(o.getAsJsonObject("own"));
                                 if (hash != null) {
@@ -642,6 +633,7 @@ public final class Cosmetics extends Module {
                                 }
                             }
                         }
+                        net.peregrine.client.core.fx.SharedFx.update(k, fx);
                         LIVE.put(k, new Object[] {cape, now});
                         WANTED.remove(k);
                     }

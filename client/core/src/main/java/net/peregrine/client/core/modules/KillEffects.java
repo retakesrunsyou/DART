@@ -25,6 +25,17 @@ public final class KillEffects extends FxModule {
     }
 
     @Override
+    public void onDisconnect() {
+        onDisable();
+    }
+
+    @Override
+    protected void onDisable() {
+        java.util.Arrays.fill(born, 0);
+        next = 0;
+    }
+
+    @Override
     public void kill(Fx.Frame f, double px, double py, double pz, float width, float height) {
         int i = next;
         next = (next + 1) % MAX;

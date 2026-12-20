@@ -8,7 +8,7 @@ import net.peregrine.client.core.settings.ColorSetting;
 import net.peregrine.client.core.settings.SliderSetting;
 
 /** Block outline: the color and thickness of the box around the block you're looking at. */
-public final class BlockOutline extends Module {
+public final class BlockOutline extends Module implements Module.WorldOverlay {
 
     // (new choices go at the end, so saved choices keep their meaning)
     static final String[] COLORS = {"Accent", "Minecraft's", "White", "Black", "Red", "Orange", "Yellow", "Green", "Cyan", "Blue",

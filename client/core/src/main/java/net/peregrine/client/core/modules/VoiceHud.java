@@ -3,7 +3,6 @@ package net.peregrine.client.core.modules;
 import java.util.List;
 
 import net.peregrine.client.core.Draw;
-import net.peregrine.client.core.HudModule;
 import net.peregrine.client.core.Peregrine;
 import net.peregrine.client.core.Platform;
 import net.peregrine.client.core.SkinFaces;
@@ -15,10 +14,10 @@ import net.peregrine.client.core.settings.KeySetting;
 import net.peregrine.client.core.settings.SliderSetting;
 
 /** Voice chat: how your mic works, and (while you're in a party) who's talking, on screen. */
-public final class VoiceHud extends HudModule {
+public final class VoiceHud extends SampledHud<List<VoiceChat.Member>> {
 
     public final ChoiceSetting mode = add(new ChoiceSetting("mode", "Microphone", 0, "Talks when you speak", "Push to talk"));
-    public final KeySetting talkKey = add(new KeySetting("talk", "Push-to-talk key"));
+    public final KeySetting talkKey = add(new KeySetting("talk", "Push-to-talk key", 86));
     public final KeySetting muteKey = add(new KeySetting("mute", "Key to mute your mic"));
     public final SliderSetting sensitivity = add(new SliderSetting("sensitivity", "Voice pickup", 0f, 100f, 5f, 35f, "%.0f%%")
             .withText(v -> v < 25 ? "Picks up quiet voices" : v > 70 ? "Only loud speech" : "Normal"));
@@ -27,7 +26,6 @@ public final class VoiceHud extends HudModule {
 
     public VoiceHud() {
         super("voice", "Voice chat", "Party voice chat", true, 0.01f, 0.30f);
-        talkKey.key = 86;  // V
     }
 
     @Override
@@ -39,13 +37,25 @@ public final class VoiceHud extends HudModule {
     }
 
     @Override
+    protected void onDisable() {
+        VoiceChat.pttHeld = false;
+    }
+
+    @Override
+    public void onDisconnect() {
+        VoiceChat.pttHeld = false;
+    }
+
+    @Override
     public void keyPressed(int key, Platform p) {
         if (key == muteKey.key && muteKey.key >= 0) {
             VoiceChat.setMicMuted(!VoiceChat.micMuted);
         }
     }
 
-    private List<VoiceChat.Member> shown() {
+    @Override
+    protected List<VoiceChat.Member> sample(Platform p) {
+        if (!VoiceChat.inParty()) return List.of();
         List<VoiceChat.Member> all = VoiceChat.members();
         if (!onlyTalking.value) {
             return all;
@@ -61,13 +71,13 @@ public final class VoiceHud extends HudModule {
 
     @Override
     public boolean hasContent(Platform p) {
-        return VoiceChat.inParty() && !shown().isEmpty();
+        return !current(p).isEmpty();
     }
 
     @Override
     public int width(Draw d, Platform p) {
         int w = 60;
-        for (VoiceChat.Member m : shown()) {
+        for (VoiceChat.Member m : current(p)) {
             w = Math.max(w, d.width(m.name) + 30);
         }
         return w;
@@ -75,7 +85,7 @@ public final class VoiceHud extends HudModule {
 
     @Override
     public int height(Draw d, Platform p) {
-        return 4 + shown().size() * 12;
+        return 4 + current(p).size() * 12;
     }
 
     @Override
@@ -84,7 +94,7 @@ public final class VoiceHud extends HudModule {
         int w = width(d, p);
         panel(d, x, y, w, height(d, p));
         int yy = y + 2;
-        for (VoiceChat.Member m : shown()) {
+        for (VoiceChat.Member m : current(p)) {
             boolean me = m.id == VoiceChat.myId();
             boolean talking = me ? VoiceChat.talking() : m.talking();
             boolean muted = me ? VoiceChat.micMuted : m.muted;

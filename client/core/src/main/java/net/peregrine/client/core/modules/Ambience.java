@@ -56,6 +56,7 @@ public final class Ambience extends FxModule {
         float r = radius.value;
         double t = f.time;
         float dt = f.dt;
+        int tint = tint(color.color);
         for (int i = 0; i < n; i++) {
             float p = phase[i];
             switch (style.index) {
@@ -75,43 +76,56 @@ public final class Ambience extends FxModule {
                     break;
             }
             double dx = x[i] - f.x, dz = z[i] - f.z, dy = y[i] - f.y;
-            if (dx * dx + dz * dz > r * r * 1.1 || dy > 9 || dy < -4) {
+            double radialSq = dx * dx + dz * dz;
+            if (radialSq > r * r * 1.1 || dy > 9 || dy < -4) {
                 place(f, i, false);
                 continue;
             }
-            float edge = (float) Math.max(0, 1 - Math.sqrt(dx * dx + dz * dz) / r);
+            // Keep simulation and reseeding independent of visibility so turning around stays smooth.
+            if (radialSq >= r * r || !f.visible(f.rx(x[i]), f.ry(y[i]), f.rz(z[i]), 0.11f)) continue;
+            float edge = (float) (1 - Math.sqrt(radialSq) / r);
             float pulse;
             float s;
             String tex;
-            int c;
             switch (style.index) {
                 case 1:
                     pulse = 0.6f + 0.4f * (float) Math.sin(t * 6 + p);
                     s = 0.09f;
                     tex = Fx.GLOW;
-                    c = Fx.mix(color.value(Fx.rand(i)), 0xFF8A3A, 0.5f);
                     break;
                 case 2:
                     pulse = 0.8f;
                     s = 0.1f + 0.05f * Fx.rand(i);
                     tex = Fx.FLAKE;
-                    c = Fx.mix(color.value(Fx.rand(i)), 0xFFFFFF, 0.7f);
                     break;
                 case 3:
                     pulse = (float) Math.max(0, Math.sin(t * 2.5 + p)) ;
                     s = 0.12f;
                     tex = Fx.STAR;
-                    c = color.value(Fx.rand(i));
                     break;
                 default:
                     pulse = (float) Math.max(0, Math.sin(t * 1.6 + p)) * 0.9f + 0.1f;
                     s = 0.11f;
                     tex = Fx.GLOW;
-                    c = color.value(Fx.rand(i));
                     break;
             }
+            if (pulse <= 0) continue;
+            int c = color.chroma ? tint(color.value(Fx.rand(i))) : tint;
             Fx.sprite(tex, x[i], y[i], z[i], s, (float) (t * 0.5 + p), Fx.rgba(c, pulse * Math.min(1, edge * 3)));
         }
+    }
+
+    private int tint(int argb) {
+        return switch (style.index) {
+            case 1 -> Fx.mix(argb, 0xFF8A3A, 0.5f);
+            case 2 -> Fx.mix(argb, 0xFFFFFF, 0.7f);
+            default -> argb;
+        };
+    }
+
+    @Override
+    public void onDisconnect() {
+        placed = 0;
     }
 
     @Override

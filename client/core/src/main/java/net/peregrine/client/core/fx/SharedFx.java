@@ -3,6 +3,7 @@ package net.peregrine.client.core.fx;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 import net.peregrine.client.core.Module;
@@ -21,8 +22,20 @@ public final class SharedFx {
     private SharedFx() {
     }
 
-    /** uuid (no dashes, lower case) -> their code. */
-    public static final Map<String, String> REMOTE = new ConcurrentHashMap<String, String>();
+    static final Map<UUID, String> REMOTE = new ConcurrentHashMap<>();
+
+    /** Convert the service ID once on the cosmetics thread. Rendering uses the player's UUID directly. */
+    public static void update(String id, String code) {
+        if (id == null || id.length() != 32) return;
+        try {
+            UUID uuid = new UUID(Long.parseUnsignedLong(id, 0, 16, 16), Long.parseUnsignedLong(id, 16, 32, 16));
+            if (code == null || !code.matches("[a-z0-9;]{1,40}")) REMOTE.remove(uuid);
+            else REMOTE.put(uuid, code);
+        } catch (NumberFormatException ignored) {
+            // Ignore malformed IDs without dropping the rest of the response.
+        }
+    }
+
     /** Set by the cosmetics settings. */
     public static volatile boolean share = true, showOthers = true;
 
@@ -86,7 +99,7 @@ public final class SharedFx {
     }
 
     private static final Map<String, Look> LOOKS = new HashMap<String, Look>();
-    private static final Map<String, Trail.Track> TRACKS = new HashMap<String, Trail.Track>();
+    private static final Map<UUID, Trail.Track> TRACKS = new HashMap<>();
 
     /** A code made sense of (anything odd in it is skipped). */
     static Look parse(String code) {
@@ -123,15 +136,17 @@ public final class SharedFx {
         return java.awt.Color.HSBtoRGB(h, 0.75f, 1f) & 0xFFFFFF;
     }
 
+    static void clearTrails() {
+        TRACKS.clear();
+    }
+
     static void draw(Fx.Frame f) {
-        if (!showOthers) {
+        if (!showOthers || REMOTE.isEmpty()) {
+            if (!TRACKS.isEmpty()) clearTrails();
             return;
         }
         for (int i = 0; i < f.others; i++) {
-            String code = REMOTE.get(f.oId[i]);
-            if (code == null || code.isEmpty() || f.oHidden[i]) {
-                continue;
-            }
+            String code = f.oCode[i];
             Look l = parse(code);
             if (l.halo >= 0) {
                 Halo.drawOn(l.halo, l.haloRainbow ? rainbow(f.time) : l.haloRgb, 1f, f.ox[i], f.oy[i], f.oz[i], f.oh[i], f.time + i);
@@ -148,9 +163,10 @@ public final class SharedFx {
         }
         // forget trails of players no longer around
         if (TRACKS.size() > 0) {
-            Iterator<Map.Entry<String, Trail.Track>> it = TRACKS.entrySet().iterator();
+            Iterator<Map.Entry<UUID, Trail.Track>> it = TRACKS.entrySet().iterator();
             while (it.hasNext()) {
-                if (f.time - it.next().getValue().seen > 5) {
+                double age = f.time - it.next().getValue().seen;
+                if (age > 5 || age < 0) {
                     it.remove();
                 }
             }

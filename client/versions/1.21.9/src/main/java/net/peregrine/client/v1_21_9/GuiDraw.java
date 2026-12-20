@@ -5,9 +5,10 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.world.item.ItemStack;
 import net.peregrine.client.core.Draw;
+import net.peregrine.client.render.GuiText;
 
-/** The shared core's drawing calls, done with Minecraft 1.21.1's GuiGraphics. */
 public final class GuiDraw implements Draw {
+    private static final GuiText TEXT = new GuiText(s -> WorldTextDraw.seq(s, 1));
 
     private final GuiGraphics g;
     private final Font font = Minecraft.getInstance().font;
@@ -23,17 +24,17 @@ public final class GuiDraw implements Draw {
 
     @Override
     public void text(String s, int x, int y, int argb, boolean shadow) {
-        g.drawString(font, s, x, y, argb, shadow);
+        if (s != null) g.drawString(font, TEXT.plain(s), x, y, argb, shadow);
     }
 
     @Override
     public void label(String text, int x, int y, int color) {
-        g.drawString(font, WorldTextDraw.seq(text, 1), x, y - 1, color, false);
+        g.drawString(font, TEXT.label(text), x, y - 1, color, false);
     }
 
     @Override
     public int labelWidth(String text) {
-        return font.width(WorldTextDraw.seq(text, 1));
+        return font.width(TEXT.label(text));
     }
 
     @Override
@@ -63,11 +64,12 @@ public final class GuiDraw implements Draw {
 
     @Override
     public void textScaled(String s, int x, int y, int argb, float scale, boolean shadow) {
-        g.pose().pushMatrix();
-        g.pose().translate((float) x, (float) y);
-        g.pose().scale(scale, scale);
-        g.drawString(font, s, 0, 0, argb, shadow);
-        g.pose().popMatrix();
+        pushScale(x, y, scale);
+        try {
+            text(s, 0, 0, argb, shadow);
+        } finally {
+            popScale();
+        }
     }
 
     @Override

@@ -1,8 +1,6 @@
 package net.peregrine.client.v1_21_2.mixin;
 
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
-import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -29,17 +27,14 @@ public abstract class SkeletonRenderMixin {
     private static final String RENDER = "render(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;"
             + "Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V";
 
-    @WrapOperation(method = RENDER, require = 0, at = @At(value = "INVOKE",
+    @WrapWithCondition(method = RENDER, require = 0, at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/model/EntityModel;renderToBuffer(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;III)V"))
-    private void peregrine$bones(EntityModel<?> model, PoseStack pose, VertexConsumer vc, int light, int overlay, int tint,
-                                 Operation<Void> original, @Local(argsOnly = true) LivingEntityRenderState state,
+    private boolean peregrine$bones(EntityModel<?> model, PoseStack pose, VertexConsumer vc, int light, int overlay, int tint,
+                                 @Local(argsOnly = true) LivingEntityRenderState state,
                                  @Local(argsOnly = true) MultiBufferSource buffers) {
-        if ((Object) this instanceof PlayerRenderer && SkeletonLook.on() && model instanceof PlayerModel
+        return !((Object) this instanceof PlayerRenderer && SkeletonLook.on() && model instanceof PlayerModel
                 && state instanceof PlayerRenderState
-                && SkeletonDraw.player((PlayerModel) model, (PlayerRenderState) state, pose, buffers, light, overlay, tint)) {
-            return;
-        }
-        original.call(model, pose, vc, light, overlay, tint);
+                && SkeletonDraw.player((PlayerModel) model, (PlayerRenderState) state, pose, buffers, light, overlay, tint));
     }
 
     @WrapWithCondition(method = RENDER, require = 0, at = @At(value = "INVOKE",

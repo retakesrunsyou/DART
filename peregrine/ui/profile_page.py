@@ -31,8 +31,19 @@ def _stats(inst):
     import json
     try:
         s = json.loads((inst.game_dir / "peregrine-stats.json").read_text())
-        return s if int(s.get("avg_fps", 0)) > 0 else None
-    except (OSError, ValueError, TypeError):
+        if not isinstance(s, dict):
+            return None
+        avg, low = int(s.get("avg_fps", 0)), int(s.get("low_fps", -1))
+        if avg <= 0 or low < 0:
+            return None
+        result = {"avg_fps": avg, "low_fps": low}
+        details = [s.get(k) for k in ("frames", "measured_ms", "frames_25ms", "frames_50ms")]
+        if all(type(n) is int for n in details):
+            frames, elapsed, slow25, slow50 = details
+            if frames > 0 and 0 < elapsed <= 2**63 and 0 <= slow50 <= slow25 <= frames:
+                result.update(frames=frames, seconds=elapsed // 1000, slow25=slow25, slow50=slow50)
+        return result
+    except (OSError, ValueError, TypeError, OverflowError):
         return None
 
 
@@ -101,6 +112,24 @@ class _Icon(QLabel):
         p.end()
 
 
+class _ModText(QLabel):
+    """Keep long mod descriptions inside the row, with the full text on hover."""
+
+    def __init__(self, text, name):
+        super().__init__(text, objectName=name)
+        self.setTextFormat(Qt.PlainText)
+        self.full = text
+        self.setAccessibleName(text)
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        shown = self.fontMetrics().elidedText(self.full, Qt.ElideRight, self.contentsRect().width())
+        if shown != self.text():
+            self.setText(shown)
+            self.setToolTip(self.full if shown != self.full else "")
+
+
 class ModRow(QFrame):
     toggled = Signal(str, bool)
 
@@ -114,17 +143,15 @@ class ModRow(QFrame):
         h.addWidget(self.icon)
         col = QVBoxLayout()
         col.setSpacing(2)
-        t = QLabel(name, objectName="modName")
-        col.addWidget(t)
-        s = QLabel(about[:1].upper() + about[1:], objectName="modAbout")
-        s.setWordWrap(False)
-        s.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-        col.addWidget(s)
+        col.addWidget(_ModText(name, "modName"))
+        col.addWidget(_ModText(about[:1].upper() + about[1:], "modAbout"))
         h.addLayout(col, 1)
-        ver = QLabel(version if installed else ("Next Play" if on else "Off"), objectName="modVersion")
+        ver = QLabel(version if installed else ("Pending" if on else "Off"), objectName="modVersion")
+        self.version = ver
         h.addWidget(ver)
-        h.addSpacing(6)
+        self.setToolTip(f"{name} · {ver.text()}")
         self.check = Check(on)
+        self.check.setAccessibleName(name)
         self.check.setToolTip("Use this mod in this instance")
         self.check.toggled.connect(lambda v: self.toggled.emit(self.slug, v))
         h.addWidget(self.check)
@@ -136,6 +163,12 @@ class ModRow(QFrame):
                 except RuntimeError:
                     pass
         workers.run(modrinth.project_icon, slug, done=show)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        width = event.size().width()
+        self.version.setVisible(width >= 315 + self.version.sizeHint().width())
+        self.icon.setVisible(width >= 230)
 
 
 class LibraryPage(QWidget):
@@ -196,8 +229,9 @@ class LibraryPage(QWidget):
         left.addStretch(1)
         lw = QWidget()
         lw.setLayout(left)
-        lw.setFixedWidth(248)
-        body.addWidget(lw)
+        self.detail_scroll = scroll(lw)
+        self.detail_scroll.setFixedWidth(248)
+        body.addWidget(self.detail_scroll)
 
         self.mods_card = QFrame(objectName="card")
         m = QVBoxLayout(self.mods_card)
@@ -240,6 +274,14 @@ class LibraryPage(QWidget):
         v.addWidget(self.empty, 1)
         self.empty.hide()
 
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        compact = event.size().height() < 575
+        self.rows.setSpacing(4 if compact else 10)
+        self.details.layout().setSpacing(6 if compact else 12)
+        x, y = (16, 10) if compact else (20, 18)
+        self.details.layout().setContentsMargins(x, y, x, y)
+
     # ------------------------------------------------------------------ data
 
     def show_instance(self, inst):
@@ -273,61 +315,83 @@ class LibraryPage(QWidget):
         off = set(data.get("perf_off") or [])
         discovered = [m for m in data.get("perf_auto") or [] if isinstance(m, dict) and m.get("slug")]
         discovered_by_slug = {m["slug"]: m for m in discovered}
-        selected_slugs = list(performance.BASE_SLUGS) + [s for s in discovered_by_slug if s not in performance.BASE_SLUGS]
-        active = sum(1 for s in selected_slugs if s in tracked and s not in off)
-        if not on:
+        mods = inst.game_dir / "mods"
+        mc = data.get("mc_version", "")
+        entries = list(performance.MODS)
+        for slug, info in discovered_by_slug.items():
+            if slug not in performance.BASE_SLUGS:
+                entries.append((slug, info.get("title") or slug,
+                                info.get("description") or f"Selected for {info.get('feature', 'this device')}"))
+
+        # Use one snapshot for the count and the switches. A filename in the
+        # instance config can refer to a deleted or disabled mod.
+        mod_rows = []
+        active = selected = 0
+        for slug, name, about in entries:
+            fn = tracked.get(slug)
+            disabled = bool(fn) and (mods / (fn + ".disabled")).is_file()
+            installed = disabled or (bool(fn) and (mods / fn).is_file())
+            enabled = on and slug not in off and not disabled
+            if enabled:
+                selected += 1
+                if installed:
+                    active += 1
+            mod_rows.append((slug, name, about, _version_of(fn, mc) if fn else "", enabled, installed))
+        if not selected:
             perf, color = "Off", Theme.p["muted"]
-        elif active >= len(selected_slugs):
-            perf, color = f"All {active} on", "#4ade80"
-        elif active:
-            perf, color = f"{active} of {len(selected_slugs)} on", "#facc15"
+        elif active == selected:
+            perf, color = f"{active} enabled", Theme.p["text"]
         else:
-            perf, color = "Mods download on the next Play", Theme.p["muted"]
-        stats = _stats(inst)
-        if stats and on and active:
-            perf = ("Excellent" if stats["avg_fps"] >= 120 else "Good" if stats["avg_fps"] >= 60 else "Fair")\
-                + f" · {stats['avg_fps']} FPS"
-            color = "#4ade80" if stats["avg_fps"] >= 120 else "#facc15" if stats["avg_fps"] >= 60 else "#fb923c"
-        for label, value, col in (("Minecraft", data.get("mc_version", "?"), None),
-                                  ("Loader", loader_text, None),
-                                  ("Speed mods", perf, color),
-                                  *([("Last session", f"{stats['avg_fps']} FPS on average, {stats['low_fps']} at worst", None)]
-                                    if stats else []),
-                                  ("Last played", last_played(data.get("last_played")).replace("Played ", "").capitalize(), None)):
+            perf, color = f"{active} ready · {selected - active} pending", Theme.p["text"]
+
+        def field(label, value, col=None, hint=""):
             box = QVBoxLayout()
             box.setSpacing(1)
-            box.addWidget(QLabel(label, objectName="detailLabel"))
+            caption = QLabel(label, objectName="detailLabel")
             val = QLabel(value, objectName="detailValue")
-            val.setWordWrap(True)   # long values wrap in the narrow details card instead of being cut off
+            val.setWordWrap(True)
+            val.setAccessibleName(f"{label} {value}")
+            if hint:
+                caption.setToolTip(hint)
+                val.setToolTip(hint)
+                val.setAccessibleDescription(hint)
             if col:
                 val.setStyleSheet(f"color: {col};")
+            box.addWidget(caption)
             box.addWidget(val)
-            self.rows.addLayout(box)
+            return box
+
+        self.rows.addLayout(field("Minecraft", data.get("mc_version", "?")))
+        self.rows.addLayout(field("Loader", loader_text))
+        hint = "Pending mods are checked for compatibility on the next launch." if active < selected else ""
+        self.rows.addLayout(field("Speed mods", perf, color, hint))
+        self.rows.addLayout(field("Last played", last_played(data.get("last_played")).replace("Played ", "").capitalize()))
+        stats = _stats(inst)
+        if stats:
+            if "frames" in stats:
+                metric = "1% low"
+                minutes, seconds = divmod(stats["seconds"], 60)
+                detail = (
+                    "1% low uses the average duration of the slowest 1% of frames.\n"
+                    f"{stats['frames']:,} frames measured over {minutes}m {seconds:02d}s\n"
+                    f"{stats['slow25']:,} took at least 25 ms, including {stats['slow50']:,} at 50 ms or longer."
+                )
+            else:
+                metric = "Sampled low"
+                detail = "An older game build sampled FPS once a second. Play on the new build to see the 1% low and slow frame counts."
+            session = QHBoxLayout()
+            session.setSpacing(8)
+            session.addLayout(field("Average FPS", str(stats["avg_fps"]), hint=detail), 1)
+            session.addLayout(field(metric, str(stats["low_fps"]), hint=detail), 1)
+            self.rows.addLayout(session)
 
         if loader != "fabric":
             note = QLabel("Speed mods need Fabric. DART Client moves this instance to Fabric when you press Play "
                           "with Performance mode on.", objectName="muted")
             note.setWordWrap(True)
             self.list.addWidget(note)
-        mods = inst.game_dir / "mods"
-        mc = data.get("mc_version", "")
-        for slug, name, about in performance.MODS:
-            fn = tracked.get(slug)
-            installed = bool(fn) and ((mods / fn).exists() or (mods / (fn + ".disabled")).exists())
-            enabled = on and slug not in off and not (installed and (mods / (fn + ".disabled")).exists())
-            row = ModRow(slug, name, about, _version_of(fn, mc) if fn else "", enabled, installed)
-            row.toggled.connect(self.set_mod)
-            self.list.addWidget(row)
-        for slug in selected_slugs:
-            info = discovered_by_slug.get(slug)
-            if not info:
-                continue
-            fn = tracked.get(slug)
-            installed = bool(fn) and ((mods / fn).exists() or (mods / (fn + ".disabled")).exists())
-            enabled = on and slug not in off and not (installed and (mods / (fn + ".disabled")).exists())
-            row = ModRow(slug, info.get("title") or slug,
-                         info.get("description") or f"Automatically selected for {info.get('feature', 'this device')}",
-                         _version_of(fn, mc) if fn else "", enabled, installed)
+        for entry in mod_rows:
+            row = ModRow(*entry)
             row.toggled.connect(self.set_mod)
             self.list.addWidget(row)
         self.list.addStretch(1)

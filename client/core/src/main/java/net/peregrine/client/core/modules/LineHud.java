@@ -1,13 +1,12 @@
 package net.peregrine.client.core.modules;
 
 import net.peregrine.client.core.Draw;
-import net.peregrine.client.core.HudModule;
 import net.peregrine.client.core.Platform;
 import net.peregrine.client.core.settings.ChoiceSetting;
 import net.peregrine.client.core.settings.SliderSetting;
 
 /** A one-line HUD item: "Label value". Hidden when value() returns null. */
-abstract class LineHud extends HudModule {
+abstract class LineHud extends SampledHud<String> {
 
     private final String label;
     /** How the line reads: "FPS 120", "120", "FPS: 120" or "[FPS: 120]". */
@@ -60,16 +59,29 @@ abstract class LineHud extends HudModule {
     }
 
     /** The value, held for the chosen refresh time so fast-changing numbers stay readable. */
-    private String current(Platform p) {
+    @Override
+    protected String sample(Platform p) {
         if (refresh.value <= 0f) {
+            cachedAt = 0;
             return value(p);
         }
-        long now = System.currentTimeMillis();
-        if (cachedAt == 0 || now - cachedAt >= refresh.value) {
+        long now = System.nanoTime();
+        if (cachedAt == 0 || now - cachedAt >= (long) refresh.value * 1_000_000L) {
             cached = value(p);
             cachedAt = now;
         }
         return cached;
+    }
+
+    @Override
+    protected void onDisable() {
+        cached = null;
+        cachedAt = 0;
+    }
+
+    @Override
+    public void onDisconnect() {
+        onDisable();
     }
 
     /** The text after the label, or null for nothing to show right now. */

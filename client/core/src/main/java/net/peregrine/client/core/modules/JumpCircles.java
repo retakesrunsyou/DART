@@ -39,6 +39,17 @@ public final class JumpCircles extends FxModule {
     }
 
     @Override
+    public void onDisconnect() {
+        onDisable();
+    }
+
+    @Override
+    protected void onDisable() {
+        java.util.Arrays.fill(born, 0);
+        next = 0;
+    }
+
+    @Override
     public void jump(Fx.Frame f, double px, double py, double pz) {
         if (onJump.value) {
             add(f, px, py, pz, 1f);

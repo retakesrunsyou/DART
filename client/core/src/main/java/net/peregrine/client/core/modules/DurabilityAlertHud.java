@@ -1,13 +1,12 @@
 package net.peregrine.client.core.modules;
 
 import net.peregrine.client.core.Draw;
-import net.peregrine.client.core.HudModule;
 import net.peregrine.client.core.Platform;
 import net.peregrine.client.core.Platform.ItemInfo;
 import net.peregrine.client.core.Theme;
 
 /** A gentle pulsing warning when worn armor or the held tool is about to break. */
-public final class DurabilityAlertHud extends HudModule {
+public final class DurabilityAlertHud extends SampledHud<ItemInfo> {
 
     private final net.peregrine.client.core.settings.SliderSetting low = add(
             new net.peregrine.client.core.settings.SliderSetting("threshold", "Warn below", 5f, 50f, 5f, 10f, "%.0f%%"));
@@ -17,7 +16,8 @@ public final class DurabilityAlertHud extends HudModule {
                 false, 0.5f, 0.70f);
     }
 
-    private ItemInfo worst(Platform p) {
+    @Override
+    protected ItemInfo sample(Platform p) {
         ItemInfo worst = null;
         for (ItemInfo i : p.armor()) {
             if (i.damageable() && i.remaining() <= i.maxDamage * low.value / 100f
@@ -30,7 +30,7 @@ public final class DurabilityAlertHud extends HudModule {
 
     @Override
     public boolean hasContent(Platform p) {
-        return worst(p) != null;
+        return current(p) != null;
     }
 
     private static final String TEXT = "Low durability";
@@ -47,7 +47,7 @@ public final class DurabilityAlertHud extends HudModule {
 
     @Override
     public void render(Draw d, Platform p, int x, int y) {
-        ItemInfo item = worst(p);
+        ItemInfo item = current(p);
         if (item == null) {
             return;
         }

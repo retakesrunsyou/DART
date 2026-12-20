@@ -11,13 +11,24 @@ public final class FoodHud extends HudModule {
         super("food", "Food", "Hunger and saturation", false, 0f, 0.595f);
     }
 
-    private static String value(Platform p) {
-        return p.food() + "   Saturation " + String.format("%.1f", p.saturation());
+    private int food, tenth;
+    private String text;
+
+    private String value(Platform p) {
+        int level = p.food();
+        float saturation = p.saturation();
+        int rounded = Math.round(saturation * 10);
+        if (text == null || food != level || tenth != rounded) {
+            food = level;
+            tenth = rounded;
+            text = level + "   Saturation " + HudText.fixed(saturation, 1);
+        }
+        return text;
     }
 
     @Override
     public int width(Draw d, Platform p) {
-        return d.width("Food " + value(p)) + 8;
+        return d.width("Food ") + d.width(value(p)) + 8;
     }
 
     @Override

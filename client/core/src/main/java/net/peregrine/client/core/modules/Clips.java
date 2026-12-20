@@ -21,7 +21,7 @@ import net.peregrine.client.core.settings.KeySetting;
  * also save themselves when you die or get a kill. Find, watch, trim and rename them in the
  * launcher's Clips page.
  */
-public final class Clips extends Module {
+public final class Clips extends Module implements Module.WorldOverlay {
 
     public static final String[] KEEP_NAMES = {"30 seconds", "5 minutes", "10 minutes", "30 minutes", "1 hour", "24 hours",
         "Everything since the game started"};

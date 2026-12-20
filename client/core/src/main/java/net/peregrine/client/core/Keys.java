@@ -9,6 +9,10 @@ public final class Keys {
     private Keys() {
     }
 
+    public static boolean valid(int code) {
+        return code == NONE || (code >= 32 && code <= 348);
+    }
+
     public static String name(int key) {
         if (key < 0) {
             return "None";

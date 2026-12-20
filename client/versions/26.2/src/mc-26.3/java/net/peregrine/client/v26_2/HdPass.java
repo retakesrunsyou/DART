@@ -1,5 +1,6 @@
 package net.peregrine.client.v26_2;
 
+import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.renderpearl.backend.opengl.GlStateManager;
 import com.mojang.renderpearl.backend.opengl.GlTexture;
 import com.mojang.blaze3d.pipeline.RenderTarget;
@@ -114,17 +115,17 @@ public final class HdPass {
     }
 
     /** The hand glow over the main picture, right after the hands (see core HandGlow). */
-    public static void handGlow() {
+    public static void handGlow(GpuTextureView handDepth) {
         if (!net.peregrine.client.core.fx.HandGlow.wanted()) {
             return;
         }
         try {
             RenderTarget t = Minecraft.getInstance().gameRenderer.mainRenderTarget();
-            if (t == null || !(t.getColorTexture() instanceof GlTexture) || !(t.getDepthTexture() instanceof GlTexture)) {
-                return;
-            }
-            net.peregrine.client.core.fx.HandGlow.run(((GlTexture) t.getColorTexture()).glId(), ((GlTexture) t.getDepthTexture()).glId(),
-                    t.width, t.height);
+            if (t == null || handDepth == null || !(t.getColorTexture() instanceof GlTexture color)
+                    || !(handDepth.texture() instanceof GlTexture depth)
+                    || handDepth.baseMipLevel() != 0 || handDepth.getWidth(0) != t.width
+                    || handDepth.getHeight(0) != t.height) return;
+            net.peregrine.client.core.fx.HandGlow.run(color.glId(), depth.glId(), t.width, t.height, true);
         } catch (Throwable e) {
             System.err.println("[DART Client] hand glow: " + e);
         }

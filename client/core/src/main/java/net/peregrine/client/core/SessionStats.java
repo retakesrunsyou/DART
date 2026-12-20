@@ -1,74 +1,162 @@
 package net.peregrine.client.core;
 
-import java.nio.charset.StandardCharsets;
+import com.google.gson.JsonObject;
+import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
-import java.util.Arrays;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
-/**
- * How well the game ran this session, for the launcher's Library page: the average FPS while in a
- * world and the "1% low" (how low it dips). Written to peregrine-stats.json in the game folder
- * every minute and when the game closes. The first half minute in a world is left out, so the
- * moment of joining doesn't drag the average down.
- */
+/** Frame times for the launcher's last-session report. All game state stays on the render thread. */
 final class SessionStats {
+    private static final long WARMUP = TimeUnit.SECONDS.toNanos(30);
+    private static final long MIN_PLAY = TimeUnit.SECONDS.toNanos(20);
+    private static final long MINUTE = TimeUnit.MINUTES.toNanos(1);
 
-    private static final long SKIP_MS = 30_000;
-    private static final int MAX = 4 * 3600;   // samples kept (one a second): four hours
+    // Group durations by their leading eight bits. Each bin retains its exact
+    // total. Only a bin crossing the slowest 1% boundary needs an estimate.
+    private static final int BITS = 7;
+    private final long[] counts = new long[(Long.SIZE - BITS) << BITS];
+    private final long[] times = new long[counts.length];
+    private long frames, elapsed, slow25, slow50, nextSave = MIN_PLAY;
+    private Object world;
+    private long warmup, last;
+    private boolean active, closed;
 
-    private final float[] samples = new float[MAX];
-    private int count, next;
-    private long worldSince, lastSample, lastWrite;
+    // A slow disk can leave one save in progress and one pending. A newer
+    // cumulative snapshot supersedes an older pending one, including at exit.
+    private final ThreadPoolExecutor writer = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
+            new ArrayBlockingQueue<>(1), job -> {
+                Thread thread = new Thread(job, "DART session stats");
+                thread.setDaemon(true);
+                return thread;
+            }, new ThreadPoolExecutor.DiscardOldestPolicy());
 
-    void tick(Platform p) {
-        long now = System.currentTimeMillis();
-        if (!p.inWorld()) {
-            worldSince = 0;
+    void frame(Platform p, long now, boolean benchmarking) {
+        if (closed) return;
+        if (benchmarking) {
+            active = false;
             return;
         }
-        if (worldSince == 0) {
-            worldSince = now;
-        }
-        if (now - worldSince < SKIP_MS || now - lastSample < 1000) {
+        Object current;
+        boolean playing;
+        try {
+            current = p.inWorld() ? p.worldIdentity() : null;
+            playing = current != null && p.windowActive() && p.showing(Platform.Screen.NONE);
+        } catch (RuntimeException unavailable) {
+            // An adapter can lose the window or level during a transition.
+            active = false;
             return;
         }
-        lastSample = now;
-        int fps = p.fps();
-        if (fps <= 0) {
+        if (current != world) {
+            world = current;
+            warmup = WARMUP;
+            active = false;
+        }
+        if (!playing) {
+            active = false;
             return;
         }
-        samples[next] = fps;
-        next = (next + 1) % MAX;
-        count = Math.min(MAX, count + 1);
-        if (now - lastWrite > 60_000 && count >= 20) {
-            lastWrite = now;
-            write(p);
+        long delta = now - last;
+        last = now;
+        if (!active) {
+            active = true;
+            return;
+        }
+        if (delta <= 0) return;
+        if (warmup > 0) {
+            warmup -= delta;
+            return;
+        }
+
+        int shift = Math.max(0, Long.SIZE - 1 - Long.numberOfLeadingZeros(delta) - BITS);
+        int bin = (shift << BITS) + (int) (delta >>> shift);
+        counts[bin]++;
+        times[bin] += delta;
+        frames++;
+        if (delta >= 25_000_000L) {
+            slow25++;
+            if (delta >= 50_000_000L) slow50++;
+        }
+        elapsed += delta;
+        if (elapsed >= nextSave) {
+            nextSave = elapsed + MINUTE;
+            publish(p);
         }
     }
 
-    void write(Platform p) {
-        if (count < 20) {
-            return;
+    private long lowFps() {
+        long slow = Math.max(1, frames / 100);
+        long remaining = slow;
+        double duration = 0;
+        for (int i = counts.length - 1; remaining > 0; i--) {
+            long n = counts[i];
+            if (n == 0) continue;
+            long take = Math.min(n, remaining);
+            duration += take == n ? times[i] : times[i] * ((double) take / n);
+            remaining -= take;
         }
-        float[] s = Arrays.copyOf(samples, count);
-        double sum = 0;
-        for (float f : s) {
-            sum += f;
-        }
-        Arrays.sort(s);
-        int avg = (int) Math.round(sum / s.length);
-        int low = Math.round(s[Math.max(0, (int) Math.floor(s.length * 0.01))]);
-        String json = "{\"avg_fps\": " + avg + ", \"low_fps\": " + low + ", \"minutes\": " + (count / 60)
-                + ", \"mc\": \"" + p.minecraftVersion().replace("\"", "") + "\", \"at\": " + (System.currentTimeMillis() / 1000) + "}\n";
+        return Math.round(slow * 1e9 / duration);
+    }
+
+    private void publish(Platform p) {
         try {
-            Path dir = Paths.get(System.getProperty("user.dir", "."));
-            Path tmp = dir.resolve("peregrine-stats.json.tmp");
-            Files.write(tmp, json.getBytes(StandardCharsets.UTF_8));
-            Files.move(tmp, dir.resolve("peregrine-stats.json"), StandardCopyOption.REPLACE_EXISTING);
-        } catch (Exception e) {
-            // only a nice-to-have
+            writer.execute(new Snapshot(p.gameDir(), p.minecraftVersion(),
+                    Math.round(frames * 1e9 / elapsed), lowFps(), elapsed, frames, slow25, slow50,
+                    System.currentTimeMillis() / 1000));
+        } catch (RuntimeException ignored) {
+            // A game directory may be unavailable while the client is shutting down.
+        }
+    }
+
+    void close(Platform p) {
+        if (closed) return;
+        closed = true;
+        world = null;
+        if (elapsed >= MIN_PLAY) publish(p);
+        writer.shutdown();
+        try {
+            if (!writer.awaitTermination(1, TimeUnit.SECONDS)) writer.shutdownNow();
+        } catch (InterruptedException e) {
+            writer.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private record Snapshot(Path dir, String version, long average, long low, long elapsed,
+                            long frames, long slow25, long slow50, long at) implements Runnable {
+        @Override
+        public void run() {
+            try {
+                JsonObject data = new JsonObject();
+                data.addProperty("avg_fps", average);
+                data.addProperty("low_fps", low);
+                data.addProperty("minutes", elapsed / MINUTE);
+                data.addProperty("measured_ms", TimeUnit.NANOSECONDS.toMillis(elapsed));
+                data.addProperty("frames", frames);
+                data.addProperty("frames_25ms", slow25);
+                data.addProperty("frames_50ms", slow50);
+                data.addProperty("mc", version);
+                data.addProperty("at", at);
+                Path file = dir.resolve("peregrine-stats.json");
+                Path tmp = Files.createTempFile(dir, ".peregrine-stats-", ".tmp");
+                try {
+                    Files.writeString(tmp, data + "\n");
+                    if (Thread.currentThread().isInterrupted()) return;
+                    try {
+                        Files.move(tmp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                    } catch (AtomicMoveNotSupportedException e) {
+                        Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+                    }
+                } finally {
+                    Files.deleteIfExists(tmp);
+                }
+            } catch (IOException | RuntimeException ignored) {
+                // Keep the previous report and allow the next snapshot to retry.
+            }
         }
     }
 }

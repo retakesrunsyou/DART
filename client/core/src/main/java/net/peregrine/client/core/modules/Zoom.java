@@ -35,7 +35,7 @@ public final class Zoom extends Module {
 
     /** A scroll while holding the zoom key: zoom in (up) or out (down). True if it was used. */
     public boolean scroll(double amount) {
-        if (!held || !scrollZoom.value || amount == 0) {
+        if (!enabled() || !held || !scrollZoom.value || amount == 0 || !Double.isFinite(amount)) {
             return false;
         }
         double next = scrolled * Math.pow(1.18, amount);
@@ -56,7 +56,8 @@ public final class Zoom extends Module {
 
     public double divisor(Platform p) {
         double target = target(p);
-        if (!smooth.value) {
+        if (!smooth.value || current == target) {
+            last = 0;
             current = target;
             return current;
         }
@@ -65,11 +66,23 @@ public final class Zoom extends Module {
         last = now;
         // eases in and out, in steps that feel the same at 2x and at 40x
         double lc = Math.log(current), lt = Math.log(target);
-        lc += (lt - lc) * Math.min(1.0, dt * 14);
+        lc += (lt - lc) * -Math.expm1(-dt * 14);
         current = Math.exp(lc);
         if (Math.abs(target - current) < 0.005 * target) {
             current = target;
         }
         return current;
+    }
+
+    @Override
+    protected void onDisable() {
+        held = false;
+        last = 0;
+        current = scrolled = 1.0;
+    }
+
+    @Override
+    public void onDisconnect() {
+        onDisable();
     }
 }

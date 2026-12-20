@@ -8,14 +8,27 @@ public final class DayHud extends LineHud {
         super("day", "World clock", "In-game day and time", "Day", 1f, 0.07f);
     }
 
+    private long day, minute;
+    private String text;
+
+    private static long minuteOfDay(long ticks) {
+        return ((Math.floorMod(ticks, 24000L) + 6000) % 24000) * 60 / 1000;
+    }
+
     /** Minecraft ticks (0 = 6:00) to a 24-hour clock. */
     static String time(long ticks) {
-        long t = (ticks + 6000) % 24000;
-        return String.format("%02d:%02d", t / 1000, (t % 1000) * 60 / 1000);
+        long m = minuteOfDay(ticks);
+        return HudText.two(m / 60) + ":" + HudText.two(m % 60);
     }
 
     @Override
     String value(Platform p) {
-        return p.worldDay() + "   " + time(p.worldTime());
+        long ticks = p.worldTime(), today = p.worldDay(), now = minuteOfDay(ticks);
+        if (text == null || today != day || minute != now) {
+            day = today;
+            minute = now;
+            text = day + "   " + time(ticks);
+        }
+        return text;
     }
 }

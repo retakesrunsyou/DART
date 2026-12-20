@@ -608,20 +608,30 @@ def jvm_tuning(cfg: dict, java_major: int, *, runtime_major: int | None = None) 
     mx = max(MIN_MEMORY_MB, min(MAX_MEMORY_MB, int(cfg["max_memory_mb"])))
     system = hardware.detect_system(include_gpus=False)
     available = system.get("ram_available_mb")
-    # Leave physical RAM for the desktop, native allocations, and the graphics driver.
-    preload = cfg.get("smooth_join", True) and available is not None and available >= mx + 2048
+    extra = cfg.get("extra_jvm_args", "").split()
+    custom_max = any(arg.startswith(("-Xmx", "-XX:MaxHeapSize=")) for arg in extra)
+    custom_min = any(arg.startswith(("-Xms", "-XX:InitialHeapSize=")) for arg in extra)
+    # An explicit heap takes precedence. A preloaded 5 GiB minimum would
+    # prevent a custom 3 GiB maximum from starting at all.
+    preload = (not custom_max and not custom_min and cfg.get("smooth_join", True)
+               and available is not None and available >= mx + 2048)
+    threads = system.get("cpu_threads") or 4
+    for arg in extra:
+        if arg.startswith("-XX:ActiveProcessorCount="):
+            value = arg.partition("=")[2]
+            if value.isascii() and value.isdigit() and len(value) <= 6 and int(value) > 0:
+                threads = min(threads, int(value))
     gc = cfg.get("gc", "auto")
     if gc == "auto":
-        gc = hardware.recommend(system, java_major)["gc"]
-        if gc == "zgc" and mx < 4096:
+        gc = hardware.recommend({**system, "cpu_threads": threads}, java_major)["gc"]
+        if gc == "zgc" and (custom_max or mx < 4096):
             gc = "g1"
-    small_zgc = gc == "zgc" and java_major >= 21 and (system.get("cpu_threads") or 0) in range(1, 5)
+    small_zgc = gc == "zgc" and java_major >= 21 and threads in range(1, 5)
     # Touching every page up front prevents ZGC from returning it below Xms.
     ms = mx if preload and not small_zgc else min(int(cfg.get("min_memory_mb") or 1024), mx)
     common = [
         # A flag one Java version doesn't know must never stop the game from starting.
         "-XX:+IgnoreUnrecognizedVMOptions",
-        f"-Xmx{mx}M", f"-Xms{ms}M",
         "-XX:+DisableExplicitGC",        # mods can't force full-pause collections
         "-XX:+PerfDisableSharedMem",     # avoids disk stalls from JVM stats files
         # The JIT compiler: let it compile Minecraft's biggest methods (rendering and
@@ -629,17 +639,24 @@ def jvm_tuning(cfg: dict, java_major: int, *, runtime_major: int | None = None) 
         "-XX:-DontCompileHugeMethods",
         "-XX:ReservedCodeCacheSize=400M",
         "-XX:+AlwaysActAsServerClassMachine",
-        # More JIT compiler threads: the game runs slow, half-compiled code until the hot paths
-        # (chunk building, rendering) are compiled, so compile them sooner.
-        f"-XX:CICompilerCount={_compiler_threads()}",
-        # Bigger memory pages where the kernel offers them: fewer TLB misses.
     ]
+    if not custom_max:
+        common.append(f"-Xmx{mx}M")
+        if not custom_min:
+            common.append(f"-Xms{ms}M")
+    if not any(arg.startswith("-XX:CICompilerCount=") for arg in extra):
+        common.append(f"-XX:CICompilerCount={_compiler_threads(threads)}")
     if not sys.platform == "win32":
         common.append("-XX:+UseTransparentHugePages")  # a Linux kernel feature
     if preload and not small_zgc:
         # Touch every page of the heap at start-up (a second or so) instead of taking the
         # page faults in game, while chunks pour in.
         common.append("-XX:+AlwaysPreTouch")
+    # Additional JVM arguments are appended by build_command. Avoid selecting
+    # two collectors or attaching G1-specific flags to a custom collector.
+    if any(arg in {"-XX:+UseG1GC", "-XX:+UseZGC", "-XX:+UseParallelGC", "-XX:+UseSerialGC",
+                   "-XX:+UseShenandoahGC", "-XX:+UseEpsilonGC"} for arg in extra):
+        return common
     # ZGC: tiny pauses even with lots of RAM. Generational ZGC needs Java 21+.
     if gc == "zgc" and java_major >= 21:
         flags = common + ["-XX:+UseZGC"]
@@ -648,11 +665,9 @@ def jvm_tuning(cfg: dict, java_major: int, *, runtime_major: int | None = None) 
             flags.append("-XX:+ZGenerational")
         # Leave ZGC room to absorb bursts of chunk generation without aiming to
         # fill the entire heap on a busy laptop. This is a target, not a cap.
-        custom_heap = any(arg.startswith(("-Xmx", "-Xms", "-XX:MaxHeapSize=",
-                                          "-XX:InitialHeapSize=", "-XX:SoftMaxHeapSize="))
-                          for arg in cfg.get("extra_jvm_args", "").split())
+        custom_heap = custom_max or custom_min or any(arg.startswith("-XX:SoftMaxHeapSize=") for arg in extra)
         if (not custom_heap and mx >= 4096 and available is not None and available < mx + 2048
-                and (system.get("cpu_threads") or 0) in range(1, 5)):
+                and threads in range(1, 5)):
             soft = max(ms, mx // 2)
             if soft < mx:
                 flags.append(f"-XX:SoftMaxHeapSize={soft}M")
@@ -660,7 +675,7 @@ def jvm_tuning(cfg: dict, java_major: int, *, runtime_major: int | None = None) 
     # A fixed 30% nursery and 16 MiB regions leave G1 little room to shorten
     # pauses on small heaps and CPUs with few workers. The pause target is
     # a hint. Let HotSpot choose the region size and adjust the young generation.
-    if java_major >= 21 and (mx <= 3072 or (system.get("cpu_threads") or 4) <= 4):
+    if java_major >= 21 and (custom_max or mx <= 3072 or threads <= 4):
         return common + [
             "-XX:+UseG1GC", "-XX:+ParallelRefProcEnabled", "-XX:MaxGCPauseMillis=12",
         ]
@@ -677,11 +692,11 @@ def _available_linux_memory_mb() -> int | None:
     return hardware.detect_system(include_gpus=False).get("ram_available_mb")
 
 
-def _compiler_threads() -> int:
-    """JIT compiler threads: Java picks about log2(cores) * 1.5, which is few on most PCs."""
-    import os
-    cores = os.cpu_count() or 4
-    return max(3, min(12, cores // 2))
+def _compiler_threads(threads: int) -> int:
+    """Reserve room for rendering on small CPU sets. Tiered compilation needs two workers."""
+    if threads <= 3:
+        return 2
+    return max(3, min(12, threads // 2))
 
 
 def has_nvidia() -> bool:

@@ -186,7 +186,7 @@ public final class FrameGen {
             s.pitch = pitch;
             s.yawSpeed = yawSpeed;
             s.pitchSpeed = pitchSpeed;
-            s.fov = mc.options.fov().get().floatValue();
+            s.fov = Proj.fov;
             s.time = now;
             s.warp = mc.screen == null || !mc.screen.isPauseScreen();
         } catch (Throwable e) {
@@ -547,7 +547,7 @@ public final class FrameGen {
         float yawNow = s.yaw + clamp(s.yawSpeed * ahead, -25f, 25f);
         float pitchNow = Math.max(-90f, Math.min(90f, s.pitch + clamp(s.pitchSpeed * ahead, -25f, 25f)));
         GL20.glUniformMatrix3fv(uTurn, false, turn(s.yaw, s.pitch, yawNow, pitchNow));
-        float ty = (float) Math.tan(Math.toRadians(Math.max(30f, Math.min(110f, s.fov)) / 2.0));
+        float ty = (float) Math.tan(Math.toRadians(Math.max(0.1f, Math.min(179f, s.fov)) / 2.0));
         GL20.glUniform2f(uTan, ty * s.w / Math.max(1f, s.h), ty);
         GL20.glUniform1f(uWarp, warp ? 1f : 0f);
         GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 3);

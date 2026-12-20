@@ -12,7 +12,7 @@ import net.peregrine.client.core.settings.BoolSetting;
 import net.peregrine.client.core.settings.ChoiceSetting;
 
 /** Controls the per-version instanced renderer and measures alternating baseline and GPU runs. */
-public final class GpuMobs extends Module {
+public final class GpuMobs extends Module implements Module.WorldOverlay {
 
     /** Read by the game hooks. */
     public static volatile boolean on;

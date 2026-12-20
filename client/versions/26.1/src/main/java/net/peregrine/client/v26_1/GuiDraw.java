@@ -3,11 +3,15 @@ package net.peregrine.client.v26_1;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.peregrine.client.core.Draw;
+import net.peregrine.client.render.GuiCache;
+import net.peregrine.client.render.GuiText;
 
-/** The shared core's drawing calls, done with Minecraft 1.21.1's GuiGraphicsExtractor. */
 public final class GuiDraw implements Draw {
+    private static final GuiText TEXT = new GuiText(s -> WorldTextDraw.seq(s, 1));
+    private static final GuiCache<Identifier> TEXTURES = new GuiCache<>(Identifier::parse);
 
     private final GuiGraphicsExtractor g;
     private final Font font = Minecraft.getInstance().font;
@@ -23,17 +27,17 @@ public final class GuiDraw implements Draw {
 
     @Override
     public void text(String s, int x, int y, int argb, boolean shadow) {
-        g.text(font, s, x, y, argb, shadow);
+        if (s != null) g.text(font, TEXT.plain(s), x, y, argb, shadow);
     }
 
     @Override
     public void label(String text, int x, int y, int color) {
-        g.text(font, WorldTextDraw.seq(text, 1), x, y - 1, color, false);
+        g.text(font, TEXT.label(text), x, y - 1, color, false);
     }
 
     @Override
     public int labelWidth(String text) {
-        return font.width(WorldTextDraw.seq(text, 1));
+        return font.width(TEXT.label(text));
     }
 
     @Override
@@ -83,11 +87,12 @@ public final class GuiDraw implements Draw {
 
     @Override
     public void textScaled(String s, int x, int y, int argb, float scale, boolean shadow) {
-        g.pose().pushMatrix();
-        g.pose().translate((float) x, (float) y);
-        g.pose().scale(scale, scale);
-        g.text(font, s, 0, 0, argb, shadow);
-        g.pose().popMatrix();
+        pushScale(x, y, scale);
+        try {
+            text(s, 0, 0, argb, shadow);
+        } finally {
+            popScale();
+        }
     }
 
     @Override
@@ -108,7 +113,7 @@ public final class GuiDraw implements Draw {
             return;
         }
         final int N = 4096;  // UVs as fractions of this size
-        g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, net.minecraft.resources.Identifier.parse(id), x, y, u0 * N, v0 * N, w, h,
+        g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, TEXTURES.get(id), x, y, u0 * N, v0 * N, w, h,
                 Math.round((u1 - u0) * N), Math.round((v1 - v0) * N), N, N, argb);
     }
 

@@ -25,18 +25,18 @@ from . import hardware, modrinth, net
 # Client-side performance mods. Hardware-specific render backends are selected only
 # when detection confirms the required GPU; the common set remains loader/version checked.
 MODS = [
-    ("sodium", "Sodium", "a much faster renderer: the biggest FPS gain"),
-    ("c2me-fabric", "C2ME", "loads and builds chunks on every CPU core"),
-    ("lithium", "Lithium", "faster game logic: mobs, physics, block ticks"),
-    ("ferrite-core", "FerriteCore", "less memory, so fewer garbage-collector stutters"),
+    ("sodium", "Sodium", "optimizes terrain rendering"),
+    ("c2me-fabric", "C2ME", "loads chunks in parallel"),
+    ("lithium", "Lithium", "optimizes game physics and mob logic"),
+    ("ferrite-core", "FerriteCore", "reduces memory use"),
     # ModernFix switches off its own memory tweaks that FerriteCore already does, so the two
     # don't overlap: what it adds is a much faster game start and faster resource reloads.
-    ("modernfix", "ModernFix", "the game starts and reloads resources much faster"),
-    ("iris", "Iris Shaders", "shader packs, fast (with Sodium)"),
-    ("entityculling", "Entity Culling", "skips mobs and chests hidden behind walls"),
-    ("immediatelyfast", "ImmediatelyFast", "batches entities, text, particles and HUD drawing"),
-    ("scalablelux", "ScalableLux", "faster lighting while chunks load: smoother joining"),
-    ("clumps", "Clumps", "groups XP orbs together, so piles of XP don't drag FPS down"),
+    ("modernfix", "ModernFix", "speeds up startup and resource reloads"),
+    ("iris", "Iris Shaders", "adds shader support to Sodium"),
+    ("entityculling", "Entity Culling", "skips hidden mobs and chests"),
+    ("immediatelyfast", "ImmediatelyFast", "batches text, particles and HUD elements"),
+    ("scalablelux", "ScalableLux", "updates lighting as chunks load"),
+    ("clumps", "Clumps", "groups nearby XP orbs"),
 ]
 SLUGS = [m[0] for m in MODS]
 BASE_SLUGS = list(SLUGS)

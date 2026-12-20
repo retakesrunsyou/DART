@@ -5,7 +5,6 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -43,7 +42,7 @@ import net.minecraft.client.renderer.rendertype.TextureTransform;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.resources.Identifier;
 import net.peregrine.client.core.modules.GpuMobs;
-import org.joml.Matrix3f;
+import net.peregrine.client.render.ModelPoses;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
@@ -87,14 +86,14 @@ public final class GpuEntities {
      * tint), then per body part six rows (3 for where it is, 3 for which way its faces point).
      * Read by the graphics card as whole rows (a texel buffer of 32-bit unsigned numbers).
      */
-    static final int PART_WORDS = 24, HEAD_WORDS = 8;
+    static final int PART_WORDS = ModelPoses.WORDS, HEAD_WORDS = 8;
 
     // ------------------------------------------------------------------ baked shapes
 
     static final class Baked {
         final Model<?> model;
         final List<ModelPart> parts = new ArrayList<ModelPart>();   // every part, in drawing order
-        final List<int[]> kids = new ArrayList<int[]>();            // children of each part (indexes)
+        ModelPoses.Node root;
         final List<Integer> slot = new ArrayList<Integer>();         // matrix slot of each part, -1 if it draws nothing
         int slots;
         int quads;
@@ -131,10 +130,10 @@ public final class GpuEntities {
         return (Map<String, ModelPart>) childrenField.get(p);
     }
 
-    private static int collect(Baked b, ModelPart part) throws Exception {
+    private static ModelPoses.Node collect(Baked b, ModelPart part) throws Exception {
         int index = b.parts.size();
         b.parts.add(part);
-        b.kids.add(null);
+        int first = b.slots;
         List<ModelPart.Cube> cs = cubes(part);
         int s = -1;
         if (!cs.isEmpty()) {
@@ -145,13 +144,15 @@ public final class GpuEntities {
         }
         b.slot.add(s);
         Map<String, ModelPart> ch = children(part);
-        int[] k = new int[ch.size()];
+        ModelPoses.Node[] k = new ModelPoses.Node[ch.size()];
         int i = 0;
         for (ModelPart child : ch.values()) {
-            k[i++] = collect(b, child);
+            ModelPoses.Node node = collect(b, child);
+            if (node != null) k[i++] = node;
         }
-        b.kids.set(index, k);
-        return index;
+        if (b.slots == first) return null;
+        if (i < k.length) k = java.util.Arrays.copyOf(k, i);
+        return new ModelPoses.Node(part, index, first, b.slots, s >= 0, k);
     }
 
     private static Baked bake(Model<?> model) throws Exception {
@@ -171,7 +172,7 @@ public final class GpuEntities {
     /** The model's parts and slots (no graphics card needed). */
     static Baked shape(Model<?> model) throws Exception {
         Baked b = new Baked(model);
-        collect(b, model.root());
+        b.root = collect(b, model.root());
         if (b.quads == 0 || b.slots == 0 || b.slots > 512) {
             return null;
         }
@@ -229,11 +230,14 @@ public final class GpuEntities {
     /** All copies of one model in one look, in the order they came. */
     static final class Group {
         final Baked baked;
-        int[] words = new int[1024];
+        final Look look;
+        int[] words;
         int len, count, start;
 
-        Group(Baked baked) {
+        Group(Look look, Baked baked) {
+            this.look = look;
             this.baked = baked;
+            words = new int[2 * baked.stride()];
         }
 
         void ensure(int more) {
@@ -245,11 +249,16 @@ public final class GpuEntities {
 
     /** One look this frame: how the game prepared it (textures, target), the camera then, and its copies. */
     static final class Look {
+        final RenderType type;
+        final List<Group> live = new ArrayList<>();
         PreparedRenderType prepared;
         RenderPipeline pipeline;
         Matrix4f modelView, textureMatrix;
-        final Map<Baked, Group> groups = new LinkedHashMap<Baked, Group>();
+        final Map<Baked, Group> groups = new IdentityHashMap<>();
 
+        Look(RenderType type) {
+            this.type = type;
+        }
     }
 
     // The GPU consumes this frame while collection of the next one can already begin.
@@ -257,9 +266,12 @@ public final class GpuEntities {
     private record Ready(PreparedRenderType prepared, RenderPipeline pipeline,
                          List<Batch> batches, GpuBufferSlice[] transforms) {}
 
-    private static final Map<RenderType, Look> FRAME = new LinkedHashMap<RenderType, Look>();
+    // Keep baked data across frames, but visit only what was submitted in this pass.
+    private static final Map<RenderType, Look> LOOKS = new IdentityHashMap<>();
+    private static final List<Look> ACTIVE = new ArrayList<>();
     private static boolean pending;
-    private static final PoseStack POSES = new PoseStack();
+    private static final ModelPoses POSES = new ModelPoses();
+    private static final Vector4f WHITE = new Vector4f(1f);
     private static int frameCopies, passedBack;
 
     /** Whether this pipeline is one we can stand in for: Minecraft's entity shader, solid or cut-out. */
@@ -353,11 +365,24 @@ public final class GpuEntities {
     private static final Identifier ITEM_VERTEX_SHADER = Identifier.withDefaultNamespace("core/item");
     private static int itemCopies, heldCopies, enchantedCopies;
 
+    private static void activate(Group group) {
+        if (group.count++ == 0) {
+            Look look = group.look;
+            if (look.live.isEmpty()) ACTIVE.add(look);
+            look.live.add(group);
+        }
+        frameCopies++;
+        pending = true;
+    }
+
     private static Group group(RenderType type, Baked b) throws Exception {
-        Look look = FRAME.get(type);
+        Look look = LOOKS.get(type);
         if (look == null || look.prepared == null) {
-            if (look == null && FRAME.size() >= 512) return null;
-            look = look == null ? new Look() : look;
+            if (look == null && LOOKS.size() >= 512) return null;
+            if (look == null) {
+                look = new Look(type);
+                LOOKS.put(type, look);
+            }
             look.prepared = type.prepare();          // textures and scissor, as the game would draw it
             look.pipeline = type.pipeline();
             look.modelView = RenderSystem.getModelViewMatrixCopy();
@@ -368,25 +393,13 @@ public final class GpuEntities {
             if (modifier != null) {
                 modifier.accept(look.modelView);
             }
-            FRAME.put(type, look);
         }
         Group g = look.groups.get(b);
         if (g == null) {
-            g = new Group(b);
+            g = new Group(look, b);
             look.groups.put(b, g);
         }
         return g;
-    }
-
-    private static void writePose(PoseStack.Pose pose, int[] out, int o) {
-        Matrix4f m = pose.pose();
-        Matrix3f n = pose.normal();
-        put(out, o, m.m00(), m.m10(), m.m20(), m.m30());
-        put(out, o + 4, m.m01(), m.m11(), m.m21(), m.m31());
-        put(out, o + 8, m.m02(), m.m12(), m.m22(), m.m32());
-        put(out, o + 12, n.m00(), n.m10(), n.m20(), 0f);
-        put(out, o + 16, n.m01(), n.m11(), n.m21(), 0f);
-        put(out, o + 20, n.m02(), n.m12(), n.m22(), 0f);
     }
 
     static boolean sameMaterial(MaterialInfo a, MaterialInfo b) {
@@ -424,15 +437,13 @@ public final class GpuEntities {
             g.words[offset + 2] = color;
             g.words[offset + 3] = 0;
             put(g.words, offset + 4, 0, 0, 1, 1);
-            writePose(item.pose(), g.words, offset + HEAD_WORDS);
+            ModelPoses.put(item.pose(), g.words, offset + HEAD_WORDS);
             g.len += b.stride();
-            g.count++;
-            frameCopies++;
+            activate(g);
             itemCopies++;
             if (item.displayContext() == ItemDisplayContext.THIRD_PERSON_LEFT_HAND
                     || item.displayContext() == ItemDisplayContext.THIRD_PERSON_RIGHT_HAND) heldCopies++;
             if (foil) enchantedCopies++;
-            pending = true;
             return true;
         } catch (RuntimeException | LinkageError e) {
             fail("item renderer unavailable", e);
@@ -491,18 +502,14 @@ public final class GpuEntities {
             int stride = b.stride();
             g.ensure(stride);
             int base = g.len;
-            java.util.Arrays.fill(g.words, base, base + stride, 0);
             g.words[base] = submit.lightCoords();
             g.words[base + 1] = submit.overlayCoords();
             g.words[base + 2] = submit.tintedColor();
             if (uv == null) put(g.words, base + 4, 0, 0, 1, 1);
             else put(g.words, base + 4, uv.getU(0), uv.getV(0), uv.getU(1), uv.getV(1));
-            POSES.last().set(submit.pose());
-            pose(b, 0, g.words, base + HEAD_WORDS);
+            POSES.write(submit.pose(), b.root, g.words, base + HEAD_WORDS, null);
             g.len += stride;
-            g.count++;
-            frameCopies++;
-            pending = true;
+            activate(g);
             return true;
         } catch (Throwable t) {
             fail("a mob couldn't be posed", t);
@@ -554,27 +561,7 @@ public final class GpuEntities {
 
     /** One part and its children, exactly as ModelPart.render walks them. */
     static void poseFrom(PoseStack.Pose start, Baked b, int[] out, int at) {
-        POSES.last().set(start);
-        pose(b, 0, out, at);
-    }
-
-    private static void pose(Baked b, int index, int[] out, int at) {
-        ModelPart part = b.parts.get(index);
-        int[] kids = b.kids.get(index);
-        int s = b.slot.get(index);
-        if (!part.visible || (s < 0 && kids.length == 0)) {
-            return;   // hidden, with everything under it (its slots stay zero: nothing drawn)
-        }
-        POSES.pushPose();
-        part.translateAndRotate(POSES);
-        if (s >= 0 && !part.skipDraw) {
-            PoseStack.Pose pose = POSES.last();
-            writePose(pose, out, at + s * PART_WORDS);
-        }
-        for (int k : kids) {
-            pose(b, k, out, at);
-        }
-        POSES.popPose();
+        POSES.write(start, b.root, out, at, null);
     }
 
     private static void put(int[] out, int o, float a, float b, float c, float d) {
@@ -596,7 +583,7 @@ public final class GpuEntities {
     /** Uniform blocks of this frame's draws (written in upload, used in draw). */
     private static final List<Ready> READY = new ArrayList<>();
     private static GpuBuffer readyTable;
-    private static int readyCopies;
+    private static int readyCopies, readyIndices;
 
     /**
      * Once the game has prepared its frame (before any pass is open): the table of where every
@@ -610,49 +597,45 @@ public final class GpuEntities {
         clearReady();
         try {
             int words = 0;
-            for (Look look : FRAME.values()) {
-                for (Group g : look.groups.values()) {
-                    if (g.count > 0) {
-                        g.start = renderer.place(words, g.baked.stride());
-                        words = Math.addExact(g.start, g.len);
-                    }
+            int maxIndices = 0;
+            for (Look look : ACTIVE) {
+                for (Group g : look.live) {
+                    maxIndices = Math.max(maxIndices, g.baked.quads * 6);
+                    g.start = renderer.place(words, g.baked.stride());
+                    words = Math.addExact(g.start, g.len);
                 }
             }
-            if (words == 0) {
-                resetFrame();
-                return;
-            }
+            if (words == 0) return;
             GpuBuffer table = renderer.upload(words, upload -> {
-                for (Look look : FRAME.values()) {
-                    for (Group g : look.groups.values()) {
-                        if (g.count > 0) upload.position(g.start).put(g.words, 0, g.len);
+                for (Look look : ACTIVE) {
+                    for (Group g : look.live) {
+                        upload.position(g.start).put(g.words, 0, g.len);
                     }
                 }
             });
-            for (Look look : FRAME.values()) {
-                if (look.prepared == null || ours(look.pipeline) == null) {
+            for (Look look : ACTIVE) {
+                RenderPipeline pipeline = ours(look.pipeline);
+                if (look.prepared == null || pipeline == null) {
                     continue;
                 }
-                List<Batch> live = new ArrayList<>();
-                for (Group g : look.groups.values()) {
-                    if (g.count > 0) {
-                        live.add(new Batch(g.baked, g.count, g.start));
-                    }
-                }
+                // The draw thread needs a snapshot independent of the next collection.
+                List<Batch> live = new ArrayList<>(look.live.size());
+                for (Group g : look.live) live.add(new Batch(g.baked, g.count, g.start));
                 if (live.isEmpty()) {
                     continue;
                 }
                 DynamicGpuData.Transform[] ts = new DynamicGpuData.Transform[renderer.baseInstance() ? 1 : live.size()];
                 for (int i = 0; i < ts.length; i++) {
                     Batch g = live.get(i);
-                    ts[i] = new DynamicGpuData.Transform(look.modelView, new Vector4f(1f, 1f, 1f, 1f),
+                    ts[i] = new DynamicGpuData.Transform(look.modelView, WHITE,
                             new Vector3f(g.start / 4f, g.baked.stride() / 4f, 0f), look.textureMatrix);
                 }
-                READY.add(new Ready(look.prepared, look.pipeline, live,
+                READY.add(new Ready(look.prepared, pipeline, live,
                         RenderSystem.getDynamicUniforms().writeTransforms(ts)));
             }
             readyTable = table;
             readyCopies = frameCopies;
+            readyIndices = maxIndices;
         } catch (Throwable t) {
             clearReady();
             fail("getting the mobs ready went wrong", t);
@@ -662,7 +645,6 @@ public final class GpuEntities {
     }
 
     public static void clear() {
-        pending = false;
         clearReady();
         if (renderer != null) renderer.close();
         renderer = null;
@@ -672,26 +654,32 @@ public final class GpuEntities {
         UNSUPPORTED.clear();
         OURS.clear();
         REFUSED.clear();
-        FRAME.clear();
+        LOOKS.clear();
+        ACTIVE.clear();
+        pending = false;
         frameCopies = passedBack = 0;
         GpuMobs.instances = GpuMobs.draws = GpuMobs.models = GpuMobs.passedBack = 0;
     }
 
     private static void resetFrame() {
-        for (Look look : FRAME.values()) {
+        for (Look look : ACTIVE) {
             look.prepared = null;
-            for (Group g : look.groups.values()) {
+            for (Group g : look.live) {
                 g.len = 0;
                 g.count = 0;
             }
+            look.live.clear();
+            look.modelView = null;
+            look.textureMatrix = null;
         }
+        ACTIVE.clear();
         frameCopies = 0;
     }
 
     private static void clearReady() {
         READY.clear();
         readyTable = null;
-        readyCopies = 0;
+        readyCopies = readyIndices = 0;
     }
 
     /** At the start of the game's solid pass: draw everything uploaded for this frame (once). */
@@ -701,8 +689,10 @@ public final class GpuEntities {
         }
         int draws = 0;
         try {
+            RenderSystem.AutoStorageIndexBuffer quads = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
+            GpuBuffer indices = quads.getBuffer(readyIndices);
             for (Ready ready : READY) {
-                draws += drawLook(pass, ready, readyTable);
+                draws += drawLook(pass, ready, readyTable, quads, indices);
             }
             report(readyCopies, draws);
         } catch (Throwable t) {
@@ -735,19 +725,11 @@ public final class GpuEntities {
         }
     }
 
-    private static int drawLook(RenderPass pass, Ready look, GpuBuffer table) throws Exception {
+    private static int drawLook(RenderPass pass, Ready look, GpuBuffer table,
+                                RenderSystem.AutoStorageIndexBuffer quads, GpuBuffer indices) throws Exception {
         List<Batch> live = look.batches;
-        RenderPipeline pipeline = ours(look.pipeline);
+        RenderPipeline pipeline = look.pipeline;
         PreparedRenderType prep = look.prepared;
-        if (pipeline == null || prep == null || live.isEmpty()) {
-            return 0;
-        }
-        int most = 0;
-        for (Batch g : live) {
-            most = Math.max(most, g.baked.quads * 6);
-        }
-        RenderSystem.AutoStorageIndexBuffer quads = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
-        GpuBuffer indices = quads.getBuffer(most);
         pass.pushDebugGroup(() -> "DART Client GPU mobs");
         try {
             pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline));
@@ -784,8 +766,10 @@ public final class GpuEntities {
 
     private static void report(int copies, int draws) {
         // the solid pass can run more than once a frame: keep the biggest of the last few seconds
-        peakCopies = Math.max(peakCopies, copies);
-        peakDraws = Math.max(peakDraws, draws);
+        if (copies > peakCopies || (copies == peakCopies && draws > peakDraws)) {
+            peakCopies = copies;
+            peakDraws = draws;
+        }
         if (copies > 0) {
             if (draws > 0) GpuMobs.submitted += copies;
             GpuMobs.instances = copies;

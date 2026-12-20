@@ -3,11 +3,15 @@ package net.peregrine.client.v1_21_1;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.peregrine.client.core.Draw;
+import net.peregrine.client.render.GuiCache;
+import net.peregrine.client.render.GuiText;
 
-/** The shared core's drawing calls, done with Minecraft 1.21.1's GuiGraphics. */
 public final class GuiDraw implements Draw {
+    private static final GuiText TEXT = new GuiText(s -> WorldTextDraw.seq(s, 1));
+    private static final GuiCache<ResourceLocation> TEXTURES = new GuiCache<>(ResourceLocation::parse);
 
     private final GuiGraphics g;
     private final Font font = Minecraft.getInstance().font;
@@ -28,12 +32,12 @@ public final class GuiDraw implements Draw {
 
     @Override
     public void label(String text, int x, int y, int color) {
-        g.drawString(font, WorldTextDraw.seq(text, 1), x, y - 1, color, false);
+        g.drawString(font, TEXT.label(text), x, y - 1, color, false);
     }
 
     @Override
     public int labelWidth(String text) {
-        return font.width(WorldTextDraw.seq(text, 1));
+        return font.width(TEXT.label(text));
     }
 
     @Override
@@ -63,11 +67,12 @@ public final class GuiDraw implements Draw {
 
     @Override
     public void textScaled(String s, int x, int y, int argb, float scale, boolean shadow) {
-        g.pose().pushPose();
-        g.pose().translate((float) x, (float) y, 0f);
-        g.pose().scale(scale, scale, 1f);
-        g.drawString(font, s, 0, 0, argb, shadow);
-        g.pose().popPose();
+        pushScale(x, y, scale);
+        try {
+            text(s, 0, 0, argb, shadow);
+        } finally {
+            popScale();
+        }
     }
 
     @Override
@@ -88,7 +93,7 @@ public final class GuiDraw implements Draw {
             return;
         }
         final int N = 4096;  // UVs as fractions of this size
-        net.minecraft.resources.ResourceLocation loc = net.minecraft.resources.ResourceLocation.parse(id);
+        ResourceLocation loc = TEXTURES.get(id);
         com.mojang.blaze3d.systems.RenderSystem.enableBlend();
         com.mojang.blaze3d.systems.RenderSystem.defaultBlendFunc();
         com.mojang.blaze3d.systems.RenderSystem.setShaderColor(((argb >> 16) & 0xFF) / 255f, ((argb >> 8) & 0xFF) / 255f,

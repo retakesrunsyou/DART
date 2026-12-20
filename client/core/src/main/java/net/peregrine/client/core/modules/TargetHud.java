@@ -6,6 +6,8 @@ import net.peregrine.client.core.Theme;
 /** Name, health and distance of whatever is under your crosshair. */
 public final class TargetHud extends LineHud {
 
+    private int color;
+
     public TargetHud() {
         super("target", "Target info", "Info on what you're aiming at",
                 "Target", 0.5f, 0.62f);
@@ -18,21 +20,20 @@ public final class TargetHud extends LineHud {
             return null;
         }
         StringBuilder sb = new StringBuilder(name);
-        if (p.targetHealth() >= 0) {
-            sb.append("  ").append(String.format("%.1f", p.targetHealth() / 2f)).append(" hp");
+        float hp = p.targetHealth();
+        double distance = p.targetDistance();
+        color = 0;
+        if (hp >= 0) {
+            float f = hp / Math.max(1f, p.targetMaxHealth());
+            color = f > 0.6f ? Theme.GOOD : f > 0.3f ? Theme.OK : Theme.BAD;
+            sb.append("  ").append(HudText.fixed(hp, 1)).append(" hp");
         }
-        if (p.targetDistance() >= 0) {
-            sb.append("  ").append(String.format("%.1fm", p.targetDistance()));
-        }
+        if (distance >= 0) sb.append("  ").append(HudText.fixed(distance, 1)).append("m");
         return sb.toString();
     }
 
     @Override
     int labelColor(Platform p) {
-        if (p.targetHealth() < 0) {
-            return 0;
-        }
-        float f = p.targetHealth() / Math.max(1f, p.targetMaxHealth());
-        return f > 0.6f ? Theme.GOOD : f > 0.3f ? Theme.OK : Theme.BAD;
+        return color;
     }
 }

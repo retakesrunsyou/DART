@@ -36,7 +36,9 @@ public final class TextSetting extends Setting {
     @Override
     public void load(String v) {
         if (v != null) {
-            value = v.length() > maxLength ? v.substring(0, maxLength) : v;
+            int end = Math.min(v.length(), maxLength);
+            if (end > 0 && Character.isHighSurrogate(v.charAt(end - 1))) end--;
+            value = v.substring(0, end);
         }
     }
 

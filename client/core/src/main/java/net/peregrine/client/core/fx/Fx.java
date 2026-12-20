@@ -75,6 +75,11 @@ public final class Fx {
     /** One frame's view of the world. Positions are in world coordinates unless named "r" (relative). */
     public static final class Frame {
         public double camX, camY, camZ;
+        public CameraProjection projection;
+
+        public boolean visible(float x, float y, float z, float radius) {
+            return projection == null || projection.visible(x, y, z, radius);
+        }
         /** You: feet, size, state. */
         public double x, y, z;
         public float height = 1.8f, yaw;
@@ -82,12 +87,26 @@ public final class Fx {
         /** Where you look (Minecraft degrees: yaw 0 = south, pitch + = down), the field of view, your main hand. */
         public float lookYaw, lookPitch, fov = 70, aspect = 16 / 9f;
         public boolean leftHanded, handHidden;
-        /** Other players nearby: account id (no dashes, lower case), feet, height, and whether they're hidden. */
+        /** Nearby players with shared effects. Reserve slots only for actual contributors. */
         public int others;
-        public final String[] oId = new String[32];
+        final java.util.UUID[] oId = new java.util.UUID[32];
+        final String[] oCode = new String[oId.length];
+
+        public boolean full() {
+            return others == oId.length;
+        }
+
+        public int addPlayer(java.util.UUID id) {
+            if (full() || id == null) return -1;
+            String code = SharedFx.REMOTE.get(id);
+            if (code == null) return -1;
+            oId[others] = id;
+            oCode[others] = code;
+            return others++;
+        }
+
         public final double[] ox = new double[32], oy = new double[32], oz = new double[32];
         public final float[] oh = new float[32];
-        public final boolean[] oHidden = new boolean[32];
         public double vx, vy, vz;
         /** The player you're fighting (last hit in the last few seconds), if any: feet and size. */
         public boolean hasTarget;
@@ -122,15 +141,45 @@ public final class Fx {
     public static final Out OUT = new Out();
     static final Particles PARTS = new Particles();
 
+    /** Scale additive RGB by coverage with the same rounding as the original vertex path. */
+    public static int additiveColor(int argb) {
+        int a = argb >>> 24;
+        if (a == 255) return argb;
+        if (a == 0) return 0xff000000;
+        int r = ((argb >> 16 & 255) * a + 127) / 255;
+        int g = ((argb >> 8 & 255) * a + 127) / 255;
+        int b = ((argb & 255) * a + 127) / 255;
+        return 0xff000000 | r << 16 | g << 8 | b;
+    }
+
     private static long lastNs;
-    private static boolean wasGround = true, inAir;
+    private static boolean inAir;
     private static double airTopY, groundY, prevY;
+
+    public static void disconnect() {
+        PARTS.count = 0;
+        PARTS.nextFloor = Double.NaN;
+        OUT.clear();
+        FRAME.hasTarget = false;
+        FRAME.projection = null;
+        FRAME.others = 0;
+        java.util.Arrays.fill(FRAME.oId, null);
+        java.util.Arrays.fill(FRAME.oCode, null);
+        SharedFx.clearTrails();
+        lastNs = 0;
+        inAir = false;
+    }
 
     /** The adapter filled in FRAME's camera, you and the target: build this frame. */
     public static Out build() {
         Frame f = FRAME;
         long ns = System.nanoTime();
         float dt = lastNs == 0 ? 0f : (ns - lastNs) / 1e9f;
+        // Establish a ground reference before detecting jumps, including after a teleport or pause.
+        if (lastNs == 0 || dt > 0.5f || Math.abs(f.y - prevY) > 8) {
+            prevY = groundY = airTopY = f.y;
+            inAir = false;
+        }
         lastNs = ns;
         f.dt = Math.max(0f, Math.min(0.1f, dt));
         f.time = ns / 1e9 % 100000.0;
@@ -167,7 +216,6 @@ public final class Fx {
             }
         }
         prevY = f.y;
-        wasGround = f.onGround;
         OUT.clear();
         for (int i = 0; i < EFFECTS.size(); i++) {
             Effect e = EFFECTS.get(i);
@@ -230,8 +278,6 @@ public final class Fx {
 
     // ------------------------------------------------------------------ drawing helpers
 
-    private static final float[] R = new float[3], U = new float[3];
-
     /** A sprite facing the camera at a world point: size in blocks, turned by rot (radians). */
     public static void sprite(String tex, double wx, double wy, double wz, float size, float rot, int argb) {
         sprite(tex, wx, wy, wz, size, size, rot, argb, 0, 0, 1, 1);
@@ -245,70 +291,51 @@ public final class Fx {
     /** layer: Out.ADD (added as light) or Out.LIT (blended over, can darken: shadows behind text). */
     static void sprite(int layer, String tex, double wx, double wy, double wz, float w, float h, float rot, int argb,
                        float u0, float v0, float u1, float v1) {
-        if ((argb >>> 24) == 0) {
-            return;
-        }
-        Frame f = FRAME;
-        float x = f.rx(wx), y = f.ry(wy), z = f.rz(wz);
-        float l = (float) Math.sqrt(x * x + y * y + z * z);
-        if (l < 0.05f) {
-            return;
-        }
-        float dx = x / l, dy = y / l, dz = z / l;
-        // right = view x up, up = right x view
-        float rx = -dz, rz = dx, ry = 0;
-        float rl = (float) Math.sqrt(rx * rx + rz * rz);
-        if (rl < 1e-4f) {
-            rx = 1;
-            rz = 0;
-            rl = 1;
-        }
-        rx /= rl;
-        rz /= rl;
-        float ux = ry * dz - rz * dy, uy = rz * dx - rx * dz, uz = rx * dy - ry * dx;
-        float c = (float) Math.cos(rot), s = (float) Math.sin(rot);
-        R[0] = (rx * c + ux * s) * w * 0.5f;
-        R[1] = (ry * c + uy * s) * w * 0.5f;
-        R[2] = (rz * c + uz * s) * w * 0.5f;
-        U[0] = (ux * c - rx * s) * h * 0.5f;
-        U[1] = (uy * c - ry * s) * h * 0.5f;
-        U[2] = (uz * c - rz * s) * h * 0.5f;
-        Out o = OUT;
-        o.begin(layer, tex);
-        o.vertex(x - R[0] + U[0], y - R[1] + U[1], z - R[2] + U[2], 0, 1, 0, u0, v0, argb);
-        o.vertex(x + R[0] + U[0], y + R[1] + U[1], z + R[2] + U[2], 0, 1, 0, u1, v0, argb);
-        o.vertex(x + R[0] - U[0], y + R[1] - U[1], z + R[2] - U[2], 0, 1, 0, u1, v1, argb);
-        o.vertex(x - R[0] - U[0], y - R[1] - U[1], z - R[2] - U[2], 0, 1, 0, u0, v1, argb);
+        billboard(layer, tex, wx, wy, wz, w, h, argb, u0, v0, u1, v1, rot, false, 0, 0, 0);
     }
 
-    /**
-     * A sprite stretched along a world direction as it shows on screen (sparks flying, streaks
-     * of light): length grows with speed.
-     */
-    public static void streak(String tex, double wx, double wy, double wz, double dx, double dy, double dz, float size, float stretch,
-                              int argb) {
+    public static void streak(String tex, double wx, double wy, double wz, double dx, double dy, double dz,
+                              float size, float stretch, int argb) {
+        billboard(Out.ADD, tex, wx, wy, wz, size * (1 + stretch), size * 0.55f, argb,
+                0, 0, 1, 1, 0, true, dx, dy, dz);
+    }
+
+    private static void billboard(int layer, String tex, double wx, double wy, double wz, float w, float h, int argb,
+                                  float u0, float v0, float u1, float v1, float rot, boolean streak,
+                                  double vx, double vy, double vz) {
+        if ((argb >>> 24) == 0) return;
         Frame f = FRAME;
         float x = f.rx(wx), y = f.ry(wy), z = f.rz(wz);
-        float l = (float) Math.sqrt(x * x + y * y + z * z);
-        if (l < 0.05f) {
-            return;
+        if (!f.visible(x, y, z, 0.71f * Math.max(Math.abs(w), Math.abs(h)))) return;
+        float length = (float) Math.sqrt(x * x + y * y + z * z);
+        if (length < 0.05f) return;
+        float dx = x / length, dy = y / length, dz = z / length;
+        float horizontal = (float) Math.sqrt(dx * dx + dz * dz);
+        float rx = horizontal < 1e-4f ? 1f : -dz / horizontal;
+        float rz = horizontal < 1e-4f ? 0f : dx / horizontal;
+        float ux = -rz * dy, uy = rz * dx - rx * dz, uz = rx * dy;
+
+        float c = 1, s = 0;
+        if (streak) {
+            // Normalize velocity in the sprite plane directly, avoiding atan2 and a second basis.
+            double right = vx * rx + vz * rz, up = vx * ux + vy * uy + vz * uz;
+            double speed = Math.sqrt(right * right + up * up);
+            if (speed > 0) {
+                c = (float) (right / speed);
+                s = (float) (up / speed);
+            }
+        } else if (rot != 0) {
+            c = (float) Math.cos(rot);
+            s = (float) Math.sin(rot);
         }
-        float vx = x / l, vy = y / l, vz = z / l;
-        float rx = -vz, rz = vx;
-        float rl = (float) Math.sqrt(rx * rx + rz * rz);
-        if (rl < 1e-4f) {
-            rx = 1;
-            rz = 0;
-            rl = 1;
-        }
-        rx /= rl;
-        rz /= rl;
-        float ux = -rz * vy, uy = rz * vx - rx * vz, uz = rx * vy;
-        // the direction's angle on screen
-        double sr = dx * rx + dz * rz, su = dx * ux + dy * uy + dz * uz;
-        float rot = (float) Math.atan2(su, sr);
-        float w = size * (1 + stretch), h = size * 0.55f;
-        sprite(tex, wx, wy, wz, w, h, rot, argb, 0, 0, 1, 1);
+        float ax = (rx * c + ux * s) * w * 0.5f, ay = uy * s * w * 0.5f, az = (rz * c + uz * s) * w * 0.5f;
+        float bx = (ux * c - rx * s) * h * 0.5f, by = uy * c * h * 0.5f, bz = (uz * c - rz * s) * h * 0.5f;
+        Out o = OUT;
+        o.begin(layer, tex);
+        o.vertex(x - ax + bx, y - ay + by, z - az + bz, 0, 1, 0, u0, v0, argb);
+        o.vertex(x + ax + bx, y + ay + by, z + az + bz, 0, 1, 0, u1, v0, argb);
+        o.vertex(x + ax - bx, y + ay - by, z + az - bz, 0, 1, 0, u1, v1, argb);
+        o.vertex(x - ax - bx, y - ay - by, z - az - bz, 0, 1, 0, u0, v1, argb);
     }
 
     /**
@@ -318,6 +345,7 @@ public final class Fx {
     public static void tipped(String tex, double wx, double wy, double wz, float radius, float rot, float tilt, int argb) {
         Frame f = FRAME;
         float x = f.rx(wx), y = f.ry(wy), z = f.rz(wz);
+        if ((argb >>> 24) == 0 || !f.visible(x, y, z, 1.415f * Math.abs(radius))) return;
         // turn round the horizontal axis at right angles to the camera's direction
         float hx = -x, hz = -z;
         float hl = (float) Math.sqrt(hx * hx + hz * hz);
@@ -353,6 +381,7 @@ public final class Fx {
         }
         Frame f = FRAME;
         float x = f.rx(wx), y = f.ry(wy), z = f.rz(wz);
+        if (!f.visible(x, y, z, 1.415f * Math.abs(radius))) return;
         float c = (float) Math.cos(rot) * radius, s = (float) Math.sin(rot) * radius;
         Out o = OUT;
         o.begin(Out.ADD, tex);
@@ -388,7 +417,7 @@ public final class Fx {
         if (distance > 36f * 36f) {
             alpha *= (48f * 48f - distance) / (48f * 48f - 36f * 36f);
         }
-        if (alpha < 0.01f) {
+        if (alpha < 0.01f || !f.visible(x, y, z, Math.abs(radius) + Math.abs(width) + Math.abs(height))) {
             return;
         }
         float[] circle = distance < 36 * radiusSq ? RING_NEAR : distance < 225 * radiusSq ? RING_MID : RING_FAR;
@@ -442,12 +471,22 @@ public final class Fx {
                             int argbBottom, int argbTop) {
         Frame f = FRAME;
         float x = f.rx(wx), z = f.rz(wz), a = f.ry(y0), b = f.ry(y1);
+        if (segs < 1 || ((argbBottom | argbTop) >>> 24) == 0
+                || !f.visible(x, (a + b) * 0.5f, z, Math.abs(radius) + Math.abs(b - a) * 0.5f)) return;
         Out o = OUT;
         o.begin(Out.ADD, tex);
+        double step = Math.PI * 2 / segs;
+        double sin = Math.sin(step), cos = Math.cos(step);
+        double dx = Math.cos(turn) * radius, dz = Math.sin(turn) * radius;
+        float firstX = x + (float) dx, firstZ = z + (float) dz;
+        float x0 = firstX, z0 = firstZ;
         for (int i = 0; i < segs; i++) {
-            double t0 = turn + Math.PI * 2 * i / segs, t1 = turn + Math.PI * 2 * (i + 1) / segs;
-            float x0 = x + (float) Math.cos(t0) * radius, z0 = z + (float) Math.sin(t0) * radius;
-            float x1 = x + (float) Math.cos(t1) * radius, z1 = z + (float) Math.sin(t1) * radius;
+            // Rotate the shared edge one step. Close the final seam exactly.
+            double nextX = dx * cos - dz * sin;
+            dz = dx * sin + dz * cos;
+            dx = nextX;
+            float x1 = i + 1 == segs ? firstX : x + (float) dx;
+            float z1 = i + 1 == segs ? firstZ : z + (float) dz;
             float u0 = (float) i / segs, u1 = (float) (i + 1) / segs;
             o.vertex(x0, b, z0, 0, 1, 0, u0, 0, argbTop);
             o.vertex(x1, b, z1, 0, 1, 0, u1, 0, argbTop);
@@ -457,6 +496,8 @@ public final class Fx {
             o.vertex(x1, a, z1, 0, 1, 0, u1, 1, argbBottom);
             o.vertex(x1, b, z1, 0, 1, 0, u1, 0, argbTop);
             o.vertex(x0, b, z0, 0, 1, 0, u0, 0, argbTop);
+            x0 = x1;
+            z0 = z1;
         }
     }
 

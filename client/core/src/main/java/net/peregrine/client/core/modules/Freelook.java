@@ -36,6 +36,7 @@ public final class Freelook extends Module {
             }
             want = toggled;
         } else {
+            toggled = false;
             want = down;
         }
         wasDown = down;
@@ -61,9 +62,13 @@ public final class Freelook extends Module {
 
     @Override
     protected void onDisable() {
-        if (Hooks.freelook) {
-            stop(platform());
-        }
+        wasDown = false;
+        stop(platform());
+    }
+
+    @Override
+    public void onDisconnect() {
+        if (enabled() || savedCamera >= 0) onDisable();
     }
 
     @Override

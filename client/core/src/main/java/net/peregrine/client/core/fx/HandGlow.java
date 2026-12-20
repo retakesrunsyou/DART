@@ -9,6 +9,7 @@ import org.lwjgl.opengl.GL14;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL30;
+import org.lwjgl.opengl.GL31;
 import org.lwjgl.opengl.GL33;
 
 /**
@@ -53,9 +54,48 @@ public final class HandGlow {
             + "  ivec2 p = ivec2(gl_FragCoord.xy) * 2;\n"
             + "  float c = 0.0;\n"
             + "  for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++)\n"
-            + "    c += texelFetch(depth, clamp(p + ivec2(i, j), ivec2(0), hi), 0).r < 0.99999 ? 0.25 : 0.0;\n"
+            + "    c += texelFetch(depth, clamp(p + ivec2(i, j), ivec2(0), hi), 0).r HAND_DEPTH ? 0.25 : 0.0;\n"
             + "  color = vec4(c, c, c, 1.0);\n"
             + "}\n";
+
+    // The mask is linear-filtered, so one read covers four half-size pixels. Keep every
+    // occupied tile, including single-pixel details and partial tiles at the viewport edges.
+    private static final String COVERAGE = """
+            #version 150
+            uniform sampler2D src;
+            out vec4 color;
+            void main() {
+                vec2 step = 1.0 / vec2(textureSize(src, 0));
+                vec2 base = floor(gl_FragCoord.xy) * 16.0;
+                float peak = 0.0;
+                for (int y = 1; y < 16; y += 2)
+                    for (int x = 1; x < 16; x += 2)
+                        peak = max(peak, texture(src, (base + vec2(x, y)) * step).r);
+                color = vec4(peak > 0.0 ? 1.0 : 0.0);
+            }
+            """;
+
+    // One quad per tile. Clip empty quads before rasterization. Test the whole blur
+    // footprint, including the extra pixels touched by filtering and odd window sizes.
+    private static final String TILES = """
+            #version 150
+            uniform sampler2D coverage;
+            uniform int reach;
+            uniform vec2 gridScale;
+            void main() {
+                ivec2 size = textureSize(coverage, 0);
+                ivec2 tile = ivec2(gl_InstanceID % size.x, gl_InstanceID / size.x);
+                ivec2 lo = max(ivec2(0), tile - reach);
+                ivec2 hi = min(size - 1, tile + reach);
+                float occupied = 0.0;
+                for (int y = lo.y; y <= hi.y; ++y)
+                    for (int x = lo.x; x <= hi.x; ++x)
+                        occupied = max(occupied, texelFetch(coverage, ivec2(x, y), 0).r);
+                vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+                vec2 p = (vec2(tile) + corner) * gridScale - 1.0;
+                gl_Position = occupied == 0.0 ? vec4(-2, -2, 0, 1) : vec4(p, 0, 1);
+            }
+            """;
 
     // one direction of a gaussian blur, its width set by radius (in half-size pixels)
     private static final String BLUR = "#version 150\n"
@@ -98,7 +138,7 @@ public final class HandGlow {
             + "void main() {\n"
             + "  vec2 full = vec2(textureSize(depth, 0));\n"
             + "  vec2 uv = gl_FragCoord.xy / full;\n"
-            + "  float hand = texelFetch(depth, ivec2(gl_FragCoord.xy), 0).r < 0.99999 ? 1.0 : 0.0;\n"
+            + "  float hand = texelFetch(depth, ivec2(gl_FragCoord.xy), 0).r HAND_DEPTH ? 1.0 : 0.0;\n"
             + "  vec2 hs = 1.0 / vec2(textureSize(mask, 0));\n"
             + "  float t = 0.0;\n"
             + "  for (int k = 0; k < 12; k++) {\n"
@@ -138,8 +178,9 @@ public final class HandGlow {
     private static boolean broken, ready;
     private static int vao, fbo, maskProg, blurProg, composeProg;
     private static int halfA, halfB, halfC, halfW, halfH;
-    private static int uMaskDepth, uBlurSrc, uBlurDir, uBlurRadius, uDepth, uMask, uWide, uColA, uColB, uLook, uEdge;
-    private static final IntBuffer I4 = BufferUtils.createIntBuffer(16);
+    private static int coverageProg, coverage, tilesX, tilesY;
+    private static int uBlurDir, uBlurRadius, uBlurScale, uBlurReach, uComposeScale, uComposeReach;
+    private static int uColA, uColB, uLook, uEdge;
 
     private HandGlow() {
     }
@@ -181,13 +222,18 @@ public final class HandGlow {
 
     /** Runs over the given color and depth textures (width x height pixels). */
     public static void run(int colorTex, int depthTex, int width, int height) {
+        run(colorTex, depthTex, width, height, false);
+    }
+
+    /** The depth convention is fixed for the lifetime of a Minecraft renderer. */
+    public static void run(int colorTex, int depthTex, int width, int height, boolean reversedDepth) {
         Look l = look;
         if (l == null || broken || colorTex <= 0 || depthTex <= 0 || width < 8 || height < 8) {
             return;
         }
         Saved s = Saved.read();
         try {
-            setup(width, height);
+            setup(width, height, reversedDepth);
             GL11.glDisable(GL11.GL_DEPTH_TEST);
             GL11.glDepthMask(false);
             GL11.glDisable(GL11.GL_CULL_FACE);
@@ -195,8 +241,8 @@ public final class HandGlow {
             GL11.glDisable(GL11.GL_STENCIL_TEST);
             GL11.glColorMask(true, true, true, true);
             GL30.glBindVertexArray(vao);
-            for (int u = 0; u < 3; u++) {
-                GL33.glBindSampler(u, 0);
+            for (int u = 0; u < 4; u++) {
+                if (s.samplers[u] != 0) GL33.glBindSampler(u, 0);
             }
             GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, fbo);
             GL11.glDisable(GL11.GL_BLEND);
@@ -205,22 +251,35 @@ public final class HandGlow {
             attach(halfA);
             GL20.glUseProgram(maskProg);
             bind(0, depthTex);
-            GL20.glUniform1i(uMaskDepth, 0);
             GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 3);
-            // 2 and 3: blurred across into B, then down into C (A keeps the sharp shape for the edge)
-            float radius = Math.max(2f, 18f * l.size * height / 1080f);
-            attach(halfB);
-            GL20.glUseProgram(blurProg);
+            // Keep coverage on the GPU. Nothing is read back or carried across frames.
+            attach(coverage);
+            GL11.glViewport(0, 0, tilesX, tilesY);
+            GL20.glUseProgram(coverageProg);
             bind(0, halfA);
-            GL20.glUniform1i(uBlurSrc, 0);
+            GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 3);
+
+            float radius = Math.max(2f, 18f * l.size * height / 1080f);
+            float edge = Math.max(1.2f, 2.6f * height / 1080f * Math.min(1.6f, l.size));
+            int reach = (int) Math.ceil((Math.max(radius, edge) + 2) / 16f);
+            // Sharp mask stays in A, blur across into B and down into C.
+            // Empty tiles must be black when the next pass samples past a quad.
+            attach(halfB);
+            GL30.glClearBufferfv(GL11.GL_COLOR, 0, s.black);
+            GL11.glViewport(0, 0, halfW, halfH);
+            GL20.glUseProgram(blurProg);
+            bind(3, coverage);
+            GL20.glUniform1i(uBlurReach, reach);
+            GL20.glUniform2f(uBlurScale, 32f / halfW, 32f / halfH);
             GL20.glUniform2f(uBlurDir, 1f, 0f);
             GL20.glUniform1f(uBlurRadius, radius);
-            GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 3);
+            drawTiles();
             attach(halfC);
+            GL30.glClearBufferfv(GL11.GL_COLOR, 0, s.black);
             bind(0, halfB);
             GL20.glUniform2f(uBlurDir, 0f, 1f);
-            GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 3);
-            // 4: over the picture
+            drawTiles();
+            // Composite over the existing picture, preserving untouched pixels.
             attach(colorTex);
             GL11.glViewport(0, 0, width, height);
             GL11.glEnable(GL11.GL_BLEND);
@@ -230,14 +289,13 @@ public final class HandGlow {
             bind(0, depthTex);
             bind(1, halfA);
             bind(2, halfC);
-            GL20.glUniform1i(uDepth, 0);
-            GL20.glUniform1i(uMask, 1);
-            GL20.glUniform1i(uWide, 2);
+            GL20.glUniform1i(uComposeReach, reach);
+            GL20.glUniform2f(uComposeScale, 64f / width, 64f / height);
             GL20.glUniform3f(uColA, ((l.colorA >> 16) & 255) / 255f, ((l.colorA >> 8) & 255) / 255f, (l.colorA & 255) / 255f);
             GL20.glUniform3f(uColB, ((l.colorB >> 16) & 255) / 255f, ((l.colorB >> 8) & 255) / 255f, (l.colorB & 255) / 255f);
             GL20.glUniform4f(uLook, l.intensity, l.inner, l.time * l.speed, l.style);
-            GL20.glUniform1f(uEdge, Math.max(1.2f, 2.6f * height / 1080f * Math.min(1.6f, l.size)));
-            GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 3);
+            GL20.glUniform1f(uEdge, edge);
+            drawTiles();
         } catch (Throwable e) {
             fail(e);
         } finally {
@@ -250,6 +308,10 @@ public final class HandGlow {
         System.err.println("[DART Client] hand glow turned off: " + e);
     }
 
+    private static void drawTiles() {
+        GL31.glDrawArraysInstanced(GL11.GL_TRIANGLE_STRIP, 0, 4, tilesX * tilesY);
+    }
+
     private static void attach(int tex) {
         GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, tex, 0);
     }
@@ -259,19 +321,38 @@ public final class HandGlow {
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, tex);
     }
 
-    private static void setup(int w, int h) {
+    private static void setup(int w, int h, boolean reversedDepth) {
         if (!ready) {
+            // From 26.2 on, empty depth is zero. Specialize both passes once,
+            // so their silhouettes match without a branch on every fragment.
+            String depthTest = reversedDepth ? "> 0.0" : "< 0.99999";
             int vs = shader(GL20.GL_VERTEX_SHADER, VERT);
-            maskProg = program(vs, shader(GL20.GL_FRAGMENT_SHADER, MASK));
-            blurProg = program(vs, shader(GL20.GL_FRAGMENT_SHADER, BLUR));
-            composeProg = program(vs, shader(GL20.GL_FRAGMENT_SHADER, COMPOSE));
-            uMaskDepth = GL20.glGetUniformLocation(maskProg, "depth");
-            uBlurSrc = GL20.glGetUniformLocation(blurProg, "src");
+            try {
+                maskProg = program(vs, MASK.replace("HAND_DEPTH", depthTest));
+                coverageProg = program(vs, COVERAGE);
+            } finally {
+                GL20.glDeleteShader(vs);
+            }
+            int tiledVs = shader(GL20.GL_VERTEX_SHADER, TILES);
+            try {
+                blurProg = program(tiledVs, BLUR);
+                composeProg = program(tiledVs, COMPOSE.replace("HAND_DEPTH", depthTest));
+            } finally {
+                GL20.glDeleteShader(tiledVs);
+            }
+            // depth, src and the apply pass's depth sampler all use unit zero by default.
+            GL20.glUseProgram(blurProg);
+            GL20.glUniform1i(GL20.glGetUniformLocation(blurProg, "coverage"), 3);
+            uBlurScale = GL20.glGetUniformLocation(blurProg, "gridScale");
+            uBlurReach = GL20.glGetUniformLocation(blurProg, "reach");
             uBlurDir = GL20.glGetUniformLocation(blurProg, "dir");
             uBlurRadius = GL20.glGetUniformLocation(blurProg, "radius");
-            uDepth = GL20.glGetUniformLocation(composeProg, "depth");
-            uMask = GL20.glGetUniformLocation(composeProg, "mask");
-            uWide = GL20.glGetUniformLocation(composeProg, "wide");
+            GL20.glUseProgram(composeProg);
+            GL20.glUniform1i(GL20.glGetUniformLocation(composeProg, "coverage"), 3);
+            GL20.glUniform1i(GL20.glGetUniformLocation(composeProg, "mask"), 1);
+            GL20.glUniform1i(GL20.glGetUniformLocation(composeProg, "wide"), 2);
+            uComposeScale = GL20.glGetUniformLocation(composeProg, "gridScale");
+            uComposeReach = GL20.glGetUniformLocation(composeProg, "reach");
             uColA = GL20.glGetUniformLocation(composeProg, "colA");
             uColB = GL20.glGetUniformLocation(composeProg, "colB");
             uLook = GL20.glGetUniformLocation(composeProg, "look");
@@ -286,10 +367,14 @@ public final class HandGlow {
                 GL11.glDeleteTextures(halfA);
                 GL11.glDeleteTextures(halfB);
                 GL11.glDeleteTextures(halfC);
+                GL11.glDeleteTextures(coverage);
             }
             halfA = texture(hw, hh);
             halfB = texture(hw, hh);
             halfC = texture(hw, hh);
+            tilesX = (hw + 15) / 16;
+            tilesY = (hh + 15) / 16;
+            coverage = texture(tilesX, tilesY);
             halfW = hw;
             halfH = hh;
         }
@@ -314,45 +399,58 @@ public final class HandGlow {
         GL20.glShaderSource(s, src);
         GL20.glCompileShader(s);
         if (GL20.glGetShaderi(s, GL20.GL_COMPILE_STATUS) == 0) {
-            throw new IllegalStateException("hand glow shader: " + GL20.glGetShaderInfoLog(s, 4096));
+            String log = GL20.glGetShaderInfoLog(s, 4096);
+            GL20.glDeleteShader(s);
+            throw new IllegalStateException("hand glow shader: " + log);
         }
         return s;
     }
 
-    private static int program(int vs, int fs) {
+    private static int program(int vs, String fragment) {
+        int fs = shader(GL20.GL_FRAGMENT_SHADER, fragment);
         int p = GL20.glCreateProgram();
         GL20.glAttachShader(p, vs);
         GL20.glAttachShader(p, fs);
         GL20.glLinkProgram(p);
+        GL20.glDetachShader(p, fs);
+        GL20.glDetachShader(p, vs);
+        GL20.glDeleteShader(fs);
         if (GL20.glGetProgrami(p, GL20.GL_LINK_STATUS) == 0) {
-            throw new IllegalStateException("hand glow shader: " + GL20.glGetProgramInfoLog(p, 4096));
+            String log = GL20.glGetProgramInfoLog(p, 4096);
+            GL20.glDeleteProgram(p);
+            throw new IllegalStateException("hand glow shader: " + log);
         }
         return p;
     }
 
     /** The OpenGL state this touches, as it was, to put back. */
     private static final class Saved {
+        // Only initialized by the GL pass, never by disabling a module or leaving a world.
+        private static final ThreadLocal<Saved> CACHE = ThreadLocal.withInitial(Saved::new);
+        private final IntBuffer viewportBuffer = BufferUtils.createIntBuffer(16);
+        private final java.nio.ByteBuffer maskBuffer = BufferUtils.createByteBuffer(16);
         int drawFbo, readFbo, program, vao, active, arrayBuffer;
-        int[] tex = new int[3], samplers = new int[3], viewport = new int[4];
+        private final java.nio.FloatBuffer black = BufferUtils.createFloatBuffer(4);
+        int[] tex = new int[4], samplers = new int[4], viewport = new int[4];
         boolean blend, depthTest, cull, scissor, stencil, depthMask;
         int srcRgb, dstRgb, srcA, dstA, eqRgb, eqA;
         boolean[] colorMask = new boolean[4];
 
         static Saved read() {
-            Saved s = new Saved();
+            Saved s = CACHE.get();
             s.drawFbo = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
             s.readFbo = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
             s.program = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
             s.vao = GL11.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING);
             s.arrayBuffer = GL11.glGetInteger(GL15.GL_ARRAY_BUFFER_BINDING);
             s.active = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
-            for (int u = 0; u < 3; u++) {
+            for (int u = 0; u < 4; u++) {
                 GL13.glActiveTexture(GL13.GL_TEXTURE0 + u);
                 s.tex[u] = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
                 s.samplers[u] = GL11.glGetInteger(GL33.GL_SAMPLER_BINDING);
             }
             GL13.glActiveTexture(s.active);
-            I4.clear();
+            IntBuffer I4 = s.viewportBuffer.clear();
             GL11.glGetIntegerv(GL11.GL_VIEWPORT, I4);
             for (int i = 0; i < 4; i++) {
                 s.viewport[i] = I4.get(i);
@@ -369,7 +467,7 @@ public final class HandGlow {
             s.dstA = GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA);
             s.eqRgb = GL11.glGetInteger(GL20.GL_BLEND_EQUATION_RGB);
             s.eqA = GL11.glGetInteger(GL20.GL_BLEND_EQUATION_ALPHA);
-            java.nio.ByteBuffer cm = BufferUtils.createByteBuffer(16);
+            java.nio.ByteBuffer cm = s.maskBuffer.clear();
             GL11.glGetBooleanv(GL11.GL_COLOR_WRITEMASK, cm);
             for (int i = 0; i < 4; i++) {
                 s.colorMask[i] = cm.get(i) != 0;
@@ -384,10 +482,10 @@ public final class HandGlow {
                 GL20.glUseProgram(program);
                 GL30.glBindVertexArray(vao);
                 GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, arrayBuffer);
-                for (int u = 0; u < 3; u++) {
+                for (int u = 0; u < 4; u++) {
                     GL13.glActiveTexture(GL13.GL_TEXTURE0 + u);
                     GL11.glBindTexture(GL11.GL_TEXTURE_2D, tex[u]);
-                    GL33.glBindSampler(u, samplers[u]);
+                    if (samplers[u] != 0) GL33.glBindSampler(u, samplers[u]);
                 }
                 GL13.glActiveTexture(active);
                 GL11.glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);

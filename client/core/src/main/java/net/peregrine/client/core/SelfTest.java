@@ -14,7 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Automatic play-through used by the release checks; does nothing in normal play.
  *
- * Turned on with -Dperegrine.selftest=DIR and -Dperegrine.selftest.phase=title|world.
+ * Turned on with -Dperegrine.selftest=DIR and -Dperegrine.selftest.phase=title|world|modules.
  * It drives the menus, asks the test script (through files in DIR) to press real
  * keys, click and take screenshots, and writes PASS/FAIL lines to DIR/results.txt.
  */
@@ -77,7 +77,9 @@ public final class SelfTest {
                 menu = pc.menu();
                 new File(DIR).mkdirs();
                 steps = new ArrayList<Step>();
-                if (PHASE.equals("world")) {
+                if (PHASE.equals("modules")) {
+                    moduleSteps();
+                } else if (PHASE.equals("world")) {
                     worldSteps();
                 } else if (PHASE.equals("bench")) {
                     benchSteps();
@@ -183,49 +185,28 @@ public final class SelfTest {
         finish();
     }
 
-    private static void worldSteps() {
-        run("hold Stable FPS off for the benchmark", new Runnable() {
-            public void run() {
-                pc.module("stable_fps").setEnabled(false);
-            }
-        });
-        waitFor("joins the world", 6000, new Cond() {
-            public boolean ok() {
-                return p.inWorld() && p.showing(Platform.Screen.NONE);
-            }
-        });
-        fixedRenderDistance();
-        waitTicks(400);  // chunks load in and get built
-        benchmark(400);
-        run("Stable FPS back on", new Runnable() {
-            public void run() {
-                pc.module("stable_fps").setEnabled(true);
-            }
-        });
-        check("HUD draws in game", new Cond() {
-            public boolean ok() {
-                return get("hud") > 20;
-            }
-        });
-        shot("11-hud-default");
-        // Aim for 240 FPS, which a test machine drawing in software never reaches,
-        // so Stable FPS has to step in.
-        run("set Stable FPS's target to 240", new Runnable() {
-            public void run() {
-                ((net.peregrine.client.core.settings.ChoiceSetting) pc.module("stable_fps").settings().get(0)).index = 5;
-            }
-        });
-        waitFor("Stable FPS eases off settings when FPS is low", 600, new Cond() {
-            public boolean ok() {
-                return ((net.peregrine.client.core.modules.StableFps) pc.module("stable_fps")).level() > 0
-                        && p.particleLevel() == 2;
-            }
-        });
-        run("Stable FPS's target back to 60", new Runnable() {
-            public void run() {
-                ((net.peregrine.client.core.settings.ChoiceSetting) pc.module("stable_fps").settings().get(0)).index = 1;
-            }
-        });
+    /** Offline module smoke test. No account, external catalog, test pack or schematic required. */
+    private static void moduleSteps() {
+        waitFor("joins the world", 6000, () -> p.inWorld() && p.showing(Platform.Screen.NONE));
+        waitFor("HUD draws in game", 600, () -> get("hud") > 20);
+        waitTicks(60);
+        menuSteps();
+        switchSteps();
+        if (p.supports("fullbright")) {
+            run("enable Fullbright", () -> {
+                Hooks.fullbrightHits = 0;
+                pc.module("fullbright").setEnabled(true);
+            });
+            waitFor("the lightmap uses Fullbright", 200, () -> Hooks.fullbrightHits > 0);
+            run("disable Fullbright", () -> pc.module("fullbright").setEnabled(false));
+            check("no brightness override remains", () ->
+                    net.peregrine.client.core.modules.Fullbright.amount() == 0
+                            && net.peregrine.client.core.modules.Fullbright.gamma(0.25f) == 0.25f);
+        }
+        finish();
+    }
+
+    private static void menuSteps() {
         run("turn on every HUD item (and zoom)", new Runnable() {
             public void run() {
                 for (Module m : pc.modules()) {
@@ -267,6 +248,11 @@ public final class SelfTest {
         });
         waitTicks(10);
         shot("14-menu-in-game");
+        clickOn("focus the module search field", "search", new Cond() {
+            public boolean ok() {
+                return menu.wantsTyping();
+            }
+        });
         ask("type clockx");
         ask("key BackSpace");
         waitFor("typing and Backspace work in the search box", 60, new Cond() {
@@ -356,8 +342,8 @@ public final class SelfTest {
                 return !menu.editingHud();
             }
         });
-        // Settings pages: the gear on a row
-        clickOn("the gear opens a settings page", "gear:clock", new Cond() {
+        // Settings pages open from the tile body
+        clickOn("the tile opens a settings page", "gear:clock", new Cond() {
             public boolean ok() {
                 return menu.page() == pc.module("clock");
             }
@@ -383,7 +369,7 @@ public final class SelfTest {
         waitTicks(5);
         shot("19b2-keybind-waiting");
         ask("key j");
-        waitFor("pressing K binds it", 60, new Cond() {
+        waitFor("pressing J binds it", 60, new Cond() {
             public boolean ok() {
                 return pc.module("clock").key == 74 && menu.binding() == null && menu.page() == pc.module("clock");
             }
@@ -440,6 +426,90 @@ public final class SelfTest {
         });
         waitTicks(8);
         shot("19g-mods-tab");
+    }
+
+    private static void switchSteps() {
+        ask("key Escape");
+        waitFor("Esc closes the menu", 60, new Cond() {
+            public boolean ok() {
+                return p.showing(Platform.Screen.NONE);
+            }
+        });
+        final boolean[] clockBefore = new boolean[1];
+        run("remember the Clock before its key", new Runnable() {
+            public void run() {
+                clockBefore[0] = pc.module("clock").enabled();
+            }
+        });
+        ask("key j");
+        waitFor("pressing J in game switches the Clock", 60, new Cond() {
+            public boolean ok() {
+                return pc.module("clock").enabled() != clockBefore[0];
+            }
+        });
+        waitTicks(2);
+        shot("19d-keybind-toast");
+
+        run("switch supported non-HUD modules on and off", new Runnable() {
+            public void run() {
+                int count = 0;
+                for (Module m : pc.modules()) {
+                    if (!(m instanceof HudModule) && !m.id.equals("main_menu") && p.supports(m.id)) {
+                        boolean was = m.enabled();
+                        m.setEnabled(!was);
+                        m.setEnabled(was);
+                        count++;
+                    }
+                }
+                log("PASS", "toggled " + count + " supported non-HUD modules");
+            }
+        });
+    }
+
+    private static void worldSteps() {
+        run("hold Stable FPS off for the benchmark", new Runnable() {
+            public void run() {
+                pc.module("stable_fps").setEnabled(false);
+            }
+        });
+        waitFor("joins the world", 6000, new Cond() {
+            public boolean ok() {
+                return p.inWorld() && p.showing(Platform.Screen.NONE);
+            }
+        });
+        fixedRenderDistance();
+        waitTicks(400);  // chunks load in and get built
+        benchmark(400);
+        run("Stable FPS back on", new Runnable() {
+            public void run() {
+                pc.module("stable_fps").setEnabled(true);
+            }
+        });
+        check("HUD draws in game", new Cond() {
+            public boolean ok() {
+                return get("hud") > 20;
+            }
+        });
+        shot("11-hud-default");
+        // Aim for 240 FPS, which a test machine drawing in software never reaches,
+        // so Stable FPS has to step in.
+        run("set Stable FPS's target to 240", new Runnable() {
+            public void run() {
+                ((net.peregrine.client.core.settings.ChoiceSetting) pc.module("stable_fps").settings().get(0)).index = 5;
+            }
+        });
+        waitFor("Stable FPS eases off settings when FPS is low", 600, new Cond() {
+            public boolean ok() {
+                return ((net.peregrine.client.core.modules.StableFps) pc.module("stable_fps")).level() > 0
+                        && p.particleLevel() == 2;
+            }
+        });
+        run("Stable FPS's target back to 60", new Runnable() {
+            public void run() {
+                ((net.peregrine.client.core.settings.ChoiceSetting) pc.module("stable_fps").settings().get(0)).index = 1;
+            }
+        });
+        menuSteps();
         clickOn("Mods drops down and opens Installed", "side:mods", new Cond() {
             public boolean ok() {
                 return "mods:installed".equals(menu.section());
@@ -487,7 +557,7 @@ public final class SelfTest {
         });
         waitTicks(20);
         shot("19m-friends");
-        clickOn("Voice chat opens", "side:voice", new Cond() {
+        clickOn("Voice chat opens from Friends", "panel:party", new Cond() {
             public boolean ok() {
                 return "voice".equals(menu.section());
             }
@@ -507,38 +577,7 @@ public final class SelfTest {
             }
         });
         waitTicks(10);
-        ask("key Escape");
-        waitFor("Esc closes the menu", 60, new Cond() {
-            public boolean ok() {
-                return p.showing(Platform.Screen.NONE);
-            }
-        });
-        final boolean[] clockBefore = new boolean[1];
-        run("remember the Clock before its key", new Runnable() {
-            public void run() {
-                clockBefore[0] = pc.module("clock").enabled();
-            }
-        });
-        ask("key j");
-        waitFor("pressing K in game switches the Clock", 60, new Cond() {
-            public boolean ok() {
-                return pc.module("clock").enabled() != clockBefore[0];
-            }
-        });
-        waitTicks(2);
-        shot("19d-keybind-toast");
-
-        run("switch every setting on and off", new Runnable() {
-            public void run() {
-                for (Module m : pc.modules()) {
-                    if (!(m instanceof HudModule) && !m.id.equals("main_menu") && p.supports(m.id)) {
-                        boolean was = m.enabled();
-                        m.setEnabled(!was);
-                        m.setEnabled(was);
-                    }
-                }
-            }
-        });
+        switchSteps();
         for (final String id : new String[] {"clear_weather", "clean_edges"}) {
             if (!p.supports(id)) {
                 continue;
@@ -658,7 +697,7 @@ public final class SelfTest {
         if (p.supports("fullbright")) {
             waitFor("fullbright lights up dark places", 200, new Cond() {
                 public boolean ok() {
-                    return Hooks.nightVisionHits > 0;
+                    return Hooks.fullbrightHits > 0;
                 }
             });
         }
@@ -1146,7 +1185,7 @@ public final class SelfTest {
                 log("INFO", "hooks: seed=" + Hooks.seedHits + " offset=" + Hooks.offsetHits + " model=" + Hooks.modelHits
                         + " bedrock=" + Hooks.bedrockSwaps + " items=" + Hooks.itemPhysicsHits
                         + " crosshair=" + Hooks.crosshairDraws + " camera=" + Hooks.cameraHits
-                        + " particles=" + Hooks.particleHits + " nightvision=" + Hooks.nightVisionHits
+                        + " particles=" + Hooks.particleHits + " fullbright=" + Hooks.fullbrightHits
                         + " animation=" + Hooks.animationHits + " hitbox=" + Hooks.hitboxHits
                         + " nametag=" + Hooks.nameTagHits + " scoreboard=" + Hooks.scoreboardHits
                         + " fire=" + Hooks.fireHits + " inventory=" + Hooks.inventoryTweakHits

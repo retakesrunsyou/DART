@@ -1,10 +1,11 @@
 """The main window: header, side navigation, pages, and the status footer."""
 
+from collections import deque
 import os
 import sys
 import time
 
-from PySide6.QtCore import QTimer, Qt
+from PySide6.QtCore import QTimer, Qt, Slot
 from PySide6.QtWidgets import (
     QApplication, QFrame, QHBoxLayout, QLabel, QMainWindow,
     QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget,
@@ -21,6 +22,40 @@ from .pages import AccountsPage, ContentPage, HomePage, SettingsPage, icon_butto
 from .sheet import tell
 from .sky import Sky
 from .theme import Theme, avatar_pixmap, icon, logo_pixmap, stylesheet, tint
+
+
+class GameConsole(QPlainTextEdit):
+    """Keep the last 4,000 lines without laying out text while the game is in front."""
+
+    def __init__(self):
+        super().__init__(objectName="console", readOnly=True)
+        self.setMaximumBlockCount(4000)
+        self._pending = deque(maxlen=self.maximumBlockCount())
+        self._flush = QTimer(self, interval=50, singleShot=True, timeout=self._display)
+
+    @Slot(str)
+    def add_line(self, line):
+        self._pending.append(line)
+        if not self._flush.isActive() and self.isVisible() and not self.window().isMinimized():
+            self._flush.start()
+
+    def _display(self):
+        if self._pending:
+            self.appendPlainText("\n".join(self._pending))
+            self._pending.clear()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._display()
+
+    def hideEvent(self, event):
+        self._flush.stop()
+        super().hideEvent(event)
+
+    def clear(self):
+        self._flush.stop()
+        self._pending.clear()
+        super().clear()
 
 
 class MainWindow(QMainWindow):
@@ -199,8 +234,7 @@ class MainWindow(QMainWindow):
         f.addWidget(self.bar)
         f.addWidget(QLabel(f"v{VERSION}", objectName="faint"))
         f.addWidget(self.console_btn)
-        self.console = QPlainTextEdit(objectName="console", readOnly=True)
-        self.console.setMaximumBlockCount(4000)
+        self.console = GameConsole()
         self.console.setFixedHeight(200)
         self.console.hide()
         main.addWidget(self.console)
@@ -461,7 +495,7 @@ class MainWindow(QMainWindow):
         inst.update(last_played=time.time())
         import functools
         task = workers.Task(functools.partial(inst.launch, join=join), account, with_progress=True)
-        task.log.connect(self.console.appendPlainText)
+        task.log.connect(self.console.add_line)
         task.log.connect(self._watch_game_log)
         try:
             log = open(inst.log_file, "w", encoding="utf-8", errors="replace")

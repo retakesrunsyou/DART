@@ -13,12 +13,21 @@ public final class NetherCoordsHud extends HudModule {
     }
 
     private boolean inNether(Platform p) {
-        return p.dimension().endsWith("the_nether");
+        return HudText.nether(p.dimension());
     }
 
+    private long lastX, lastZ;
+    private String position;
+
     private String value(Platform p) {
-        double f = inNether(p) ? 8 : 1 / 8.0;
-        return String.format("%.0f  %.0f", Math.floor(p.x() * f), Math.floor(p.z() * f));
+        double k = inNether(p) ? 8 : 0.125;
+        long x = (long) Math.floor(p.x() * k), z = (long) Math.floor(p.z() * k);
+        if (position == null || lastX != x || lastZ != z) {
+            lastX = x;
+            lastZ = z;
+            position = x + "  " + z;
+        }
+        return position;
     }
 
     private String label(Platform p) {
@@ -27,7 +36,7 @@ public final class NetherCoordsHud extends HudModule {
 
     @Override
     public boolean hasContent(Platform p) {
-        return !p.dimension().endsWith("the_end");
+        return HudText.portalDimension(p.dimension());
     }
 
     @Override

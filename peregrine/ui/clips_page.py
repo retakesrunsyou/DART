@@ -7,23 +7,29 @@ up from this page."""
 
 import hashlib
 import os
+import subprocess
+import tempfile
 import time
+from collections import deque
 from pathlib import Path
 
-from PySide6.QtCore import QRectF, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QColor, QDesktopServices, QGuiApplication, QImage, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import (QDialog, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QProgressBar,
+from PySide6.QtCore import QObject, QRect, QRectF, QSize, Qt, QThreadPool, QTimer, QUrl, Signal, Slot
+from PySide6.QtGui import (QColor, QDesktopServices, QGuiApplication, QImage, QImageReader,
+                           QPainter, QPainterPath, QPen, QPixmap)
+from PySide6.QtWidgets import (QDialog, QFrame, QHBoxLayout, QInputDialog, QLabel, QProgressBar,
                                QPushButton, QSlider, QVBoxLayout, QWidget)
+from shiboken6 import isValid
 
 from .. import ffmpeg_tool, instances, paths
 from . import workers
-from .modern import big_title
+from .modern import CardGrid, big_title
 from .pages import clear, scroll
 from .theme import Theme
 from .widgets import Segmented
 
 THUMBS = paths.CACHE / "clip-thumbnails"
 VIDEO = (".mp4", ".mkv", ".mov", ".webm")
+OFFSCREEN_PREVIEWS = 24  # about 9 MiB at 428 × 232 pixels per card
 
 
 def clip_files():
@@ -33,7 +39,7 @@ def clip_files():
             out.extend(p for p in folder.iterdir() if p.suffix.lower() in VIDEO and p.is_file())
         except OSError:
             pass
-    return sorted(out, key=lambda p: p.stat().st_mtime, reverse=True)
+    return out
 
 
 def screenshot_files():
@@ -44,7 +50,19 @@ def screenshot_files():
         insts = []
     for inst in insts:
         out.extend((p, inst.name) for p in paths.screenshot_files(inst.game_dir))
-    return sorted(out, key=lambda e: e[0].stat().st_mtime, reverse=True)
+    return out
+
+
+def _media_files(clips):
+    """One metadata snapshot for the list, labels and total size."""
+    entries = ((f, "") for f in clip_files()) if clips else screenshot_files()
+    files = []
+    for path, instance in entries:
+        try:
+            files.append((path, instance, path.stat()))
+        except OSError:
+            continue  # Removed while scanning.
+    return sorted(files, key=lambda item: item[2].st_mtime_ns, reverse=True)
 
 
 def thumb_for(video: Path) -> Path:
@@ -53,12 +71,21 @@ def thumb_for(video: Path) -> Path:
 
 
 def make_thumb(video: Path):
-    """A small picture from a second into the clip (cached)."""
+    """Publish a complete thumbnail only if it still matches this recording."""
     t = thumb_for(video)
-    if t.is_file() and t.stat().st_mtime >= video.stat().st_mtime:
+    source = video.stat()
+    if t.is_file() and t.stat().st_mtime_ns == source.st_mtime_ns:
         return t
     THUMBS.mkdir(parents=True, exist_ok=True)
-    ffmpeg_tool.run(["-ss", "1", "-i", str(video), "-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "4", str(t)], timeout=30)
+    with tempfile.TemporaryDirectory(dir=THUMBS) as folder:
+        tmp = Path(folder) / "preview.jpg"
+        ffmpeg_tool.run(["-ss", "1", "-threads", "1", "-i", str(video), "-frames:v", "1",
+                         "-vf", "scale=480:-2", "-q:v", "4", str(tmp)], timeout=30)
+        current = video.stat()
+        if (current.st_mtime_ns, current.st_size) != (source.st_mtime_ns, source.st_size):
+            raise OSError("Recording changed during thumbnail generation")
+        os.utime(tmp, ns=(source.st_mtime_ns, source.st_mtime_ns))
+        tmp.replace(t)
     return t
 
 
@@ -75,23 +102,71 @@ def length_text(s: float) -> str:
     return f"{s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}" if s >= 3600 else f"{s // 60}:{s % 60:02d}"
 
 
+def _thumbnail(path, target):
+    """Decode only the visible crop at up to 2x density. The viewer opens the original file."""
+    reader = QImageReader(str(path))
+    size = reader.size()
+    if not size.isEmpty():
+        crop = target.scaled(size, Qt.KeepAspectRatio)
+        if not crop.isEmpty():
+            reader.setClipRect(QRect((size.width() - crop.width()) // 2,
+                                     (size.height() - crop.height()) // 2, crop.width(), crop.height()))
+            if crop.width() > target.width():
+                reader.setScaledSize(target)
+    return reader.read()
+
+
+class _Preview(QObject):
+    """One background job. Workers handle file data only, never widgets or pixmaps."""
+    done = Signal(object)
+
+    def __init__(self, path, target):
+        super().__init__()
+        self.path = path
+        self.target = target
+        self.cancelled = False
+        self.image = QImage()
+        self.badge = ""
+
+    @Slot()
+    def cancel(self):
+        self.cancelled = True
+
+    def run(self):
+        try:
+            if self.cancelled or not self.path.is_file():
+                return
+            video = self.path.suffix.lower() in VIDEO
+            try:
+                picture = make_thumb(self.path) if video else self.path
+                if not self.cancelled:
+                    self.image = _thumbnail(picture, self.target)
+            except (OSError, RuntimeError, subprocess.SubprocessError):
+                pass  # A clip can still display its duration if no preview was available.
+            if video and not self.cancelled and self.path.is_file():
+                seconds = ffmpeg_tool.duration(self.path)
+                if seconds:
+                    self.badge = length_text(seconds)
+        except (OSError, RuntimeError, ValueError, OverflowError, subprocess.SubprocessError):
+            pass
+        finally:
+            self.done.emit(self)
+
+
 class MediaCard(QFrame):
     clicked = Signal()
+    exposed = Signal(object)
 
-    def __init__(self, title, sub, w=232, h=176):
+    def __init__(self, path, sub, w=232, h=176):
         super().__init__()
         self.setFixedSize(w, h)
         self.setCursor(Qt.PointingHandCursor)
-        self.title, self.sub = title, sub
+        self.path = path
+        self.title, self.sub = path.stem, sub
         self.pix = None
         self.badge = ""
         self.hover = False
-
-    def set_picture(self, path):
-        img = QImage(str(path))
-        if not img.isNull():
-            self.pix = QPixmap.fromImage(img)
-            self.update()
+        self.requested = False
 
     def enterEvent(self, e):
         self.hover = True
@@ -106,6 +181,9 @@ class MediaCard(QFrame):
             self.clicked.emit()
 
     def paintEvent(self, _):
+        if not self.requested:
+            self.requested = True
+            self.exposed.emit(self)
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         p.setRenderHint(QPainter.SmoothPixmapTransform)
@@ -172,7 +250,7 @@ class ClipViewer(QDialog):
         except Exception:
             pic = QLabel(alignment=Qt.AlignCenter)
             t = thumb_for(path)
-            if t.is_file():
+            if t.is_file() and path.is_file() and t.stat().st_mtime_ns == path.stat().st_mtime_ns:
                 pic.setPixmap(QPixmap(str(t)).scaled(880, 495, Qt.KeepAspectRatio, Qt.SmoothTransformation))
             v.addWidget(pic, 1)
             v.addWidget(QLabel("This copy of DART Client can't play videos itself: use Open in your player.", objectName="faint"))
@@ -402,12 +480,96 @@ class ClipsPage(QWidget):
         self.body = QVBoxLayout()
         holder = QWidget()
         holder.setLayout(self.body)
-        v.addWidget(scroll(holder), 1)
+        area = scroll(holder)
+        v.addWidget(area, 1)
         self.cards = []
+        self._waiting = deque()
+        self._active = {}
+        self._loaded = []
+        self._pump = QTimer(self, singleShot=True, timeout=self._start_previews)
+        area.verticalScrollBar().valueChanged.connect(lambda _: self._pump.start())
+        area.verticalScrollBar().rangeChanged.connect(lambda *_: self._pump.start())
 
     def showEvent(self, e):
         super().showEvent(e)
         self.render()
+
+    def hideEvent(self, e):
+        self._cancel_previews()
+        super().hideEvent(e)
+
+    def _cancel_previews(self):
+        self._pump.stop()
+        self._waiting.clear()
+        for card in self._loaded:
+            if isValid(card):
+                card.pix = None
+        self._loaded.clear()
+        # Each in-flight decode occupies a slot until it returns, even across tabs.
+        for job in self._active:
+            job.cancelled = True
+            self._active[job] = None
+
+    @Slot(object)
+    def _request_preview(self, card):
+        self._waiting.append(card)
+        self._pump.start()
+
+    @staticmethod
+    def _visible(card):
+        return isValid(card) and card.isVisible() and not card.visibleRegion().isEmpty()
+
+    def _trim_previews(self):
+        if len(self._loaded) <= OFFSCREEN_PREVIEWS:
+            return
+        # Keep every visible image and the last few rows for reverse scrolling.
+        visible, hidden = [], []
+        for card in self._loaded:
+            if isValid(card):
+                (visible if self._visible(card) else hidden).append(card)
+        for card in hidden[:-OFFSCREEN_PREVIEWS]:
+            card.pix = None
+            card.requested = False
+        self._loaded = hidden[-OFFSCREEN_PREVIEWS:] + visible
+
+    def _start_previews(self):
+        self._trim_previews()
+        for job, card in self._active.items():
+            if card is not None and not self._visible(card):
+                job.cancelled = True
+                self._active[job] = None
+                if isValid(card):
+                    card.requested = False
+        # Keep only exposed requests, including while both slots are occupied.
+        for _ in range(len(self._waiting)):
+            card = self._waiting.popleft()
+            if not self._visible(card):
+                if isValid(card):
+                    card.requested = False
+                continue
+            if len(self._active) >= 2:
+                self._waiting.append(card)
+                continue
+            job = _Preview(card.path, QSize(card.width() - 18, card.height() - 60) * 2)
+            self._active[job] = card
+            card.destroyed.connect(job.cancel)
+            job.done.connect(self._preview_ready, Qt.QueuedConnection)
+            QThreadPool.globalInstance().start(job.run)
+
+    @Slot(object)
+    def _preview_ready(self, job):
+        card = self._active.pop(job)
+        if not job.cancelled and isValid(card):
+            if self._visible(card):
+                if not job.image.isNull():
+                    card.pix = QPixmap.fromImage(job.image)
+                    self._loaded.append(card)
+                card.badge = job.badge
+                card.update()
+            else:
+                card.requested = False
+        if self._waiting or len(self._loaded) > OFFSCREEN_PREVIEWS:
+            self._pump.start()
 
     def show_tab(self, key):
         self.tab = key
@@ -423,7 +585,7 @@ class ClipsPage(QWidget):
             return
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
 
-    def _info(self):
+    def _info(self, files):
         self.folder.setText("Open clips folder" if self.tab == "clips" else "Open screenshots folder")
         if self.tab == "shots":
             self.setup_btn.hide()
@@ -431,14 +593,14 @@ class ClipsPage(QWidget):
             return
         ff = ffmpeg_tool.find()
         self.setup_btn.setVisible(ff is None)
-        size = sum(p.stat().st_size for p in clip_files())
+        size = sum(st.st_size for _, _, st in files)
         if ff is None:
             self.info.setText("Clips record with ffmpeg, which isn't on this computer yet. Set it up once (about 90 MB), "
                               "then turn on Clips in the game (Right Shift → Utility → Clips). F8 saves the last 30 seconds.")
         else:
             self.info.setText(f"Turn on Clips in the game (Right Shift → Utility → Clips): F8 saves the last 30 seconds, and "
                               f"its settings save up to an hour, the whole day or the whole session. "
-                              f"{len(clip_files())} clips, {size_text(size)}.")
+                              f"{len(files)} clips, {size_text(size)}.")
 
     def setup_ffmpeg(self):
         self.setup_btn.setEnabled(False)
@@ -458,57 +620,27 @@ class ClipsPage(QWidget):
         t.start()
 
     def render(self):
-        self._info()
+        self._cancel_previews()
+        clips = self.tab == "clips"
+        files = _media_files(clips)
+        self._info(files)
         clear(self.body)
         self.cards = []
-        if self.tab == "clips":
-            files = clip_files()
-            if not files:
-                self.body.addWidget(QLabel("No clips yet. Press F8 in game (with Clips on) to save the last 30 seconds.",
-                                           objectName="faint"))
-                self.body.addStretch()
-                return
-            self._grid([(f, self._clip_card(f)) for f in files])
+        if not files:
+            message = ("No clips yet. Press F8 in game (with Clips on) to save the last 30 seconds." if clips else
+                       "No screenshots yet. Press F2 in game to take one.")
+            self.body.addWidget(QLabel(message, objectName="faint"))
         else:
-            shots = screenshot_files()
-            if not shots:
-                self.body.addWidget(QLabel("No screenshots yet. F2 in game takes one.", objectName="faint"))
-                self.body.addStretch()
-                return
-            cards = []
-            for path, inst in shots[:200]:
-                c = MediaCard(path.stem, inst)
-                c.set_picture(path)
-                c.clicked.connect(lambda p=path: self._open_shot(p))
-                cards.append((path, c))
-            self._grid(cards)
+            open_item = self._open_clip if clips else self._open_shot
+            for path, label, st in files if clips else files[:200]:
+                if clips:
+                    label = time.strftime("%d %b %Y, %H:%M", time.localtime(st.st_mtime)) + "  ·  " + size_text(st.st_size)
+                card = MediaCard(path, label)
+                card.exposed.connect(self._request_preview)
+                card.clicked.connect(lambda p=path: open_item(p))
+                self.cards.append(card)
+            self.body.addWidget(CardGrid(self.cards, 14))
         self.body.addStretch()
-
-    def _clip_card(self, f: Path):
-        st = f.stat()
-        c = MediaCard(f.stem, time.strftime("%d %b %Y, %H:%M", time.localtime(st.st_mtime)) + "  ·  " + size_text(st.st_size))
-        t = thumb_for(f)
-        if t.is_file():
-            c.set_picture(t)
-        elif ffmpeg_tool.find():
-            workers.run(make_thumb, f, done=lambda path, c=c: c.set_picture(path), failed=lambda m: None)
-        if ffmpeg_tool.find("ffprobe"):
-            workers.run(ffmpeg_tool.duration, f, done=lambda d, c=c: (setattr(c, "badge", length_text(d) if d else ""), c.update()),
-                        failed=lambda m: None)
-        c.clicked.connect(lambda p=f: self._open_clip(p))
-        return c
-
-    def _grid(self, cards):
-        holder = QWidget()
-        g = QGridLayout(holder)
-        g.setContentsMargins(0, 0, 0, 0)
-        g.setSpacing(14)
-        cols = max(1, (self.width() - 112) // 246)
-        for i, (_, c) in enumerate(cards):
-            g.addWidget(c, i // cols, i % cols)
-            self.cards.append(c)
-        g.setColumnStretch(cols, 1)
-        self.body.addWidget(holder)
 
     def _open_clip(self, path):
         d = ClipViewer(path, self)
@@ -519,8 +651,3 @@ class ClipsPage(QWidget):
         d = ShotViewer(path, self)
         d.changed.connect(self.render)
         d.exec()
-
-    def resizeEvent(self, e):
-        super().resizeEvent(e)
-        if self.isVisible():
-            QTimer.singleShot(0, self.render)

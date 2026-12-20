@@ -13,11 +13,11 @@ from pathlib import Path
 
 from PySide6.QtCore import QEasingCurve, QRectF, QSize, Qt, QTimer, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QFileDialog, QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from .. import auth, custom_cape, locker, shop
 from . import workers
-from .modern import PillButton, animations_on, big_title, section_label
+from .modern import CardGrid, PillButton, animations_on, big_title, section_label
 from .pages import clear, scroll
 from .theme import Theme, icon_pixmap
 from .widgets import Segmented
@@ -273,6 +273,7 @@ class SkinView(QWidget):
         dt = min(0.05, now - self.last)
         self.last = now
         if not animations_on() or self.img is None:
+            self.timer.stop()
             return
         if self.drag_from is None and self.anim.state() != QVariantAnimation.Running:
             if abs(self.velocity) > 5:
@@ -287,6 +288,7 @@ class SkinView(QWidget):
         self.img = img.convertToFormat(QImage.Format_ARGB32) if img is not None and not img.isNull() else None
         self.img_key = hash(data) if data else None
         self.slim = slim
+        self._sync_timer()
         self.update()
 
     def set_cape(self, data_or_path, frames=None, frame_ms=125):
@@ -375,10 +377,18 @@ class SkinView(QWidget):
 
     def hideEvent(self, e):
         self.timer.stop()
+        super().hideEvent(e)
 
     def showEvent(self, e):
+        super().showEvent(e)
+        self._sync_timer()
+
+    def _sync_timer(self):
         self.last = time.monotonic()
-        self.timer.start()
+        if self.isVisible() and self.img is not None and animations_on():
+            self.timer.start()
+        else:
+            self.timer.stop()
 
     def paintEvent(self, _):
         p = QPainter(self)
@@ -547,32 +557,48 @@ def _file_key(path):
         return str(path)[:200]
 
 
+def _cape_front(image):
+    """The grid only needs the front panel. The 3D preview uses the full texture."""
+    if image is None or image.isNull():
+        return None
+    k = image.width() / 64.0
+    return image.copy(round(k), round(k), round(10 * k), round(16 * k))
+
+
 class CapeCard(_Card):
     def __init__(self, title, sub, image, frames=None, frame_ms=125):
         super().__init__(title, sub)
-        self.img = image
+        self.img = _cape_front(image)
         self.locked = False
-        self.frames = [QImage(str(f)) for f in frames] if frames else None
+        if frames and not animations_on():
+            frames = frames[:1]
+        self.frames = [front for f in (frames or ()) if (front := _cape_front(QImage(str(f)))) is not None]
         self.ms = max(16, frame_ms) / 1000.0
         if self.frames:
             self._t0 = time.monotonic()
-            self._timer = QTimer(self, interval=max(16, int(frame_ms)))
-            self._timer.timeout.connect(self._next)
-            self._timer.start()
+            self._timer = QTimer(self, singleShot=True, interval=max(16, int(frame_ms)))
+            self._timer.timeout.connect(self.update)
 
-    def _next(self):
-        self.img = self.frames[int((time.monotonic() - self._t0) / self.ms) % len(self.frames)]
-        self.update()
+    def hideEvent(self, e):
+        if self.frames:
+            self._timer.stop()
+        super().hideEvent(e)
 
     def picture(self, p, r):
-        if self.img is None or self.img.isNull():
+        front = self.img
+        if self.frames:
+            front = self.frames[0]
+            if len(self.frames) > 1 and animations_on():
+                front = self.frames[int((time.monotonic() - self._t0) / self.ms) % len(self.frames)]
+                # Re-arm on paint so a scrolled-out card stops ticking until it is exposed.
+                if self.isVisible() and not self._timer.isActive():
+                    self._timer.start()
+        if front is None:
             p.setPen(QPen(QColor(Theme.p["faint"]), 2, Qt.DashLine))
             p.drawRoundedRect(r.adjusted(r.width() / 2 - 26, 6, -(r.width() / 2 - 26), -6), 6, 6)
             return
-        k = self.img.width() / 64.0
-        front = self.img.copy(round(k), round(k), round(10 * k), round(16 * k))
         s = min(r.width() / 10, r.height() / 16)
-        p.setRenderHint(QPainter.SmoothPixmapTransform, k > 1)
+        p.setRenderHint(QPainter.SmoothPixmapTransform, front.width() > 10)
         if self.locked:
             p.setOpacity(0.55)
         p.drawImage(QRectF(r.center().x() - 5 * s, r.top() + (r.height() - 16 * s) / 2, 10 * s, 16 * s), front)
@@ -765,18 +791,11 @@ class LockerPage(QWidget):
     def _grid(self, title, cards):
         if title:
             self.grid_col.addWidget(section_label(title))
-        holder = QWidget()
-        g = QGridLayout(holder)
-        g.setContentsMargins(0, 0, 0, 0)
-        g.setSpacing(12)
-        card_w = max((c.width() for c in cards), default=118) + 12
-        cols = max(1, (self.width() - 300 - 24 - 112 - 20) // card_w)
-        for i, c in enumerate(cards):
-            g.addWidget(c, i // cols, i % cols)
+        holder = CardGrid(cards, 12)
+        for c in cards:
             self.cards.append(c)
             if getattr(self, "_pop", False):
                 c.appear(40 * (len(self.cards) - 1))
-        g.setColumnStretch(cols, 1)
         self.grid_col.addWidget(holder)
         from .modern import fade_in
         fade_in(holder, 220, 0)
@@ -844,9 +863,10 @@ class LockerPage(QWidget):
                 path = locker.cape_asset(i)
                 file = locker.CAPE_FILES[i]
                 lock = not shop.owns(file)
+                frames = locker.cape_frames(i)
                 c = CapeCard(name, f"{shop.price(file)} fragments" if lock else
-                             "Moving" if locker.cape_frames(i) else "DART Client",
-                             QImage(str(path)) if path else None, locker.cape_frames(i), locker.cape_frame_ms(i))
+                             "Moving" if frames else "DART Client",
+                             QImage(str(path)) if path and not frames else None, frames, locker.cape_frame_ms(i))
                 c.locked = lock
                 c.worn = i == worn
                 c.key = ("pcape", i)
@@ -859,7 +879,7 @@ class LockerPage(QWidget):
                 frames = locker.cape_frames(i)
                 path = locker.cape_asset(i)
                 c = CapeCard("Your own", "Moving" if frames else "Picture",
-                             QImage(str(path)) if path else None, frames, locker.cape_frame_ms(i))
+                             QImage(str(path)) if path and not frames else None, frames, locker.cape_frame_ms(i))
                 c.worn = i == worn
                 c.key = ("pcape", i)
                 c.clicked.connect(lambda c=c: self.pick(c.key))
@@ -894,11 +914,6 @@ class LockerPage(QWidget):
             k = getattr(c, "key", None)
             c.set_selected(k is not None and self.picked is not None and k[0] == self.picked[0]
                            and (k[1] is self.picked[1] or k[1] == self.picked[1]))
-
-    def resizeEvent(self, e):
-        super().resizeEvent(e)
-        if self.isVisible():
-            QTimer.singleShot(0, self.render)
 
     # ------------------------------------------------------------ picking and wearing
 

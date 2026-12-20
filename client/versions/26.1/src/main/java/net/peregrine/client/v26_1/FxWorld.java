@@ -92,7 +92,9 @@ public final class FxWorld {
         f.sneaking = p.isShiftKeyDown();
         f.lookYaw = (float) lerp(p.yRotO, p.getYRot(), k);
         f.lookPitch = (float) lerp(p.xRotO, p.getXRot(), k);
-        f.fov = mc.options.fov().get();
+        var camera = mc.gameRenderer.getMainCamera();
+        f.fov = Proj.fov;
+        f.projection = camera == null ? null : Proj.view(mc, camera);
         f.aspect = (float) mc.getWindow().getWidth() / Math.max(1, mc.getWindow().getHeight());
         f.leftHanded = p.getMainArm() == net.minecraft.world.entity.HumanoidArm.LEFT;
         f.handHidden = Screens.hudHidden();
@@ -135,20 +137,19 @@ public final class FxWorld {
         f.others = 0;
         if (Fx.otherPlayersWanted()) {
             for (Player o : mc.level.players()) {
-                if (o == p || f.others >= f.oId.length) {
-                    continue;
-                }
+                if (f.full()) break;
+                if (o == p) continue;
                 double ddx = o.getX() - p.getX(), ddz = o.getZ() - p.getZ();
                 if (ddx * ddx + ddz * ddz > 64 * 64) {
                     continue;
                 }
-                int i = f.others++;
-                f.oId[i] = o.getUUID().toString().replace("-", "");
+                if (o.isInvisible() || o.isSpectator() || !o.isAlive()) continue;
+                int i = f.addPlayer(o.getUUID());
+                if (i < 0) continue;
                 f.ox[i] = lerp(o.xo, o.getX(), k);
                 f.oy[i] = lerp(o.yo, o.getY(), k);
                 f.oz[i] = lerp(o.zo, o.getZ(), k);
                 f.oh[i] = o.getBbHeight();
-                f.oHidden[i] = o.isInvisible() || o.isSpectator() || !o.isAlive();
             }
         }
         Out o = Fx.build();
@@ -162,6 +163,9 @@ public final class FxWorld {
                 return;
             }
             final Out out = Fx.OUT;
+            // These callbacks outlive the scratch buffer. Snapshot the frame once for all batches.
+            final float[] v = java.util.Arrays.copyOf(out.v, out.verts * 8);
+            final int[] c = java.util.Arrays.copyOf(out.c, out.verts);
             for (Out.Batch b : out.batches) {
                 if (b.count == 0) {
                     continue;
@@ -169,24 +173,24 @@ public final class FxWorld {
                 final boolean add = b.layer == Out.ADD;
                 var rt = KnifeHand.type(b.texture, add);
                 final int start = b.start, end = b.start + b.count;
-                // copied now: the list is drawn later, after this frame's quads may have been rebuilt
-                final float[] v = java.util.Arrays.copyOfRange(out.v, start * 8, end * 8);
-                final int[] c = java.util.Arrays.copyOfRange(out.c, start, end);
-                collector.submitCustomGeometry(pose, rt, (p, vc) -> emit(p, vc, v, c, end - start, add));
+                collector.submitCustomGeometry(pose, rt, (p, vc) -> emit(p, vc, v, c, start, end, add));
             }
         } catch (Throwable t) {
             off(t);
         }
     }
 
-    private static void emit(PoseStack.Pose p, com.mojang.blaze3d.vertex.VertexConsumer vc, float[] v, int[] c, int n, boolean add) {
-        for (int i = 0; i < n; i++) {
+    private static void emit(PoseStack.Pose p, com.mojang.blaze3d.vertex.VertexConsumer vc, float[] v, int[] c, int start, int end, boolean add) {
+        int last = 0, lit = 0xff000000;
+        for (int i = start; i < end; i++) {
             int o = i * 8;
             int argb = c[i];
-            if (add) {   // added as light: the strength goes into the colour
-                float a = (argb >>> 24) / 255f;
-                argb = 0xFF000000 | Math.round(((argb >> 16) & 255) * a) << 16 | Math.round(((argb >> 8) & 255) * a) << 8
-                        | Math.round((argb & 255) * a);
+            if (add) {
+                if (argb != last) {
+                    last = argb;
+                    lit = Fx.additiveColor(argb);
+                }
+                argb = lit;
             }
             vc.addVertex(p, v[o], v[o + 1], v[o + 2])
                     .setColor(argb)

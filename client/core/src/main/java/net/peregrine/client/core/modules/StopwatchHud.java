@@ -13,27 +13,26 @@ public final class StopwatchHud extends LineHud {
         super("stopwatch", "Stopwatch", "Start, pause and reset a timer", "Timer", 1f, 0.54f);
         add(new ActionSetting("start", "Stopwatch", () -> started != 0 ? "Stop" : "Start", () -> {
             if (started != 0) {
-                elapsed += System.currentTimeMillis() - started;
+                elapsed += System.nanoTime() - started;
                 started = 0;
             } else {
-                started = System.currentTimeMillis();
+                started = System.nanoTime();
             }
         }));
         add(new ActionSetting("reset", "Back to zero", () -> "Reset", () -> {
             elapsed = 0;
-            started = started != 0 ? System.currentTimeMillis() : 0;
+            started = started != 0 ? System.nanoTime() : 0;
         }));
     }
 
     long millis() {
-        return elapsed + (started != 0 ? System.currentTimeMillis() - started : 0);
+        return (elapsed + (started != 0 ? System.nanoTime() - started : 0)) / 1_000_000L;
     }
 
     @Override
     String value(Platform p) {
         long ms = millis();
         long s = ms / 1000;
-        return s >= 3600 ? String.format("%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
-                : String.format("%d:%02d.%d", s / 60, s % 60, ms / 100 % 10);
+        return s >= 3600 ? HudText.duration(s) : HudText.duration(s) + "." + ms / 100 % 10;
     }
 }

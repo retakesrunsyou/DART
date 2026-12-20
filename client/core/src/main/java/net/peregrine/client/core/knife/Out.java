@@ -29,7 +29,8 @@ public final class Out {
 
     public void clear() {
         verts = 0;
-        pool.addAll(batches);
+        // ArrayList.addAll copies its input through a fresh array, even for a reused batch list.
+        for (int i = batches.size() - 1; i >= 0; i--) pool.add(batches.get(i));
         batches.clear();
         open = null;
     }

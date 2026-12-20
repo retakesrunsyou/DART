@@ -498,6 +498,9 @@ public final class Menu {
             return editor.centerOf(what);
         }
         layout(pc.platform());
+        if (what.equals("search")) {
+            return canSearch(panel()) && searchW > 0 ? new int[] {s(searchX + searchW / 2), s(searchY + TABBAR_H / 2)} : null;
+        }
         if (what.equals("edit")) {
             return editW > 0 ? new int[] {s(editX + editW / 2), s(editY + editH / 2)} : null;
         }
@@ -2937,9 +2940,6 @@ public final class Menu {
             return true;
         }
         MenuPanel pn = panel();
-        if (pn != null && pn.typed(c)) {
-            return true;
-        }
         if (pn != null) {  // a page with its own search (Browse searches Modrinth)
             if (pn.placeholder().isEmpty() || !free) {
                 return false;

@@ -114,12 +114,28 @@ public abstract class HudModule extends Module {
         return true;
     }
 
-    /** HUD items that also draw over the world (renderWorld) say so here. */
-    public boolean supportsWorldRender() {
-        return false;
+    /** Share a snapshot between visibility, layout and drawing, never across frames. */
+    protected void prepare(Platform p) {
     }
 
-    void renderAt(Draw d, Platform p) {
+    protected void finish() {
+    }
+
+    void renderAt(Draw d, Platform p, boolean editing) {
+        try {
+            prepare(p);
+            boolean visible = hasContent(p);
+            if (!visible && !editing) {
+                lastX = lastY = -1;
+                return;
+            }
+            layout(d, p, visible);
+        } finally {
+            finish();
+        }
+    }
+
+    private void layout(Draw d, Platform p, boolean visible) {
         StyleDraw sd = new StyleDraw(d, this);
         int bw = brackets ? d.width("[") + 2 : 0;   // room for the brackets on each side
         int w = width(sd, p) + bw * 2;
@@ -128,18 +144,19 @@ public abstract class HudModule extends Module {
         int sh = (int) Math.ceil(h * scale);
         int x = Math.round(fx * Math.max(0, p.screenWidth() - sw));
         int y = Math.round(fy * Math.max(0, p.screenHeight() - sh));
-        if (scale == 1f) {
-            render(sd, p, x + bw, y);
-            if (brackets) {
-                sd.brackets(x, y, w, h);
+        if (visible) {
+            if (scale == 1f) {
+                render(sd, p, x + bw, y);
+                if (brackets) sd.brackets(x, y, w, h);
+            } else {
+                d.pushScale(x, y, scale);
+                try {
+                    render(sd, p, bw, 0);
+                    if (brackets) sd.brackets(0, 0, w, h);
+                } finally {
+                    d.popScale();
+                }
             }
-        } else {
-            d.pushScale(x, y, scale);
-            render(sd, p, bw, 0);
-            if (brackets) {
-                sd.brackets(0, 0, w, h);
-            }
-            d.popScale();
         }
         lastX = x;
         lastY = y;
@@ -155,6 +172,15 @@ public abstract class HudModule extends Module {
     /** The item itself, as it looks with its current settings, centred in the box. */
     @Override
     public void preview(Draw d, Platform p, int x, int y, int w, int h, float t) {
+        try {
+            prepare(p);
+            drawPreview(d, p, x, y, w, h);
+        } finally {
+            finish();
+        }
+    }
+
+    private void drawPreview(Draw d, Platform p, int x, int y, int w, int h) {
         StyleDraw sd = new StyleDraw(d, this);
         int bw = brackets ? d.width("[") + 2 : 0;
         int iw = Math.max(1, width(sd, p) + bw * 2), ih = Math.max(1, height(sd, p));
@@ -162,11 +188,12 @@ public abstract class HudModule extends Module {
         s = Math.max(0.3f, Math.min(2.5f, s));
         int px = x + Math.round((w - iw * s) / 2), py = y + Math.round((h - ih * s) / 2);
         d.pushScale(px, py, s);
-        render(sd, p, bw, 0);
-        if (brackets) {
-            sd.brackets(0, 0, iw, ih);
+        try {
+            render(sd, p, bw, 0);
+            if (brackets) sd.brackets(0, 0, iw, ih);
+        } finally {
+            d.popScale();
         }
-        d.popScale();
     }
 
     /** Where it was last drawn: x, y, width, height (GUI pixels). */

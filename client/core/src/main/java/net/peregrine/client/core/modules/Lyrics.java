@@ -27,7 +27,7 @@ import net.peregrine.client.core.settings.SliderSetting;
  * The words are handed to the version adapter as WorldText (drawn into the game's own text
  * buffers), so each letter is a few quads: cheap even with thickness, glow and outline on.
  */
-public final class Lyrics extends Module {
+public final class Lyrics extends Module implements Module.WorldOverlay {
 
     static final int AROUND = 0, ARC = 1, FOLLOW = 2, FIXED = 3, SKY = 4;
     static final int HIGHLIGHT = 0, SOLID = 1, GRADIENT = 2, RAINBOW = 3, GLITCH = 4;

@@ -24,8 +24,16 @@ public final class BiomeHud extends LineHud {
         return out.toString();
     }
 
+    private String lastId, nameText;
+
     @Override
     String value(Platform p) {
-        return pretty(p.biome());
+        String id = p.biome();
+        if (id == null || id.isEmpty()) return null;
+        if (!id.equals(lastId)) {
+            lastId = id;
+            nameText = pretty(id);
+        }
+        return nameText;
     }
 }
