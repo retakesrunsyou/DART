@@ -1,7 +1,7 @@
 """DART Client: a Minecraft: Java Edition launcher for Windows and Linux."""
 
 NAME = "DART Client"
-VERSION = "6.3.0"
+VERSION = "6.3.1"
 TAGLINE = "Fast to launch. Faster to play."
 USER_AGENT = f"DART-Client/{VERSION} (Minecraft launcher)"
 

@@ -3,7 +3,7 @@ package net.peregrine.client.core;
 /** The in-game title page, its layout editor and the Locker. */
 public final class TitleMenu {
 
-    public static final String CLIENT_VERSION = "6.3.0";
+    public static final String CLIENT_VERSION = "6.3.1";
 
     static final String BRAND = "DART Client";
     static final int H = 20, SMALL_H = 15;
